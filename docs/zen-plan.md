@@ -90,7 +90,7 @@ Left click or moving the mouse. Scrolling over the world changes the size, which
 |---|---|
 | **Move the mouse** | Your hand pushes air and water, and brushes plants aside |
 | **Drag loose matter** | Scoops a handful; let go while moving to throw it |
-| **Drag a solid piece** | Lifts it by the point you grabbed, so it swings and has weight |
+| **Drag a solid piece** | Lifts it as one rigid piece, at the angle you took it; heavy things follow more slowly |
 | **Drag a tree** | It bends, strains and snaps |
 | **Drag the window's title bar** | The contents slosh, gently |
 
@@ -244,7 +244,17 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Warmth from the sun, mist, gentle rain, dew
 - [ ] Falling things slowed by the air
 
-### 5. The slow world
+### 5. Major water pass
+- [ ] Colour: depth, clarity, reflected light, taken from what's really in the water
+- [ ] Murky against clear: how soil spreads in plumes, layers and settles
+- [ ] Texture: ripples, currents and surface patterns from the real flow
+- [ ] Froth and bubbles made by churning, that drift, gather and pop
+- [ ] Edges: wet shorelines, thin films, drips and droplets that cling
+- [ ] Behaviour: smoother surface at rest, better streams and small waterfalls
+- [ ] No bright line or gap under floating things
+- [ ] Speed check with a full pond; the pressure solver is the biggest cost in a step
+
+### 6. The slow world
 - [ ] World generation: a seeded pass that makes a pleasing starting world
   - [ ] Same seed, same world; a new one each time you ask
   - [ ] Composed, not just random: a clear focal point, open space, balanced sides
@@ -256,18 +266,36 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Seasons of plant life
 - [ ] Optional and off by default: frost, volcanic activity
 
-### 6. Major water pass
-- [ ] Colour: depth, clarity, reflected light, taken from what's really in the water
-- [ ] Murky against clear: how soil spreads in plumes, layers and settles
-- [ ] Texture: ripples, currents and surface patterns from the real flow
-- [ ] Froth and bubbles made by churning, that drift, gather and pop
-- [ ] Edges: wet shorelines, thin films, drips and droplets that cling
-- [ ] Behaviour: smoother surface at rest, better streams and small waterfalls
-- [ ] No bright line or gap under floating things
-- [ ] Speed check with a full pond; the pressure solver is the biggest cost in a step
-
 ### 7. Look and sound
-- [ ] Shading and textures for every material
+
+**First, agree the look.** Nothing here is applied to the game until you've seen it and said yes.
+- [ ] Two or three different directions, each shown as a real screenshot of the same garden, for you to choose from or mix
+- [ ] A one-page guide from your choice: palette, light, contrast, how much texture, what to avoid
+- [ ] Each material shown on its own swatch sheet (dry, wet, lit, in shade, moved), for you to approve or send back
+
+**Rules every material follows**
+- [ ] Still one pixel grid, with no smooth picture laid over it
+- [ ] Texture belongs to the matter: it stays with each pixel when it's moved, turned or broken off
+- [ ] Every change of look comes from something real, like wetness, age, light or wear, and is gradual
+- [ ] Few, muted colours that sit well together; variety from tone and grain rather than from extra hues
+
+**Organic materials: the most care goes here.** These are starting ideas to react to, not decisions.
+- [ ] **Bark:** ridges that follow the trunk and branches, finer on young wood, darker and rougher with age, different for each kind of tree
+- [ ] **Cut wood:** grain along its length, end rings where it's sawn, pale splinters where it snaps, silvering as it weathers
+- [ ] **Leaves:** soft clumps rather than noise, light through the edges of the crown and depth inside it, each kind with its own shape and greens, slow turns to gold and brown
+- [ ] **Grass:** blades with darker roots and lighter tips, uneven heights, patches of tone, straw when dry
+- [ ] **Moss:** velvety, thicker in cracks and hollows, bright when damp and dull when dry
+- [ ] **Soil:** crumbs, small stones and humus, darker and richer where leaves have rotted, layers you can see when you dig
+- [ ] **Roots, seeds and fallen leaves:** easy to pick out from soil without standing out
+
+**Mineral materials**
+- [ ] **Sand:** fine, warm and quiet, so raked lines read clearly through light and shadow; darker when damp
+- [ ] **Gravel:** separate small stones in a few related greys
+- [ ] **Stone:** faces, veins and speckle that run through the whole piece, so a break shows the inside
+- [ ] **Bedrock:** broad layers, calm enough to sit behind everything else
+- [ ] **Water:** joined up with the water pass above, so it belongs to the same palette
+
+**Light and sound**
 - [ ] Soft light and shadow, time of day
 - [ ] Quiet sounds made from what's happening, off by default
 
