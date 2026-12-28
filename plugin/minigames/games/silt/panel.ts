@@ -22,17 +22,16 @@ export function mountSilt(stage: HTMLElement, toolbar: HTMLElement, header: HTML
         ...options,
         onFail(why) { stage.replaceChildren(el("p", { className: "mgames-message" }, "Silt couldn't start here: it needs WebGL2, which this computer or its settings have turned off."), el("p", { className: "mgames-detail" }, why)); }
     });
-    const apply = () => { const tool = using === "hand" || using === "remove"; silt.tool(tool ? using as Tool : "pour", tool ? null : using, SIZES[size]); };
+    const pours = materials.flatMap(m => (m.pour ?? []).map(p => ({ ...p, material: m })));
+    const apply = () => { const p = pours.find(p => p.name === using); silt.tool(p ? "pour" : using as Tool, p?.material.name ?? null, SIZES[size], p?.upright); };
 
-    header.append(...Object.entries(worlds).map(([id, w]) => el("button", { type: "button", className: "mgames-button", title: `Start a new world: ${w.name}`, onclick: () => silt.newWorld(id) }, `New ${w.name.toLowerCase()}`)));
+    header.append(choice("Size", [{ value: "small", text: "S", title: "Small" }, { value: "medium", text: "M", title: "Medium" }, { value: "large", text: "L", title: "Large" }], size, v => { size = v as keyof typeof SIZES; apply(); }), el("span", { className: "mgames-divider" }), ...Object.entries(worlds).map(([id, w]) => el("button", { type: "button", className: "mgames-button", title: `Start a new world: ${w.name}`, onclick: () => silt.newWorld(id) }, `New ${w.name.toLowerCase()}`)));
     toolbar.append(
         choice("Tool or material", [
             { value: "hand", text: "Hand", icon: ICONS.hand },
             { value: "remove", text: "Remove", icon: ICONS.remove },
-            ...materials.filter(m => m.pour).map(m => ({ value: m.name, text: m.name, swatch: `rgb(${m.color})`, title: `Pour ${m.name.toLowerCase()}` }))
-        ], using, v => { using = v; apply(); }),
-        el("span", { className: "mgames-gap" }),
-        choice("Size", [{ value: "small", text: "S", title: "Small" }, { value: "medium", text: "M", title: "Medium" }, { value: "large", text: "L", title: "Large" }], size, v => { size = v as keyof typeof SIZES; apply(); })
+            ...pours.map(p => ({ value: p.name, text: p.name, swatch: `rgb(${p.material.color})`, title: p.hint }))
+        ], using, v => { using = v; apply(); })
     );
     apply();
     return { run: silt.run, calm: silt.calm, silt, destroy() { silt.destroy(); toolbar.replaceChildren(); header.replaceChildren(); stage.replaceChildren(); } };

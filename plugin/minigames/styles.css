@@ -90,8 +90,12 @@
     padding: 8px;
 }
 
-.mgames-gap {
-    flex: 1;
+.mgames-divider {
+    align-self: center;
+    width: 1px;
+    height: 18px;
+    margin: 0 6px;
+    background: var(--border-normal, rgb(255 255 255 / 16%));
 }
 
 .mgames-choice {

@@ -59,8 +59,9 @@ void main() {
     if (wet > 0.) {
         // Deeper water is darker: look up through it.
         float deep = 0.;
-        for (int k = 0; k < 12; k++) { vec4 q = texture(liquid, (p - vec2(0, (float(k) + .3 + grain) * 4.)) / size); deep += step(edge, q.r + q.b * .3); }
-        deep /= 12.;
+        // Two paths that spread apart, and the clearer one counts, so a thin stream casts no shadow.
+        for (int k = 0; k < 9; k++) { float r = (float(k) + .3 + grain) * 5.3; vec4 a = texture(liquid, (p - vec2(r * .6, r)) / size), b = texture(liquid, (p - vec2(-r * .6, r)) / size); deep += min(step(edge, a.r + a.b * .3), step(edge, b.r + b.b * .3)); }
+        deep /= 9.;
         vec3 body = mix(water * 1.12, water * .42, deep);
         float foam = smoothstep(.35, .95, d.y) * (1. - deep);
         body = mix(body, vec3(.78, .9, .96), foam * .45);

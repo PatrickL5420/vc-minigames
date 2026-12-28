@@ -10,7 +10,7 @@ export type Tool = "hand" | "pour" | "remove";
 export type ToEngine =
     | { type: "start"; canvas: OffscreenCanvas | HTMLCanvasElement; core: string; scale: number; seed: number; world: string; calm: boolean; }
     | { type: "pointer"; x: number; y: number; down: boolean; inside: boolean; }
-    | { type: "tool"; tool: Tool; material: number; size: number; }
+    | { type: "tool"; tool: Tool; material: number; size: number; upright: boolean; }
     | { type: "scale"; scale: number; }
     | { type: "run"; running: boolean; }
     | { type: "calm"; calm: boolean; }

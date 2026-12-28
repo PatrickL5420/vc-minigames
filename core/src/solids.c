@@ -218,9 +218,10 @@ void body_grab(int i, float x, float y) {
     md.base.bodyIdA = anchor_body; md.base.bodyIdB = b[i].id;
     md.base.localFrameA.p = p; md.base.localFrameB.p = b2Body_GetLocalPoint(b[i].id, p);
     md.linearHertz = clampf(6 * sqrtf(heavier), 6, 24); md.linearDampingRatio = 1; md.maxSpringForce = 1500;
-    // Held by the middle, a piece stays level; held by an end, it hangs.
+    // Held by the middle, a piece is kept level or upright, whichever it was nearer; held by an
+    // end, it hangs.
     float a = b2Rot_GetAngle(b2Body_GetRotation(b[i].id));
-    hold_angle = a > B2_PI / 2 ? B2_PI : a < -B2_PI / 2 ? -B2_PI : 0;
+    hold_angle = roundf(a / (B2_PI / 2)) * (B2_PI / 2);
     if (fabsf(along) < .45f && span > 14 && !fixed) { md.angularHertz = clampf(3 * sqrtf(turn), 3, 40); md.angularDampingRatio = 1; md.maxSpringTorque = 700; md.base.localFrameA.q = b2MakeRot(hold_angle); }
     else if (span > 14 && fabsf(along) >= .45f && !fixed) {
         // Hanging, with just enough grip to stand it on its end.

@@ -2,13 +2,13 @@
 // can be added to the table at the bottom.
 #include "silt.h"
 enum { T_HAND, T_POUR, T_REMOVE };
-static struct { float x, y, px, py, vx, vy, size; int tool, mat, down, was, inside; float t; } h = { .size = 9 };
+static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
 enum { MAX_HELD = 900 };
 static struct { int i; float dx, dy; } held_g[MAX_HELD], held_d[MAX_HELD];
 static int ng, nd;
 
 EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0, W); h.y = clampf(y, 0, H); h.down = down; h.inside = inside; }
-EXPORT void hand_tool(int tool, int m, float size) { h.tool = tool; h.mat = m; h.size = clampf(size, 3, 24); }
+EXPORT void hand_tool(int tool, int m, float size, int upright) { h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 3, 24); }
 EXPORT int hand_holding(void) { return grabbed >= 0 ? 2 : ng + nd > 0; }
 /** What the pointer is over: 1 loose matter, 2 a solid. */
 EXPORT int hand_over(void) {
@@ -53,7 +53,16 @@ static void tool_pour(void) {
     int k = (int)mat[h.mat][P_KIND]; float r = h.size * .55f;
     if (k == KIND_BODY) {
         if (mat[h.mat][P_BEND_HZ] > 0) { // wood arrives in your hand, one log per press
-            if (!h.was) { float hx = clampf(h.x, 28, W - 28); int i = log_add(hx, h.y, 0, 44, h.mat); if (i >= 0) body_grab(i, hx, h.y); }
+            if (!h.was) {
+                // On wood that's already there, it picks that up instead.
+                int i = body_pick(h.x, h.y, 0);
+                if (i >= 0) body_grab(i, h.x, h.y);
+                else {
+                    float len = h.size < 7 ? 22 : h.size < 12 ? 44 : 66, e = len / 2 + 2, hx = h.upright ? clampf(h.x, 5, W - 5) : clampf(h.x, e, W - e), hy = h.upright ? clampf(h.y, e, H - e) : clampf(h.y, 5, H - 5);
+                    i = log_add(hx, hy, h.upright ? -B2_PI / 2 : 0, len, h.mat);
+                    if (i >= 0) body_grab(i, hx, hy);
+                }
+            }
             body_drag(h.x, h.y);
         } else if ((h.t -= DT) <= 0 || !h.was) {
             float hw = 4 + rndf() * 3, hh = 3.5f + rndf() * 2;

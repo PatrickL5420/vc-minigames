@@ -25,17 +25,17 @@ export interface Material {
     color: [number, number, number];
     /** How different its grains look from each other, 0 to 1. */
     vary: number;
-    /** Whether it's in the Pour menu. */
-    pour?: boolean;
+    /** What it's called in the toolbar, if you can add it. Wood comes two ways. */
+    pour?: { name: string; hint: string; upright?: boolean; }[];
 }
 
 export const materials: Material[] = [
-    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, drag: 6, color: [214, 176, 112], vary: 0.34, pour: true },
-    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, drag: 7, color: [112, 78, 54], vary: 0.42, pour: true },
+    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
+    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
     { id: 3, name: "Bedrock", kind: "rock", density: 2.6, friction: 0.7, color: [62, 66, 82], vary: 0.2 },
-    { id: 4, name: "Water", kind: "liquid", density: 1, friction: 0, color: [58, 138, 190], vary: 0, pour: true },
-    { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, color: [156, 108, 66], vary: 0.2, pour: true },
-    { id: 6, name: "Stone", kind: "solid", density: 2.4, friction: 0.65, strength: 4, color: [128, 132, 146], vary: 0.2, pour: true },
+    { id: 4, name: "Water", kind: "liquid", density: 1, friction: 0, color: [58, 138, 190], vary: 0, pour: [{ name: "Water", hint: "Hold to pour water" }] },
+    { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, color: [156, 108, 66], vary: 0.2, pour: [{ name: "Beam", hint: "Drag out a piece of wood that lies level" }, { name: "Post", hint: "Drag out a piece of wood that stands upright", upright: true }] },
+    { id: 6, name: "Stone", kind: "solid", density: 2.4, friction: 0.65, strength: 4, color: [128, 132, 146], vary: 0.2, pour: [{ name: "Stone", hint: "Hold to drop stones" }] },
 ];
 
 export const byName = (name: string) => materials.find(m => m.name === name)!;

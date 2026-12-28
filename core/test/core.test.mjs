@@ -8,16 +8,12 @@ const wood = id("Wood");
 const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone"];
 const kept = c => { for (const m of all) assert.equal(c.amount(id(m)), c.count_poured(id(m)) - c.count_removed(id(m)), `${m} was made or lost`); assert.equal(c.count_bad(), 0); };
 const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1); run(c, 1); } };
-const drop = (c, x, y) => { c.hand_tool(1, wood, 9); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, y, 50); run(c, 20); c.hand_set(x, y, 0, 1); run(c, 90); };
-const post = (c, x, ground) => {
-    c.hand_tool(1, wood, 9); c.hand_set(x, 60, 1, 1); run(c, 20); c.hand_set(x, 60, 0, 1); run(c, 1);
-    c.hand_tool(0, 0, 9); c.hand_set(x + 20, 60, 1, 1); run(c, 1);
-    drag(c, x + 20, 60, x, ground - 60, 40); run(c, 120); drag(c, x, ground - 60, x, ground - 42, 60); c.hand_set(x, ground - 42, 0, 1); run(c, 90);
-};
+const drop = (c, x, y) => { c.hand_tool(1, wood, 9, 0); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, y, 50); run(c, 20); c.hand_set(x, y, 0, 1); run(c, 90); };
+const post = (c, x, ground) => { c.hand_tool(1, wood, 9, 1); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, ground - 22, 50); run(c, 20); c.hand_set(x, ground - 22, 0, 1); run(c, 90); };
 
 for (const [m, low, high] of [["Sand", 20, 36], ["Dirt", 24, 42]]) test(`${m.toLowerCase()} makes a pile of a believable slope, then rests`, () => {
     const c = world(floor);
-    c.hand_tool(1, id(m), 4);
+    c.hand_tool(1, id(m), 4, 0);
     for (let i = 0; i < 900; i++) { c.hand_set(160, 60, i < 700 ? 1 : 0, 1); run(c, 1); }
     const n = c.world_stat(0), [x, y] = xy(c, "grains", n), top = new Float32Array(320).fill(190);
     for (let i = 0; i < n; i++) top[x[i] | 0] = Math.min(top[x[i] | 0], y[i]);
@@ -32,7 +28,7 @@ test("a resting pile wakes when it's dug into, and only near the hole", () => {
     const c = world(put => { floor(put); put(0, 150, 320, 190, "Sand"); });
     run(c, 120);
     assert.ok(c.world_stat(1) < 200, `${c.world_stat(1)} awake before`);
-    c.hand_tool(2, 0, 9);
+    c.hand_tool(2, 0, 9, 0);
     for (let i = 0; i < 40; i++) { c.hand_set(160, 155, 1, 1); run(c, 1); }
     const awake = c.world_stat(1);
     assert.ok(awake > 50 && awake < 4000, `${awake} awake`);
@@ -71,7 +67,7 @@ test("a plank bridge bends under sand, then snaps", () => {
     c.place_log(155, 115, 0, 120, wood);
     run(c, 100);
     const level = c.body_get(5, 1), whole = c.link_count(0);
-    c.hand_tool(1, id("Sand"), 8);
+    c.hand_tool(1, id("Sand"), 8, 0);
     let sag = 0, broke = 0;
     for (let i = 0; i < 900 && !broke; i++) { c.hand_set(155, 40, 1, 1); run(c, 1); if (c.link_count(0) < whole) broke = c.world_stat(0); else sag = c.body_get(5, 1) - level; }
     assert.ok(sag > 5, `sagged ${sag.toFixed(1)} px`);
@@ -84,13 +80,14 @@ for (const ground of ["Bedrock", "Sand", "Dirt"]) test(`wood dropped on ${ground
     run(c, 60);
     post(c, 120, 170); post(c, 156, 170);
     assert.ok(c.link_count(2) >= 2, "posts aren't fixed to the ground");
+    for (const i of [0, 4]) assert.ok(Math.abs(Math.abs(c.body_get(i, 2)) - Math.PI / 2) < .25, "a post isn't upright");
     drop(c, 138, 118);
     assert.ok(c.link_count(1) >= 2, "the roof isn't joined to both posts");
     const top = c.body_get(9, 1);
     run(c, 1200);
     assert.ok(top < 140 && Math.abs(c.body_get(9, 1) - top) < 6, `roof moved from ${top.toFixed(0)} to ${c.body_get(9, 1).toFixed(0)}`);
     // Pulled hard, it tears loose.
-    c.hand_tool(0, 0, 9);
+    c.hand_tool(0, 0, 9, 0);
     const x = c.body_get(9, 0), y = c.body_get(9, 1), fixed = c.link_count(2);
     c.hand_set(x, y, 1, 1); run(c, 2); drag(c, x, y, 280, 40, 50); run(c, 60);
     assert.ok(c.link_count(2) < fixed, "nothing tore loose");
@@ -108,7 +105,7 @@ test("random use for two minutes: nothing lost, nothing out of place", () => {
     const c = world(put => { floor(put); put(0, 150, 140, 190, "Dirt"); put(140, 160, 260, 190, "Water"); put(260, 140, 320, 190, "Sand"); });
     let s = 99; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone"].map(id);
     for (let k = 0; k < 240; k++) {
-        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .8 ? 1 : 2, pour[Math.floor(r() * 5)], 4 + r() * 14);
+        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .8 ? 1 : 2, pour[Math.floor(r() * 5)], 4 + r() * 14, 0);
         const dx = (r() - .5) * 200, dy = (r() - .5) * 200, n = 5 + Math.floor(r() * 20); drag(c, x, y, x + dx, y + dy, n); c.hand_set(x + dx, y + dy, 0, r() < .8 ? 1 : 0); run(c, 30 - n);
     }
     kept(c);

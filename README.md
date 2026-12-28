@@ -5,8 +5,8 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 **Silt** is the first: a small world of sand, dirt, water, wood and stone where every pixel is physically simulated. It's built in stages, described in [docs/silt-plan.md](docs/silt-plan.md). Stage 1, matter in motion, is done.
 
 - **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs water.
-- **Wood** you put down sticks to the ground or wood it lands on, as one object. Hold a log by its end to stand it up, or by its middle to lay it flat. Pull hard enough and it breaks.
-- **Sand, Dirt, Water, Wood, Stone:** hold to pour. **Remove** takes matter away.
+- **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. Wood you put down sticks to the ground or wood it lands on, as one object. Pull hard enough and it breaks.
+- **Sand, Dirt, Water, Stone:** hold to pour. **Remove** takes matter away.
 - It stops completely while hidden, closed or when Discord isn't the window in use.
 
 ## Use it

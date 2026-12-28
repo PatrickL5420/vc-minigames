@@ -36,7 +36,7 @@ export function createSilt(host: HTMLElement, options: SiltOptions = {}) {
     const doc = host.ownerDocument, view = doc.defaultView!;
     let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
     let running = false, dead = false, down = false, scale = 0, pixels = 2;
-    let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9 };
+    let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
 
     function hear(m: FromEngine) {
         if (dead) return;
@@ -113,7 +113,7 @@ export function createSilt(host: HTMLElement, options: SiltOptions = {}) {
             if (!on && down) { down = false; send({ type: "pointer", x: 0, y: 0, down: false, inside: false }); }
             send({ type: "run", running });
         },
-        tool(kind: Tool, material: string | null, size: number) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size }); },
+        tool(kind: Tool, material: string | null, size: number, upright = false) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size, upright }); },
         /** Screen pixels per world pixel. */
         size(n: number) { pixels = n; fit(); },
         newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) { send({ type: "world", world, seed }); },

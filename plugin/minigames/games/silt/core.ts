@@ -25,7 +25,7 @@ interface Exports {
     image_ptr(): number;
     liquid_ptr(): number;
     hand_set(x: number, y: number, down: number, inside: number): void;
-    hand_tool(tool: number, m: number, size: number): void;
+    hand_tool(tool: number, m: number, size: number, upright: number): void;
     hand_holding(): number;
     hand_over(): number;
     liquid_speed(): number;
@@ -64,7 +64,7 @@ export class Core {
         });
     }
 
-    tool(tool: Tool, material: number, size: number) { this.x.hand_tool(TOOLS[tool], material, size); }
+    tool(tool: Tool, material: number, size: number, upright: boolean) { this.x.hand_tool(TOOLS[tool], material, size, upright ? 1 : 0); }
 
     /** Draws the world and returns the picture (two dots per pixel) and the liquid map (one). */
     draw() {

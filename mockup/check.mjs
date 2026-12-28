@@ -31,7 +31,7 @@ const parts = {
         const c = await p.locator("canvas").boundingBox(), at = (x, y) => [c.x + x * 2, c.y + y * 2];
         const pick = name => p.getByRole("button", { name, exact: true }).click();
         await pick("Water"); await p.mouse.move(...at(150, 40)); await p.mouse.down(); await wait(900); await p.mouse.up();
-        await pick("Wood"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
+        await pick("Beam"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
         await p.screenshot({ path: shots + "play.png" }); await p.mouse.up();
         assert.equal(await p.evaluate(() => document.activeElement.id), "chat", "clicking took the keyboard away from the message box");
 
