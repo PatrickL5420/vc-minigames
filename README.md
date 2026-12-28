@@ -4,6 +4,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 
 **Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
 
+- **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
 - **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil slumps.
 
 - **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs water.

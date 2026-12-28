@@ -184,8 +184,7 @@ static void walls(void) {
         const Body* o = &b[i]; float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh + HC, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh + HC;
         for (int y = clampi((o->y - ey) / HC, 0, GH - 1); y <= clampi((o->y + ey) / HC, 0, GH - 1); y++) for (int x = clampi((o->x - ex) / HC, 0, GW - 1); x <= clampi((o->x + ex) / HC, 0, GW - 1); x++) {
             int c = y * GW + x; if (wall[c]) continue;
-            float dx = (x + .5f) * HC - o->x, dy = (y + .5f) * HC - o->y;
-            float f = clampf((o->hw - fabsf(dx * o->c + dy * o->s)) / HC + .5f, 0, 1) * clampf((o->hh - fabsf(-dx * o->s + dy * o->c)) / HC + .5f, 0, 1);
+            float f = body_cover(o, (x + .5f) * HC, (y + .5f) * HC);
             if (f <= 0) continue;
             share[c] += f; if (f > top[c]) { top[c] = f; whose[c] = i + 1; }
         }

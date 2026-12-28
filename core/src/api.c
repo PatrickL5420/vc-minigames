@@ -5,7 +5,7 @@ EXPORT int world_stat(int k) { switch (k) { case 0: return g.n; case 1: return a
 // Putting solids into a new world, and looking at what is there.
 EXPORT int place_log(float x, float y, float a, float len, int m) { int i = log_add(x, y, a, len, m); solids_raster(); return i; }
 EXPORT int place_block(float x, float y, float a, float hw, float hh, int m) { int i = body_add(x, y, a, hw, hh, m, 0); solids_raster(); return i; }
-EXPORT float body_get(int i, int k) { const Body* o = &b[i]; if (!o->used) return NAN; switch (k) { case 0: return o->x; case 1: return o->y; case 2: return atan2f(o->s, o->c); case 3: return o->vx; case 4: return o->vy; } return 0; }
+EXPORT float body_get(int i, int k) { const Body* o = &b[i]; if (!o->used) return NAN; switch (k) { case 0: return o->x; case 1: return o->y; case 2: return atan2f(o->s, o->c); case 3: return o->vx; case 4: return o->vy; case 5: return o->n; } return 0; }
 EXPORT float* grains_x(void) { return g.x; }
 EXPORT float* grains_y(void) { return g.y; }
 EXPORT float* drops_x(void) { return d.x; }

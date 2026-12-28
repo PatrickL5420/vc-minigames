@@ -16,9 +16,9 @@ void damp_step(void) {
     for (int c = 0; c < CELLS; c++) if (rock[c] && (rock_damp[c] > .001f || (c >= W && !rock[c - W]) || (c >= 2 * W && !rock[c - 2 * W]))) film(&rock_damp[c], liquid_touch(c % W + .5f, c / W + .5f));
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i];
-        for (int v = 0; v < 16; v++) for (int u = 0; u < 16; u++) {
-            float lx = u - 7.5f, ly = v - 7.5f; if (fabsf(lx) > o->hw + 1 || fabsf(ly) > o->hh + 1) continue;
-            film(&o->damp[v][u], liquid_touch(o->x + lx * o->c - ly * o->s, o->y + lx * o->s + ly * o->c));
+        for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) {
+            float lx = u + .5f - LN / 2, ly = v + .5f - LN / 2;
+            film(&o->damp[v][u], liquid_touch(o->ox + lx * o->c - ly * o->s, o->oy + lx * o->s + ly * o->c));
         }
     }
 }

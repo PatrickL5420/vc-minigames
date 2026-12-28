@@ -16,7 +16,7 @@ EXPORT uint8_t* map_ptr(void) { return map; }
 
 void world_clear(void) {
     grains_clear(); liquid_clear(); solids_clear(); hand_clear();
-    memset(rock, 0, sizeof rock); memset(resting, 0, sizeof resting);
+    memset(rock, 0, sizeof rock); memset(rock_r, 0, sizeof rock_r); memset(rock_d, 0, sizeof rock_d); memset(resting, 0, sizeof resting);
     memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed);
 }
 
@@ -43,14 +43,15 @@ EXPORT void world_load(void) {
 /** How much of a material is in the world now, in px. */
 EXPORT double amount(int m) {
     double t = 0;
-    int k = (int)mat[m][P_KIND];
-    if (k == KIND_ROCK) for (int i = 0; i < CELLS; i++) t += rock[i] == m;
-    if (k == KIND_GRAIN) for (int i = 0; i < g.n; i++) t += g.mat[i] == m;
-    if (k == KIND_LIQUID) for (int i = 0; i < d.n; i++) if (d.mat[i] == m) t += d.mass[i];
+    // The same matter can be fixed rock, a loose piece, or chips.
+    for (int i = 0; i < CELLS; i++) t += rock[i] == m;
+    for (int i = 0; i < g.n; i++) t += g.mat[i] == m;
+    for (int i = 0; i < d.n; i++) if (d.mat[i] == m) t += d.mass[i];
     // The same matter in other places.
     if (m == water) { t += vapour; for (int i = 0; i < g.n; i++) t += g.wet[i]; }
     if (m == soil) { for (int i = 0; i < d.n; i++) t += d.silt[i]; for (int i = 0; i < g.n; i++) t += g.silt[i]; }
-    if (k == KIND_BODY) for (int i = 0; i < body_top; i++) if (b[i].used && b[i].mat == m) t++;
+    for (int i = 0; i < body_top; i++) if (b[i].used && b[i].mat == m) t += b[i].n;
+    t += chips_waiting(m);
     return t;
 }
 EXPORT double count_poured(int m) { return poured[m]; }

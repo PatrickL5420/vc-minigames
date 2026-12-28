@@ -280,3 +280,33 @@ test("the same seed and the same use give the same world", () => {
     const go = () => { const c = world(put => { floor(put); put(40, 60, 120, 120, "Sand"); put(150, 100, 250, 190, "Water"); }, 3); c.place_log(200, 60, .3, 44, wood); run(c, 200); return [c.body_get(0, 0), c.liquid_speed(), ...xy(c, "grains", 50)[0]]; };
     assert.deepEqual(go(), go());
 });
+
+const pieces = c => { const out = []; for (let i = 0; i < 80; i++) { const n = c.body_get(i, 5); if (n === n) out.push(n); } return out; };
+test("a small knock leaves a stone whole; a long fall onto rock breaks it", () => {
+    for (const [fall, breaks] of [[12, false], [160, true]]) {
+        const c = world(floor, 160); c.place_block(150, 190 - fall - 13, .4, 13, 10, id("Stone")); run(c, 260);
+        assert.equal(pieces(c).length > 1, breaks, `fell ${fall}: ${pieces(c)}`); kept(c);
+    }
+});
+test("soft ground saves a stone that rock would break", () => {
+    const c = world(put => { floor(put); put(0, 160, 320, 190, "Sand"); }, 160); c.place_block(150, 160 - 130 - 13, .4, 13, 10, id("Stone")); run(c, 260);
+    assert.equal(pieces(c).length, 1); kept(c);
+});
+test("rock resists being pulled, cracks, then a piece comes away", () => {
+    const c = world(put => put(0, 150, 320, 200, "Bedrock")); c.hand_tool(0, 0, 11, 0); c.hand_set(100, 153, 1, 1); run(c, 1);
+    c.hand_set(100, 120, 1, 1); run(c, 20); assert.equal(pieces(c).length, 0, "it came away at once");
+    run(c, 400); assert.equal(pieces(c).length, 1); const big = pieces(c)[0]; assert.ok(big > 60, `${big}`);
+    const at = [c.body_get(0, 0), c.body_get(0, 1)]; assert.ok(Math.hypot(at[0] - 100, at[1] - 120) < 25, `it's at ${at}`);
+    c.hand_set(100, 120, 0, 1); run(c, 100); kept(c);
+});
+test("a post pulled hard enough snaps or comes loose, and no wood is lost", () => {
+    const c = world(put => put(0, 150, 320, 200, "Dirt"), 4); c.hand_tool(0, 0, 9, 0); c.place_log(160, 130, 1.5708, 60, wood);
+    c.hand_set(160, 130, 1, 1); run(c, 2); for (let y = 130; y < 136; y++) { c.hand_set(160, y, 1, 1); run(c, 4); } c.hand_set(160, 136, 0, 1); run(c, 120);
+    assert.ok(c.link_count(2) > 0, "it didn't stick"); const was = c.link_count(0) + c.link_count(2);
+    c.hand_set(160, 112, 1, 1); run(c, 2); for (let k = 0; k < 600; k++) { c.hand_set(160 + Math.min(60, k * .4), 112, 1, 1); run(c, 1); }
+    assert.ok(c.link_count(0) + c.link_count(2) < was); kept(c);
+});
+test("removing part of a stone takes its pixels a few at a time", () => {
+    const c = world(floor, 2); const i = c.place_block(150, 178, 0, 13, 10, id("Stone")), was = c.body_get(i, 5); c.hand_tool(2, 0, 5, 0); c.hand_set(140, 176, 1, 1); run(c, 2);
+    const left = pieces(c).reduce((a, b) => a + b, 0); assert.ok(left < was && left > was * .7, `${was} to ${left}`); c.hand_set(140, 176, 0, 1); run(c, 30); kept(c);
+});

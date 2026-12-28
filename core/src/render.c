@@ -14,6 +14,9 @@ static inline uint32_t shade(int m, float k) {
 }
 static inline float vary(int m, int s) { return 1 + (s / 255.f - .5f) * mat[m][P_VARY]; }
 
+/** A crack is dark where the bond beside a pixel has gone. */
+static inline float cracked(int a, int b2, int c, int e) { int m = a > b2 ? a : b2; if (c > m) m = c; if (e > m) m = e; return 1 - .5f * m / 255.f; }
+
 EXPORT void render(void) {
     memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     // Rock, lighter where it meets the open.
@@ -21,23 +24,26 @@ EXPORT void render(void) {
         int c = y * W + x; if (!rock[c]) continue;
         float k = vary(rock[c], rock_shade[c]);
         if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f;
+        if (x && x < W - 1 && y && y < H - 1) k *= cracked(rock[c + 1] ? rock_r[c] : 0, rock[c + W] ? rock_d[c] : 0, rock[c - 1] ? rock_r[c - 1] : 0, rock[c - W] ? rock_d[c - W] : 0);
         img[c] = shade(rock[c], k); damp[c] = rock_damp[c];
     }
     for (int i = 0; i < g.n; i++) { img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i])); damp[g.cell[i]] = clampf(grain_full(i) * 1.15f, 0, 1); }
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
-        Body* o = &b[i]; float hw = o->hw * o->shrink, hh = o->hh * o->shrink, ex = fabsf(o->dc) * hw + fabsf(o->ds) * hh, ey = fabsf(o->ds) * hw + fabsf(o->dc) * hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0;
-        for (int y = clampi(o->dy - ey, 0, H - 1); y <= clampi(o->dy + ey, 0, H - 1); y++) for (int x = clampi(o->dx - ex, 0, W - 1); x <= clampi(o->dx + ex, 0, W - 1); x++) {
+        Body* o = &b[i]; const Lump* l = &o->k; float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0, u, v;
+        float cx = o->dx + o->bx * o->dc - o->by * o->ds, cy = o->dy + o->bx * o->ds + o->by * o->dc;
+        for (int y = clampi(cy - ey, 0, H - 1); y <= clampi(cy + ey, 0, H - 1); y++) for (int x = clampi(cx - ex, 0, W - 1); x <= clampi(cx + ex, 0, W - 1); x++) {
             float dx = x + .5f - o->dx, dy = y + .5f - o->dy, lx = dx * o->dc + dy * o->ds, ly = -dx * o->ds + dy * o->dc;
-            if (body_at[y * W + x] != i + 1 || fabsf(lx) > hw + .01f || fabsf(ly) > hh) continue;
-            if (!wood && fabsf(lx) > hw - 1 && fabsf(ly) > hh - 1) continue;
-            int u = (int)floorf(lx + 64.01f), v = (int)floorf(ly + 64.01f); uint32_t hsh = (u * 73856093u) ^ (v * 19349663u) ^ (o->seed * 83492791u); hsh ^= hsh >> 13;
-            float k;
-            if (wood) { uint32_t row = (v * 2654435761u) ^ (o->group * 40503u); k = .86f + ((row >> 12) & 63) / 200.f + ((hsh >> 5) & 31) / 260.f; if (fabsf(ly) > hh - 1) k *= .66f; if (dmg > .05f && fabsf(fabsf(lx) - hw) < 1.5f && (hsh & 3) < 2) k *= 1 - dmg * .8f; }
+            if (body_at[y * W + x] != i + 1 || !body_px(o, lx, ly, &u, &v)) continue;
+            uint32_t hsh = (u * 73856093u) ^ (v * 19349663u) ^ (o->seed * 83492791u); hsh ^= hsh >> 15; hsh *= 2246822519u; hsh ^= hsh >> 13;
+            // Which sides of the pixel are open, so edges can be lit from above whichever way up it is.
+            int L = !u || !l->px[v][u - 1], R = u == LN - 1 || !l->px[v][u + 1], T = !v || !l->px[v - 1][u], B = v == LN - 1 || !l->px[v + 1][u];
+            float k, up = wood ? (T - B) * o->dc : (T - B) * o->dc + (L - R) * o->ds;
+            if (wood) { uint32_t row = (v * 2654435761u) ^ (o->mat * 40503u); k = .86f + ((row >> 12) & 63) / 200.f + ((hsh >> 5) & 31) / 260.f; if (T || B) k *= .66f; if (dmg > .05f && fabsf(fabsf(lx - o->bx) - o->hw) < 1.5f && (hsh & 3) < 2) k *= 1 - dmg * .8f; }
             else k = .84f + ((hsh >> 5) & 63) / 190.f;
-            // Lit from above, whichever way up it is.
-            float up = fabsf(ly) > hh - 1 ? (ly > 0 ? -o->dc : o->dc) : 0; k *= 1 + .28f * up;
-            img[y * W + x] = shade(o->mat, k); damp[y * W + x] = o->damp[clampi(v - 56, 0, 15)][clampi(u - 56, 0, 15)];
+            k *= 1 + .28f * clampf(up, -1, 1);
+            k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
+            img[y * W + x] = shade(o->mat, k); damp[y * W + x] = o->damp[v][u];
         }
     }
     // The liquid's thickness and how rough it is.

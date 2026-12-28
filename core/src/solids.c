@@ -1,4 +1,4 @@
-// Solids: Box2D bodies. Wood is made of short pieces joined by springy welds, so it bends and
+// Solids: Box2D bodies, each a lump of pixels that can crack. Wood is made of short pieces joined by springy welds, so it bends and
 // can snap. Wood you put down sticks to the ground or wood it settles on, as one object.
 #include "zen.h"
 Body b[MAX_BODIES];
@@ -14,13 +14,16 @@ static b2WorldId world;
 static int alive;
 static b2BodyId anchor_body; // the fixed frame that ground anchors and the hand hold on to
 static int next_group = 1;
+static struct { float x, y, vx, vy; int m; } chips[8192];
+static int nchips;
 
-typedef struct { b2JointId id; int a, c; float force, torque, damage; float ax, ay; uint8_t used, kind; } Link;
+typedef struct { b2JointId id; int a, c; float force, torque, damage; float ax, ay; float hz, face; uint8_t used, kind; } Link;
 enum { L_GRAIN, L_WOOD, L_GROUND }; // inside a log; wood to wood; wood to ground
 static Link links[MAX_JOINTS];
 static int link_top;
 
 /* The ground, as Box2D sees it: rebuilt in 16 px blocks where it changed near a solid. */
+enum { GROUND = 2 };
 enum { BL = 16, BW = W / BL, BH = (H + BL - 1) / BL };
 static b2BodyId block[BW * BH];
 static uint8_t block_made[BW * BH], block_dirty[BW * BH];
@@ -30,6 +33,7 @@ void ground_changed(int x, int y) { mark(x, y); }
 static void ensure(void) {
     if (alive) return;
     b2WorldDef wd = b2DefaultWorldDef();
+    wd.hitEventThreshold = 4;
     wd.gravity = (b2Vec2){ 0, GRAVITY * M_PER_PX };
     world = b2CreateWorld(&wd);
     b2BodyDef bd = b2DefaultBodyDef();
@@ -47,7 +51,7 @@ static void ensure(void) {
 
 void solids_clear(void) {
     if (alive) b2DestroyWorld(world);
-    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; damp_clear();
+    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; nchips = 0; damp_clear(); rock_let_go();
     memset(b, 0, sizeof b); memset(links, 0, sizeof links); memset(block_made, 0, sizeof block_made); memset(body_at, 0, sizeof body_at);
     ensure();
 }
@@ -59,7 +63,7 @@ static void build_block(int k) {
     for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = in && (rock[(Y + y) * W + X + x] || (resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x])); any |= s[y][x]; }
     if (!any) return;
     b2BodyDef bd = b2DefaultBodyDef(); block[k] = b2CreateBody(world, &bd); block_made[k] = 1;
-    b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = .7f;
+    b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = .7f; sd.filter.categoryBits = GROUND;
     // Fewest boxes: grow each one right, then down.
     for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) if (s[y][x]) {
         int w = 1, h = 1;
@@ -71,26 +75,106 @@ static void build_block(int k) {
     }
 }
 
-int body_add(float x, float y, float angle, float hw, float hh, int m, int group) {
+/** Works out the body's place and movement from Box2D's. */
+static void pose(int i) {
+    Body* o = &b[i];
+    b2Vec2 p = b2Body_GetPosition(o->id), m = b2Body_GetWorldCenter(o->id); b2Rot q = b2Body_GetRotation(o->id);
+    o->ox = p.x / M_PER_PX; o->oy = p.y / M_PER_PX; o->c = q.c; o->s = q.s; o->mx = m.x / M_PER_PX; o->my = m.y / M_PER_PX;
+    o->x = o->ox + o->bx * o->c - o->by * o->s; o->y = o->oy + o->bx * o->s + o->by * o->c;
+    b2Vec2 v = b2Body_GetWorldPointVelocity(o->id, (b2Vec2){ o->x * M_PER_PX, o->y * M_PER_PX });
+    o->vx = v.x / M_PER_PX; o->vy = v.y / M_PER_PX; o->w = b2Body_GetAngularVelocity(o->id);
+}
+/** Fits Box2D's shapes to the pixels: one smooth outline if that's close enough, else boxes. */
+static void reshape(int i) {
+    Body* o = &b[i]; const Lump* k = &o->k; int u0 = LN, u1 = -1, v0 = LN, v1 = -1;
+    b2ShapeId old[64]; int no = b2Body_GetShapes(o->id, old, 64);
+    for (int q = 0; q < no; q++) b2DestroyShape(old[q], false);
+    o->n = 0;
+    b2Vec2 far_[8]; float reach[8]; for (int q = 0; q < 8; q++) reach[q] = -1e9f;
+    for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (k->px[v][u]) {
+        o->n++; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+        for (int q = 0; q < 8; q++) { float ax = cosf((q + .5f) * B2_PI / 4), ay = sinf((q + .5f) * B2_PI / 4), x = u + (ax > 0) - LN / 2, y = v + (ay > 0) - LN / 2; if (x * ax + y * ay > reach[q]) { reach[q] = x * ax + y * ay; far_[q] = (b2Vec2){ x * M_PER_PX, y * M_PER_PX }; } }
+    }
+    o->hw = (u1 - u0 + 1) * .5f; o->hh = (v1 - v0 + 1) * .5f; o->bx = (u0 + u1 + 1) * .5f - LN / 2; o->by = (v0 + v1 + 1) * .5f - LN / 2;
+    b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = mat[o->mat][P_FRICTION]; sd.material.restitution = .05f; sd.enableHitEvents = true;
+    // Pieces of the same log overlap as it bends, so they don't collide with each other.
+    if (o->group) sd.filter.groupIndex = -o->group;
+    if (o->wedged) sd.filter.maskBits = ~(uint64_t)GROUND;
+    b2Vec2 pts[8]; int np = 0; for (int q = 0; q < 8; q++) { int dup = 0; for (int z = 0; z < np; z++) dup |= fabsf(pts[z].x - far_[q].x) + fabsf(pts[z].y - far_[q].y) < .01f; if (!dup) pts[np++] = far_[q]; }
+    b2Hull hull = { 0 }; if (np >= 3) hull = b2ComputeHull(pts, np);
+    float area = 0; for (int q = 0; q < hull.count; q++) { b2Vec2 a = hull.points[q], c = hull.points[(q + 1) % hull.count]; area += (a.x * c.y - a.y * c.x) * .5f; }
+    area = fabsf(area) / (M_PER_PX * M_PER_PX);
+    if (hull.count >= 3 && o->n > area * .82f && o->n < area * 1.4f) {
+        sd.density = mat[o->mat][P_DENSITY] * o->n / area;
+        b2Polygon p = b2MakePolygon(&hull, 0); b2CreatePolygonShape(o->id, &sd, &p);
+    } else {
+        sd.density = mat[o->mat][P_DENSITY]; static uint8_t t[LN][LN]; memcpy(t, k->px, sizeof t); int made = 0;
+        for (int v = v0; v <= v1; v++) for (int u = u0; u <= u1; u++) if (t[v][u]) {
+            int w = 1, h = 1; while (u + w < LN && t[v][u + w]) w++;
+            for (; v + h < LN; h++) { int ok = 1; for (int q = 0; q < w; q++) if (!t[v + h][u + q]) { ok = 0; break; } if (!ok) break; }
+            for (int j = 0; j < h; j++) for (int q = 0; q < w; q++) t[v + j][u + q] = 0;
+            if (made++ > 60) continue;
+            b2Polygon p = b2MakeOffsetBox(w * .5f * M_PER_PX, h * .5f * M_PER_PX, (b2Vec2){ (u + w * .5f - LN / 2) * M_PER_PX, (v + h * .5f - LN / 2) * M_PER_PX }, b2Rot_identity);
+            b2CreatePolygonShape(o->id, &sd, &p);
+        }
+    }
+    b2Body_UpdateMassFromShapes(o->id);
+    b2Body_SetAwake(o->id, true); o->awake = 1;
+    pose(i);
+}
+int body_new(float ox, float oy, float angle, const Lump* k, int m, int group) {
     ensure();
     int i = 0;
     while (i < MAX_BODIES && b[i].used) i++;
     if (i == MAX_BODIES) return -1;
     if (i >= body_top) body_top = i + 1;
     Body* o = &b[i]; memset(o, 0, sizeof *o);
-    b2BodyDef bd = b2DefaultBodyDef(); bd.type = b2_dynamicBody; bd.position = (b2Vec2){ x * M_PER_PX, y * M_PER_PX }; bd.rotation = b2MakeRot(angle); bd.angularDamping = .3f; bd.linearDamping = .05f; bd.sleepThreshold = .12f;
+    b2BodyDef bd = b2DefaultBodyDef(); bd.type = b2_dynamicBody; bd.position = (b2Vec2){ ox * M_PER_PX, oy * M_PER_PX }; bd.rotation = b2MakeRot(angle); bd.angularDamping = .3f; bd.linearDamping = .05f; bd.sleepThreshold = .12f;
     o->id = b2CreateBody(world, &bd);
-    b2ShapeDef sd = b2DefaultShapeDef(); sd.density = mat[m][P_DENSITY]; sd.material.friction = mat[m][P_FRICTION]; sd.material.restitution = .05f;
-    // Pieces of the same log overlap at their joints, so they don't collide with each other.
-    if (group) sd.filter.groupIndex = -group;
-    float r = mat[m][P_BEND_HZ] > 0 ? 0 : .8f * M_PER_PX;
-    b2Polygon p = r > 0 ? b2MakeRoundedBox(hw * M_PER_PX - r, hh * M_PER_PX - r, r) : b2MakeBox(hw * M_PER_PX, hh * M_PER_PX);
-    o->shape = b2CreatePolygonShape(o->id, &sd, &p);
     b2Body_SetUserData(o->id, (void*)(intptr_t)(i + 1));
-    o->hw = hw; o->hh = hh; o->mat = m; o->group = group; o->used = 1; o->shrink = 1; o->seed = rnd() & 255; o->awake = 1;
-    o->x = x; o->y = y; o->c = cosf(angle); o->s = sinf(angle);
-    poured[m]++;
+    o->k = *k; o->k.fixed = 0; o->mat = m; o->group = group; o->used = 1; o->seed = rnd() & 255; o->prev = -1;
+    reshape(i);
     return i;
+}
+/** A new piece with its middle at (x, y): wood is sawn square, stone is a rough boulder. */
+int body_add(float x, float y, float angle, float hw, float hh, int m, int group) {
+    static Lump k; memset(&k, 0, sizeof k);
+    int w = clampi(roundf(hw * 2), 1, LN), h = clampi(roundf(hh * 2), 1, LN), u0 = LN / 2 - w / 2, v0 = LN / 2 - h / 2, n = 0, wood = mat[m][P_BEND_HZ] > 0;
+    float a1 = rndf() * 6.283f, a2 = rndf() * 6.283f, a3 = rndf() * 6.283f;
+    for (int v = 0; v < h; v++) for (int u = 0; u < w; u++) {
+        float dx = (u + .5f - w * .5f) / (w * .5f), dy = (v + .5f - h * .5f) / (h * .5f), t = atan2f(dy, dx);
+        if (!wood && w > 3 && h > 3 && powf(fabsf(dx), 2.8f) + powf(fabsf(dy), 2.8f) > 1.12f + .12f * sinf(2 * t + a1) + .09f * sinf(3 * t + a2) + .06f * sinf(5 * t + a3)) continue;
+        k.px[v0 + v][u0 + u] = 1; n++;
+    }
+    float bx = u0 + w * .5f - LN / 2, by = v0 + h * .5f - LN / 2, c = cosf(angle), s = sinf(angle);
+    int i = body_new(x - bx * c + by * s, y - bx * s - by * c, angle, &k, m, group);
+    if (i >= 0) poured[m] += b[i].n;
+    return i;
+}
+
+void body_wedged(int i) { b[i].wedged = 1; reshape(i); }
+/** Once it's clear of the rock it came from, it bumps into it like anything else. */
+static void unwedge(int i) {
+    Body* o = &b[i]; int in = 0;
+    if (o->held) for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) { float lx = u + .5f - LN / 2, ly = v + .5f - LN / 2; int x = floorf(o->ox + lx * o->c - ly * o->s), y = floorf(o->oy + lx * o->s + ly * o->c); in += solid_at(x, y); }
+    if (o->held && (in || o->wedged < 20)) { if (o->wedged < 20) o->wedged++; return; }
+    o->wedged = 0; reshape(i);
+}
+
+void chip(float x, float y, float vx, float vy, int m) { if (nchips < 8192) { chips[nchips].x = x; chips[nchips].y = y; chips[nchips].vx = vx; chips[nchips].vy = vy; chips[nchips++].m = m; } }
+double chips_waiting(int m) { int n = 0; for (int k = 0; k < nchips; k++) n += chips[k].m == m; return n; }
+/** Chips go into the nearest empty pixel. One that finds none waits. */
+static void place_chips(void) {
+    for (int k = nchips - 1; k >= 0; k--) {
+        int X = clampi(chips[k].x, 0, W - 1), Y = clampi(chips[k].y, 0, H - 1), best = -1; float bd = 1e9f;
+        for (int e = 0; e <= 9 && best < 0; e++) for (int j = -e; j <= e; j++) for (int i = -e; i <= e; i++) {
+            if (abs(i) != e && abs(j) != e) continue;
+            int x = X + i, y = Y + j, c = y * W + x; if (!in_world(x, y) || rock[c] || body_at[c] || g_head[c] >= 0) continue;
+            if (i * i + j * j < bd) { bd = i * i + j * j; best = c; }
+        }
+        int i = best >= 0 ? grain_new(best % W, best / W, chips[k].m) : -1; if (i < 0) continue;
+        g.vx[i] = clampf(chips[k].vx, -250, 250); g.vy[i] = clampf(chips[k].vy, -250, 250); chips[k] = chips[--nchips];
+    }
 }
 
 static int link_add(int a, int c, float px, float py, int kind, float bend_hz, float strength) {
@@ -105,53 +189,190 @@ static int link_add(int a, int c, float px, float py, int kind, float bend_hz, f
     wd.base.localFrameA.q = b2InvMulRot(b2Body_GetRotation(A), b2Body_GetRotation(C)); wd.base.localFrameB.q = b2Rot_identity;
     wd.base.collideConnected = false;
     wd.angularHertz = bend_hz; wd.angularDampingRatio = 1.f;
-    links[k] = (Link){ .id = b2CreateWeldJoint(world, &wd), .a = a, .c = c, .force = 1100 * strength, .torque = 520 * strength, .ax = px, .ay = py, .used = 1, .kind = kind };
+    links[k] = (Link){ .id = b2CreateWeldJoint(world, &wd), .a = a, .c = c, .force = 1100 * strength, .torque = 520 * strength, .ax = px, .ay = py, .hz = bend_hz, .face = 1, .used = 1, .kind = kind };
+    if (kind == L_GRAIN) { b[a].ends |= 2; b[c].ends |= 1; }
     return k;
 }
+static void regroup(int i);
 static void link_break(int k) {
     if (!links[k].used) return;
     links[k].used = 0;
     if (b2Joint_IsValid(links[k].id)) b2DestroyJoint(links[k].id);
+    if (links[k].kind != L_GRAIN) return;
+    int a = links[k].a, c = links[k].c; b[a].ends &= ~2; b[c].ends &= ~1; if (b[c].prev == a) b[c].prev = -1;
+}
+/** Wood never snaps clean: at the break, some fibres stay with one side and some with the other. */
+static void snap(int k) {
+    int a = links[k].a, c = links[k].c, grain = links[k].kind == L_GRAIN && b[c].prev == a, rest = (int)roundf(b[c].rest);
+    link_break(k);
+    if (!grain) return;
+    Lump *A = &b[a].k, *C = &b[c].k; int end = -1, off = 0;
+    for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (A->px[v][u] && u > end) end = u;
+    for (int v = 0; v < LN; v++) {
+        off = clampi(off + (int)(rnd() % 5) - 2, -3, 3);
+        for (int q = 0; q < abs(off); q++) {
+            int ua = off > 0 ? end + 1 + q : end - q, uc = ua - rest; if (ua < 0 || ua >= LN || uc < 0 || uc >= LN) break;
+            if (off > 0 && C->px[v][uc] && !A->px[v][ua]) { C->px[v][uc] = 0; A->px[v][ua] = 1; } else if (off < 0 && A->px[v][ua] && !C->px[v][uc]) { A->px[v][ua] = 0; C->px[v][uc] = 1; }
+        }
+    }
+    regroup(c); reshape(a); reshape(c);
+}
+/** What has come off a log is a log of its own, and can bump into the rest of it. */
+static void regroup(int i) {
+    static int set[MAX_BODIES]; static uint8_t seen[MAX_BODIES]; int n = 0, grp = next_group++; memset(seen, 0, sizeof seen);
+    set[n++] = i; seen[i] = 1;
+    for (int q = 0; q < n; q++) for (int k = 0; k < link_top; k++) if (links[k].used && links[k].kind == L_GRAIN) { int o = links[k].a == set[q] ? links[k].c : links[k].c == set[q] ? links[k].a : -1; if (o >= 0 && !seen[o]) { seen[o] = 1; set[n++] = o; } }
+    for (int q = 0; q < n; q++) { b[set[q]].group = grp; reshape(set[q]); }
 }
 
 int log_add(float x, float y, float angle, float len, int m) {
-    int n = (int)(len / 11 + .5f); if (n < 1) n = 1;
-    float seg = len / n, c = cosf(angle), s = sinf(angle); int prev = -1, mid = -1, grp = next_group++;
+    int all = (int)roundf(len), n = (int)(len / 11 + .5f); if (n < 1) n = 1;
+    float c = cosf(angle), s = sinf(angle); int prev = -1, mid = -1, grp = next_group++, at = 0;
     for (int i = 0; i < n; i++) {
-        float t = (i - (n - 1) * .5f) * seg;
-        int k = body_add(x + c * t, y + s * t, angle, seg * .5f, 3, m, grp);
+        int w = all * (i + 1) / n - at; float t = at + w * .5f - all * .5f;
+        int k = body_add(x + c * t, y + s * t, angle, w * .5f, 3, m, grp);
         if (k < 0) break;
-        if (prev >= 0) link_add(prev, k, x + c * (t - seg * .5f), y + s * (t - seg * .5f), L_GRAIN, mat[m][P_BEND_HZ], mat[m][P_STRENGTH]);
+        if (prev >= 0) {
+            float e = at - all * .5f; link_add(prev, k, x + c * e, y + s * e, L_GRAIN, mat[m][P_BEND_HZ], mat[m][P_STRENGTH]);
+            b[k].prev = prev; b[k].rest = roundf((b[k].ox - b[prev].ox) * c + (b[k].oy - b[prev].oy) * s);
+        }
         if (i == n / 2) mid = k;
-        prev = k;
+        prev = k; at += w;
     }
     return mid;
 }
 
-void body_remove(int i) {
+/** Takes a body out of the world without touching the books. */
+static void body_drop(int i) {
     if (!b[i].used) return;
     if (grabbed == i) body_release();
     for (int k = 0; k < link_top; k++) if (links[k].used && (links[k].a == i || links[k].c == i)) link_break(k);
-    b2DestroyBody(b[i].id); removed[b[i].mat]++; b[i].used = 0;
+    b2DestroyBody(b[i].id); b[i].used = 0;
+}
+
+/** Moves one end of a joint to another body with the same pixel grid. */
+static void link_move(int k, int i, int j) {
+    Link* l = &links[k]; b2WeldJointDef wd = b2DefaultWeldJointDef();
+    wd.base.localFrameA = b2Joint_GetLocalFrameA(l->id); wd.base.localFrameB = b2Joint_GetLocalFrameB(l->id);
+    b2DestroyJoint(l->id);
+    if (l->a == i) l->a = j; else l->c = j;
+    wd.base.bodyIdA = l->a < 0 ? anchor_body : b[l->a].id; wd.base.bodyIdB = b[l->c].id;
+    wd.base.collideConnected = false; wd.angularHertz = l->hz; wd.angularDampingRatio = 1;
+    l->id = b2CreateWeldJoint(world, &wd);
+}
+/** After pixels have gone or bonds have broken: whatever no longer hangs together goes its own way. */
+static void come_apart(int i) {
+    Body* o = &b[i]; static uint8_t part[LN][LN]; static int size[256], to[256];
+    int parts = lump_parts(&o->k, part, size), big = 1;
+    if (!parts) { body_drop(i); return; }
+    for (int k = 2; k <= parts; k++) if (size[k] > size[big]) big = k;
+    const Lump all = o->k; const b2Vec2 v = b2Body_GetLinearVelocity(o->id), at = b2Body_GetWorldCenter(o->id); const float w = b2Body_GetAngularVelocity(o->id), a = b2Rot_GetAngle(b2Body_GetRotation(o->id));
+    const float ox = o->ox, oy = o->oy, dx = o->dx, dy = o->dy, dc = o->shown ? o->dc : o->c, ds = o->shown ? o->ds : o->s; const int m = o->mat, shown = o->shown;
+    for (int k = 1; k <= parts; k++) {
+        to[k] = -1; static Lump off; int loose = size[k] < CHIP;
+        if (k == big && !loose) { to[k] = i; continue; }
+        memset(&off, 0, sizeof off);
+        for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
+        if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
+        if (to[k] >= 0) {
+            Body* z = &b[to[k]]; z->seed = o->seed; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp);
+            b2Vec2 c = b2Body_GetWorldCenter(z->id); b2Body_SetLinearVelocity(z->id, (b2Vec2){ v.x - w * (c.y - at.y), v.y + w * (c.x - at.x) }); b2Body_SetAngularVelocity(z->id, w); pose(to[k]);
+        } else for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (off.px[y][x]) {
+            float lx = x + .5f - LN / 2, ly = y + .5f - LN / 2, X = (shown ? dx : ox) + lx * dc - ly * ds, Y = (shown ? dy : oy) + lx * ds + ly * dc;
+            chip(X, Y, v.x / M_PER_PX - w * (Y - at.y / M_PER_PX) + (rndf() - .5f) * 30, v.y / M_PER_PX + w * (X - at.x / M_PER_PX) - rndf() * 20, m);
+        }
+    }
+    // Joints stay with the part they're in.
+    for (int k = 0; k < link_top; k++) if (links[k].used && (links[k].a == i || links[k].c == i)) {
+        b2Vec2 p = (links[k].a == i ? b2Joint_GetLocalFrameA(links[k].id) : b2Joint_GetLocalFrameB(links[k].id)).p; float X = p.x / M_PER_PX + LN / 2, Y = p.y / M_PER_PX + LN / 2, bd = 16; int in = 0;
+        for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x]) { float e = (x + .5f - X) * (x + .5f - X) + (y + .5f - Y) * (y + .5f - Y); if (e < bd) { bd = e; in = part[y][x]; } }
+        int j = in ? to[in] : -1; if (j == i) continue;
+        if (j < 0) { link_break(k); continue; }
+        int left = links[k].c == i, grain = links[k].kind == L_GRAIN; link_move(k, i, j);
+        if (grain && left) { b[j].prev = o->prev; b[j].rest = o->rest; o->prev = -1; b[j].ends |= 1; o->ends &= ~1; }
+        if (grain && !left) { if (b[links[k].c].prev == i) b[links[k].c].prev = j; b[j].ends |= 2; o->ends &= ~2; }
+    }
+    if (o->group) for (int k = 1; k <= parts; k++) if (to[k] >= 0 && to[k] != i) regroup(to[k]);
+    if (to[big] != i) { body_drop(i); return; }
+    if (o->group && parts > 1) regroup(i);
+    reshape(i);
+    // A joint is as strong as the wood that's left at it.
+    for (int k = 0; k < link_top; k++) if (links[k].used && links[k].kind == L_GRAIN && (links[k].a == i || links[k].c == i)) {
+        b2Vec2 p = (links[k].a == i ? b2Joint_GetLocalFrameA(links[k].id) : b2Joint_GetLocalFrameB(links[k].id)).p; int u = (int)roundf(p.x / M_PER_PX) + LN / 2 - (links[k].a == i), n = 0;
+        if (u >= 0 && u < LN) for (int y = 0; y < LN; y++) n += o->k.px[y][u] != 0;
+        links[k].face = fminf(links[k].face, clampf(n / 6.f, .1f, 1));
+    }
+}
+void body_gnaw(int i, float x, float y, float r, int most) {
+    Body* o = &b[i]; float dx = x - o->ox, dy = y - o->oy, lx = dx * o->c + dy * o->s + LN / 2, ly = -dx * o->s + dy * o->c + LN / 2; int took = 0;
+    while (took < most) {
+        int bu = -1, bv = 0; float bd = r * r;
+        for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) { float e = (u + .5f - lx) * (u + .5f - lx) + (v + .5f - ly) * (v + .5f - ly); if (e < bd) { bd = e; bu = u; bv = v; } }
+        if (bu < 0) break;
+        o->k.px[bv][bu] = 0; removed[o->mat]++; took++;
+    }
+    if (took) come_apart(i);
+}
+
+/** Knocks: what two things hit each other with goes into cracks, if there's enough of it. */
+static void knocks(void) {
+    b2ContactEvents ev = b2World_GetContactEvents(world); enum { MOST = 24 };
+    struct { float x, y, nx, ny, e; int i; } hit[MOST * 2]; int n = 0;
+    for (int q = 0; q < ev.hitCount && n < MOST * 2 - 2; q++) {
+        const b2ContactHitEvent* h = &ev.hitEvents[q]; if (!b2Shape_IsValid(h->shapeIdA) || !b2Shape_IsValid(h->shapeIdB)) continue;
+        int i[2] = { (int)(intptr_t)b2Body_GetUserData(b2Shape_GetBody(h->shapeIdA)) - 1, (int)(intptr_t)b2Body_GetUserData(b2Shape_GetBody(h->shapeIdB)) - 1 };
+        float x = h->point.x / M_PER_PX, y = h->point.y / M_PER_PX, v = h->approachSpeed / M_PER_PX, light = 0, soft = 1;
+        for (int k = 0; k < 2; k++) if (i[k] >= 0) light += 1 / (b[i[k]].n * mat[b[i[k]].mat][P_DENSITY] * (b[i[k]].group ? 2.5f : 1)); // the rest of a log pushes too
+        if (i[0] < 0 || i[1] < 0) { // loose ground gives way, and soaks most of it up
+            // What it landed on is whatever ground is nearest.
+            float hard = 100, loose = 100; for (int j = -8; j <= 8; j++) for (int k = -8; k <= 8; k++) { int X = (int)x + k, Y = (int)y + j; float e = k * k + j * j; if (!in_world(X, Y) || rock[Y * W + X]) hard = fminf(hard, e); else if (g_head[Y * W + X] >= 0) loose = fminf(loose, e); }
+            soft = hard <= loose ? 1 : .1f;
+        }
+        float e = .5f / light * v * v * 1.2e-6f * soft; if (e < 1) continue;
+        for (int k = 0; k < 2; k++) { hit[n].x = x; hit[n].y = y; hit[n].nx = k ? h->normal.x : -h->normal.x; hit[n].ny = k ? h->normal.y : -h->normal.y; hit[n].e = i[0] >= 0 && i[1] >= 0 ? e * .6f : e; hit[n++].i = i[k]; }
+    }
+    for (int q = 0; q < n; q++) {
+        int i = hit[q].i; float x = hit[q].x, y = hit[q].y, nx = hit[q].nx, ny = hit[q].ny;
+        if (i < 0) { rock_hit(x, y, nx, ny, hit[q].e - 4); continue; }
+        Body* o = &b[i]; if (!o->used) continue;
+        const float tough = mat[o->mat][P_TOUGH], e = hit[q].e - 2.5f * tough * mat[o->mat][P_SPLITS]; if (e <= 0) continue; // the first part of a blow only makes it ring
+        float dx = x - o->ox, dy = y - o->oy;
+        if (lump_crack(&o->k, o->seed, 0, 0, dx * o->c + dy * o->s + LN / 2, -dx * o->s + dy * o->c + LN / 2, nx * o->c + ny * o->s, -nx * o->s + ny * o->c, e, tough, mat[o->mat][P_SPLITS])) come_apart(i);
+    }
 }
 
 int body_push_out(int i, float* x, float* y, float r, float* nx, float* ny) {
-    const Body* o = &b[i];
-    float dx = *x - o->x, dy = *y - o->y, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c;
-    float ex = o->hw + r - fabsf(lx), ey = o->hh + r - fabsf(ly);
-    if (ex <= 0 || ey <= 0) return 0;
-    float ax = 0, ay = 0;
-    // Inside a log, the end that joins the next piece isn't a way out.
-    if (ey <= ex || (o->group && ey < o->hh + r)) { ay = ly < 0 ? -1 : 1; ly += ay * ey; } else { ax = lx < 0 ? -1 : 1; lx += ax * ex; }
-    *nx = ax * o->c - ay * o->s; *ny = ax * o->s + ay * o->c;
-    *x = o->x + lx * o->c - ly * o->s; *y = o->y + lx * o->s + ly * o->c;
+    const Body* o = &b[i]; int u, v;
+    float dx = *x - o->ox, dy = *y - o->oy, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c;
+    if (!body_px(o, lx, ly, &u, &v)) return 0;
+    // The shortest way out. The end of a piece that joins the next one isn't a way out.
+    float fu = lx + LN / 2 - u, fv = ly + LN / 2 - v, best = 1e9f; int side = 3;
+    for (int k = 0; k < 4; k++) {
+        if ((k == 0 && o->ends & 2) || (k == 2 && o->ends & 1)) continue;
+        int a = u, z = v, n = 0; const int ax = k == 0 ? 1 : k == 2 ? -1 : 0, ay = k == 1 ? 1 : k == 3 ? -1 : 0;
+        while (a >= 0 && z >= 0 && a < LN && z < LN && o->k.px[z][a]) { a += ax; z += ay; n++; }
+        float e = n - (k == 0 ? fu : k == 1 ? fv : k == 2 ? 1 - fu : 1 - fv); if (e < best) { best = e; side = k; }
+    }
+    float ax = side == 0 ? 1 : side == 2 ? -1 : 0, ay = side == 1 ? 1 : side == 3 ? -1 : 0;
+    *nx = ax * o->c - ay * o->s; *ny = ax * o->s + ay * o->c; *x += *nx * (best + r); *y += *ny * (best + r);
     return 1;
+}
+/** How much of a 2 x 2 px square around a point a solid fills, 0 to 1. Changes smoothly as it moves. */
+float body_cover(const Body* o, float x, float y) {
+    float dx = x - o->ox, dy = y - o->oy, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c;
+    if (fabsf(lx - o->bx) > o->hw + 1.5f || fabsf(ly - o->by) > o->hh + 1.5f) return 0;
+    float t = 0;
+    // Each way, a tent-shaped weight over the pixels within a pixel and a half.
+    int u0 = (int)floorf(lx + LN / 2 - 1.5f), v0 = (int)floorf(ly + LN / 2 - 1.5f); float wu[4], wv[4], su = 0, sv = 0;
+    for (int k = 0; k < 4; k++) { wu[k] = clampf(1.5f - fabsf(u0 + k + .5f - lx - LN / 2), 0, 1); wv[k] = clampf(1.5f - fabsf(v0 + k + .5f - ly - LN / 2), 0, 1); su += wu[k]; sv += wv[k]; }
+    for (int j = 0; j < 4; j++) for (int k = 0; k < 4; k++) { int u = u0 + k, v = v0 + j; if (u >= 0 && v >= 0 && u < LN && v < LN && o->k.px[v][u]) t += wu[k] * wv[j]; }
+    return t / (su * sv);
 }
 
 void body_impulse(int i, float x, float y, float jx, float jy) {
     Body* o = &b[i]; const float k = MASS_SCALE * M_PER_PX;
     jx *= k; jy *= k;
-    o->jx += jx; o->jy += jy; o->jt += ((x - o->x) * jy - (y - o->y) * jx) * M_PER_PX;
+    o->jx += jx; o->jy += jy; o->jt += ((x - o->mx) * jy - (y - o->my) * jx) * M_PER_PX;
 }
 
 /** Where to draw each piece. Pieces of a log are drawn in one straight line, on whole pixels when
@@ -160,27 +381,28 @@ void body_impulse(int i, float x, float y, float jx, float jy) {
 static int carried_pose(int i);
 static float follow(float shown, float real, float slack) { return real > shown + slack ? real - slack : real < shown - slack ? real + slack : shown; }
 static void line_up(void) {
-    for (int i = 0; i < body_top; i++) if (b[i].used) {
-        Body *o = &b[i], *p = i && b[i - 1].used && o->group && b[i - 1].group == o->group ? &b[i - 1] : 0;
+    for (int i = 0; i < body_top; i++) if (b[i].used) b[i].drawn = 0;
+    for (int again = 1; again;) { again = 0; for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].drawn) {
+        Body *o = &b[i], *p = o->prev >= 0 && b[o->prev].used ? &b[o->prev] : 0;
+        if (p && !p->drawn) { again = 1; continue; } // after the piece before it
+        o->drawn = 1;
         // Something that sways by less than half a pixel would flicker between two pixels.
         float a = atan2f(o->s, o->c);
-        if (!o->shown) { o->shown = 1; o->sx = o->x; o->sy = o->y; o->sa = a; }
+        if (!o->shown) { o->shown = 1; o->sx = o->ox; o->sy = o->oy; o->sa = a; }
         float turn = remainderf(a - o->sa, 2 * B2_PI);
-        o->sx = follow(o->sx, o->x, .3f); o->sy = follow(o->sy, o->y, .3f); o->sa = remainderf(o->sa + follow(0, turn, .025f), 2 * B2_PI);
+        o->sx = follow(o->sx, o->ox, .3f); o->sy = follow(o->sy, o->oy, .3f); o->sa = remainderf(o->sa + follow(0, turn, .025f), 2 * B2_PI);
         if (o->held && carried_pose(i)) continue;
         if (p) {
-            float along = p->hw + o->hw, x = p->dx + p->dc * along, y = p->dy + p->ds * along, off = o->lined ? 1.7f : 1.2f;
-            o->lined = fabsf(x - o->x) < off && fabsf(y - o->y) < off && fabsf(p->dc * o->s - p->ds * o->c) < off * .045f;
+            float x = p->dx + p->dc * o->rest, y = p->dy + p->ds * o->rest, off = o->lined ? 1.7f : 1.2f;
+            o->lined = fabsf(x - o->ox) < off && fabsf(y - o->oy) < off && fabsf(p->dc * o->s - p->ds * o->c) < off * .045f;
             if (o->lined) { o->dx = x; o->dy = y; o->dc = p->dc; o->ds = p->ds; continue; }
         }
         o->dx = o->sx; o->dy = o->sy; o->dc = cosf(o->sa); o->ds = sinf(o->sa);
         o->level = o->group && fminf(fabsf(o->dc), fabsf(o->ds)) < (o->level ? .055f : .035f);
         if (!o->level) continue;
-        o->dc = roundf(o->dc); o->ds = roundf(o->ds);
-        // Whole pixels: an edge on a grid line both ways.
-        float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh;
-        o->dx = roundf(o->dx - ex) + ex; o->dy = roundf(o->dy - ey) + ey;
-    }
+        // On whole pixels: its grid lies exactly on the world's.
+        o->dc = roundf(o->dc); o->ds = roundf(o->ds); o->dx = roundf(o->dx); o->dy = roundf(o->dy);
+    } }
 }
 
 static int touched[CELLS], ntouched;
@@ -193,15 +415,16 @@ void solids_raster(void) {
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i];
         float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh;
-        int x0 = clampi(o->dx - ex, 0, W - 1), x1 = clampi(o->dx + ex, 0, W - 1), y0 = clampi(o->dy - ey, 0, H - 1), y1 = clampi(o->dy + ey, 0, H - 1);
+        float cx = o->dx + o->bx * o->dc - o->by * o->ds, cy = o->dy + o->bx * o->ds + o->by * o->dc; int u, v;
+        int x0 = clampi(cx - ex, 0, W - 1), x1 = clampi(cx + ex, 0, W - 1), y0 = clampi(cy - ey, 0, H - 1), y1 = clampi(cy + ey, 0, H - 1);
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
             float dx = x + .5f - o->dx, dy = y + .5f - o->dy;
-            if (fabsf(dx * o->dc + dy * o->ds) > o->hw + .01f || fabsf(-dx * o->ds + dy * o->dc) > o->hh) continue;
+            if (!body_px(o, dx * o->dc + dy * o->ds, -dx * o->ds + dy * o->dc, &u, &v)) continue;
             int c = y * W + x;
             if (rock[c]) continue;
             if (g_head[c] >= 0) { // lining up is only for looks: it doesn't push the ground about
-                float ax = x + .5f - o->x, ay = y + .5f - o->y;
-                if (fabsf(ax * o->c + ay * o->s) > o->hw || fabsf(-ax * o->s + ay * o->c) > o->hh) continue;
+                float ax = x + .5f - o->ox, ay = y + .5f - o->oy;
+                if (!body_px(o, ax * o->c + ay * o->s, -ax * o->s + ay * o->c, &u, &v)) continue;
             }
             if (!body_at[c]) touched[ntouched++] = c;
             body_at[c] = i + 1;
@@ -237,11 +460,14 @@ static void grains_on(int i) {
 }
 
 int body_pick(float x, float y, float reach) {
-    int best = -1; float bd = reach;
-    for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].removing) {
-        float dx = x - b[i].x, dy = y - b[i].y, lx = fabsf(dx * b[i].c + dy * b[i].s) - b[i].hw, ly = fabsf(-dx * b[i].s + dy * b[i].c) - b[i].hh;
-        float e = lx > ly ? lx : ly;
-        if (e < bd) { bd = e; best = i; }
+    int best = -1, w = (int)ceilf(reach); float bd = reach;
+    for (int i = 0; i < body_top; i++) if (b[i].used) {
+        const Body* o = &b[i]; float dx = x - o->ox, dy = y - o->oy, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c; int u, v;
+        if (fabsf(lx - o->bx) > o->hw + reach || fabsf(ly - o->by) > o->hh + reach) continue;
+        if (body_px(o, lx, ly, &u, &v)) return i;
+        for (int j = clampi(v - w, 0, LN - 1); j <= clampi(v + w, 0, LN - 1); j++) for (int k = clampi(u - w, 0, LN - 1); k <= clampi(u + w, 0, LN - 1); k++) if (o->k.px[j][k]) {
+            float ex = fmaxf(fabsf(k + .5f - LN / 2 - lx) - .5f, 0), ey = fmaxf(fabsf(j + .5f - LN / 2 - ly) - .5f, 0), e = sqrtf(ex * ex + ey * ey); if (e < bd) { bd = e; best = i; }
+        }
     }
     return best;
 }
@@ -281,7 +507,7 @@ void body_grab(int i, float x, float y) {
     lift.on = 1; lift.hx = x; lift.hy = y;
     for (int q = 0; q < parts; q++) {
         int k = joined[q]; Body* o = &b[k];
-        lift.x0[k] = o->x; lift.y0[k] = o->y; lift.dx0[k] = o->dx; lift.dy0[k] = o->dy;
+        lift.x0[k] = o->ox; lift.y0[k] = o->oy; lift.dx0[k] = o->dx; lift.dy0[k] = o->dy;
         lift.a0[k] = b2Rot_GetAngle(b2Body_GetRotation(o->id));
         b2Body_SetGravityScale(o->id, 0);
     }
@@ -290,24 +516,26 @@ void body_grab(int i, float x, float y) {
 static int carried_pose(int i) {
     if (!lift.on) return 0;
     Body* o = &b[i]; const Body* r = &b[grabbed];
-    float mx = roundf(r->x - lift.x0[grabbed]), my = roundf(r->y - lift.y0[grabbed]);
-    if (fabsf(lift.x0[i] + mx - o->x) > 2.5f || fabsf(lift.y0[i] + my - o->y) > 2.5f) return 0; // pushed out of place
+    float mx = roundf(r->ox - lift.x0[grabbed]), my = roundf(r->oy - lift.y0[grabbed]);
+    if (fabsf(lift.x0[i] + mx - o->ox) > 2.5f || fabsf(lift.y0[i] + my - o->oy) > 2.5f) return 0; // pushed out of place
     o->dx = lift.dx0[i] + mx; o->dy = lift.dy0[i] + my; return 1;
 }
 static void carry(float x, float y) {
     // How far it has come, how fast it's going, and how fast it should.
     const Body* g0 = &b[grabbed]; int n = 0; float u = 0, v = 0;
-    float gone_x = g0->x - lift.x0[grabbed], gone_y = g0->y - lift.y0[grabbed];
-    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b2Vec2 q = b2Body_GetLinearVelocity(b[k].id); u += q.x / M_PER_PX; v += q.y / M_PER_PX; n++; }
+    float gone_x = g0->ox - lift.x0[grabbed], gone_y = g0->oy - lift.y0[grabbed], mass = 0;
+    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b2Vec2 q = b2Body_GetLinearVelocity(b[k].id); u += q.x / M_PER_PX; v += q.y / M_PER_PX; mass += b[k].n * mat[b[k].mat][P_DENSITY]; n++; }
     u /= n; v /= n;
     float wu = (x - lift.hx - gone_x) * .6f / DT, wv = (y - lift.hy - gone_y) * .6f / DT, l = sqrtf(wu * wu + wv * wv);
-    if (l > 480) { wu *= 480 / l; wv *= 480 / l; l = 480; }
+    // The heavier it is, the slower it comes along.
+    const float top = 480 / (1 + mass / 700), pull = 80 / (1 + mass / 350);
+    if (l > top) { wu *= top / l; wv *= top / l; l = top; }
     // It takes a moment to get going, and leans on things rather than ramming them.
     float du = wu - u, dv = wv - v, m = sqrtf(du * du + dv * dv);
-    if (m > 80 && l > sqrtf(u * u + v * v)) { wu = u + du * 80 / m; wv = v + dv * 80 / m; }
+    if (m > pull && l > sqrtf(u * u + v * v)) { wu = u + du * pull / m; wv = v + dv * pull / m; }
     for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) {
         // Each piece also returns to its own place in the whole.
-        float ex = lift.x0[k] + gone_x - b[k].x, ey = lift.y0[k] + gone_y - b[k].y, turn = lift.a0[k] - b2Rot_GetAngle(b2Body_GetRotation(b[k].id));
+        float ex = lift.x0[k] + gone_x - b[k].ox, ey = lift.y0[k] + gone_y - b[k].oy, turn = lift.a0[k] - b2Rot_GetAngle(b2Body_GetRotation(b[k].id));
         turn = remainderf(turn, 2 * B2_PI);
         b2Body_SetLinearVelocity(b[k].id, (b2Vec2){ (wu + clampf(ex * .5f / DT, -120, 120)) * M_PER_PX, (wv + clampf(ey * .5f / DT, -120, 120)) * M_PER_PX });
         b2Body_SetAngularVelocity(b[k].id, clampf(turn * .6f / DT, -6, 6));
@@ -409,10 +637,6 @@ void solids_step(void) {
             b2Body_ApplyAngularImpulse(o->id, o->jt * k, wake);
         }
         o->jx = o->jy = o->jt = 0;
-        if (o->removing) {
-            o->shrink -= .05f; b2Body_SetAwake(o->id, true);
-            if (o->shrink <= .1f) { body_remove(i); continue; }
-        }
         if (o->awake) {
             // The ground near it.
             int e = (int)(o->hw + o->hh) + 4 + (int)((fabsf(o->vx) + fabsf(o->vy)) * DT * 2);
@@ -437,17 +661,19 @@ void solids_step(void) {
         Link* l = &links[k];
         if (l->kind == L_GROUND && (rnd() & 7) == 0 && !ground_near(l->ax, l->ay, 3)) { link_break(k); continue; }
         if (!b[l->c].awake) continue;
-        float f = b2Length(b2Joint_GetConstraintForce(l->id)) / l->force, t = fabsf(b2Joint_GetConstraintTorque(l->id)) / l->torque, s = f > t ? f : t;
+        float f = b2Length(b2Joint_GetConstraintForce(l->id)) / (l->force * l->face), t = fabsf(b2Joint_GetConstraintTorque(l->id)) / (l->torque * l->face * l->face), s = f > t ? f : t;
         if (s > 1) l->damage += (s - 1 > 2 ? 2 : s - 1) * DT * 9 + DT; else if (l->damage > 0) l->damage -= DT * .5f;
-        if (l->damage > 1 && !(lift.on && b[l->c].held)) { link_break(k); b2Body_SetAwake(b[l->c].id, true); }
+        if (l->damage > 1 && !(lift.on && b[l->c].held)) { int c = l->c; snap(k); b2Body_SetAwake(b[c].id, true); }
     }
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i];
-        b2Vec2 p = b2Body_GetPosition(o->id), v = b2Body_GetLinearVelocity(o->id); b2Rot q = b2Body_GetRotation(o->id);
-        o->x = p.x / M_PER_PX; o->y = p.y / M_PER_PX; o->c = q.c; o->s = q.s; o->vx = v.x / M_PER_PX; o->vy = v.y / M_PER_PX; o->w = b2Body_GetAngularVelocity(o->id);
+        pose(i);
+        if (o->wedged) unwedge(i);
         if (o->sticky > 0 && mat[o->mat][P_BEND_HZ] > 0) stick(i);
     }
+    knocks();
     solids_raster();
+    place_chips();
 }
 
 EXPORT int link_count(int kind) { int n = 0; for (int k = 0; k < link_top; k++) n += links[k].used && links[k].kind == kind; return n; }

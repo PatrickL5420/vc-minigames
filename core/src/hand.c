@@ -13,11 +13,12 @@ static float held_vx, held_vy;
 EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0, W); h.y = clampf(y, 0, H); h.down = down; h.inside = inside; }
 static void let_go(void);
 EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 40); }
-EXPORT int hand_holding(void) { return grabbed >= 0 ? 2 : ng + nd > 0; }
+EXPORT int hand_holding(void) { return grabbed >= 0 || rock_held() ? 2 : ng + nd > 0; }
 /** What the pointer is over: 1 loose matter, 2 a solid. */
 EXPORT int hand_over(void) {
     if (body_pick(h.x, h.y, 2) >= 0) return 2;
     int cx = h.x, cy = h.y;
+    if (in_world(cx, cy) && rock[cy * W + cx]) return 2;
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) if (in_world(cx + x, cy + y) && g_head[(cy + y) * W + cx + x] >= 0) return 1;
     float u, v, f; liquid_sample(h.x, h.y, &u, &v, &f);
     return f > .3f;
@@ -30,7 +31,7 @@ static void let_go(void) {
     for (int k = 0; k < ng; k++) { int i = held_g[k]; if (i < g.n) { g.fl[i] &= ~G_HELD; g.vx[i] = vx; g.vy[i] = vy; g.ox[i] = g.oy[i] = 0; } }
     for (int k = 0; k < nd; k++) { int i = held_d[k]; if (i < d.n) { d.fl[i] &= ~G_HELD; d.vx[i] = vx; d.vy[i] = vy; } }
     ng = nd = 0; held_vx = held_vy = 0;
-    body_release();
+    body_release(); rock_let_go();
 }
 void hand_clear(void) { ng = nd = 0; held_vx = held_vy = 0; h.was = h.down = 0; h.px = h.x; h.py = h.y; }
 
@@ -74,7 +75,8 @@ static void follow(void) {
 }
 
 static void tool_hand(void) {
-    if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i >= 0) body_grab(i, h.x, h.y); else scoop(); }
+    if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i >= 0) body_grab(i, h.x, h.y); else if (!in_world(h.x, h.y) || !rock[(int)h.y * W + (int)h.x] || !rock_grab(h.x, h.y, h.size)) scoop(); }
+    if (rock_held()) { int i = rock_drag(h.x, h.y); if (i >= 0) { float x, y; rock_point(&x, &y); body_grab(i, x, y); } }
     if (grabbed >= 0) body_drag(h.x, h.y);
     if (ng + nd) follow();
 }
@@ -96,8 +98,8 @@ static void tool_pour(void) {
             }
             body_drag(h.x, h.y);
         } else if ((h.t -= DT) <= 0 || !h.was) {
-            float hw = 4 + rndf() * 3, hh = 3.5f + rndf() * 2;
-            if (body_pick(h.x, h.y, 6) < 0 && !solid_at(h.x, h.y)) { body_add(clampf(h.x, 8, W - 8), clampf(h.y, 8, H - 8), rndf() * 3, hw, hh, h.mat, 0); h.t = .22f; } else h.t = .05f;
+            float hw = clampf(h.size * (.6f + rndf() * .25f), 2, 15.5f), hh = fmaxf(hw * (.62f + rndf() * .3f), 2);
+            if (body_pick(h.x, h.y, hw) < 0 && !solid_at(h.x, h.y)) { body_add(clampf(h.x, hw + 2, W - hw - 2), clampf(h.y, hw + 2, H - hw - 2), rndf() * 3, hw, hh, h.mat, 0); h.t = .22f; } else h.t = .05f;
         }
         return;
     }
@@ -117,7 +119,7 @@ static void tool_remove(void) {
     for (int i = g.n - 1; i >= 0; i--) { float dx = h.x - g.x[i], dy = h.y - g.y[i], q = dx * dx + dy * dy; if (q > r2) continue; grain_wake(i); float l = sqrtf(q) + .1f; g.vx[i] += dx / l * 26; g.vy[i] += dy / l * 26 - 4; if (q < 9 && left > 0) { grain_remove(i); left--; } }
     left = 8 + (int)r;
     for (int i = d.n - 1; i >= 0; i--) { float dx = h.x - d.x[i], dy = h.y - d.y[i], q = dx * dx + dy * dy; if (q > r2) continue; float l = sqrtf(q) + .1f; d.vx[i] += dx / l * 30; d.vy[i] += dy / l * 30 - 4; if (q < 12 && left > 0) { drop_remove(i); left--; } }
-    int o = body_pick(h.x, h.y, 0); if (o >= 0) b[o].removing = 1;
+    int o = body_pick(h.x, h.y, 0); if (o < 0) o = body_pick(h.x, h.y, r * .5f); if (o >= 0) body_gnaw(o, h.x, h.y, r * .6f + 1, 2 + (int)(r * .3f));
     for (int q = 0; q < 5; q++) { float a = rndf() * 6.283f, e = rndf() * r * .6f; int x = floorf(h.x + cosf(a) * e), y = floorf(h.y + sinf(a) * e); if (in_world(x, y) && rock[y * W + x]) { removed[rock[y * W + x]]++; rock[y * W + x] = 0; ground_changed(x, y); grains_wake_near(x + .5f, y + .5f, 1.6f); } }
 }
 

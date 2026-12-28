@@ -24,7 +24,7 @@ static const float DT = 1.f / 60;
 // Materials are numbered here and described by numbers sent from materials.ts.
 enum { MAX_MATS = 32 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_SEEP, P_SOFT, P_SILT, P_COUNT = 20 };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_SEEP, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_COUNT = 20 };
 extern float mat[MAX_MATS][P_COUNT];
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
@@ -100,30 +100,52 @@ void liquid_clear(void);
 void liquid_sample(float x, float y, float* u, float* v, float* fill);
 void liquid_push(float x, float y, float du, float dv); // momentum given to the liquid at a point
 
-// solids.c: Box2D bodies. A log is several pieces joined so that it bends, and can snap.
+// crack.c: pixels held together by bonds, and how they come apart.
+enum { LN = 32, CHIP = 8 }; // a lump's size; anything smaller than CHIP pixels becomes loose grains
+typedef struct { uint8_t px[LN][LN], r[LN][LN], d[LN][LN], fixed; } Lump; // filled; damage to the bond on the right, and below (255 is broken); whether the rock goes on outside
+extern uint8_t rock_r[CELLS], rock_d[CELLS];
+int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
+int lump_crack(Lump* l, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits);
+void rock_hit(float x, float y, float nx, float ny, float energy);
+int rock_grab(float x, float y, float size);
+int rock_drag(float x, float y);
+int rock_held(void);
+void rock_point(float* x, float* y); // where you took hold of it
+void rock_let_go(void);
+
+// solids.c: Box2D bodies, each a lump of pixels. A log is several joined so that it bends, and can snap.
 typedef struct {
     b2BodyId id;
-    b2ShapeId shape;
-    float hw, hh;                  // half size, px
-    float x, y, c, s, vx, vy, w;   // where it is, px
-    float dx, dy, dc, ds;          // where it's drawn: in line with the rest of its log
+    Lump k; int n;                 // its pixels, and how many
+    float ox, oy;                  // where the middle of its pixel grid is, px; never moves within the body
+    float bx, by, hw, hh;          // the box its pixels take up: its middle (from ox, oy) and half size
+    float x, y, c, s, vx, vy, w;   // the middle of that box in the world, how it's turned, and how that moves
+    float mx, my;                  // its centre of mass
+    float dx, dy, dc, ds;          // where its grid is drawn: in line with the rest of its log
     float sx, sy, sa;              // the same before lining up: it ignores the tiniest movements
     float jx, jy, jt;              // impulse from grains and water this step (Box2D units)
     float load;                    // mass of grains lying on it
     int group;                     // pieces joined into one log
+    int prev; float rest;          // the piece before it in the log, or -1, and how far along that is
+    int ends;                      // which ends are joined to the next piece: 1 left, 2 right
     float sticky;                  // seconds left in which it sticks to what it settles on
     int slow;                      // steps it has been nearly still
-    float shrink;                  // 1, or less while being removed
-    int removing;
-    uint8_t mat, used, seed, awake, held, shown, level, lined;
-    float damp[16][16];            // how damp each pixel of it is
+    uint8_t mat, used, seed, awake, held, shown, drawn, wedged, level, lined;
+    float damp[LN][LN];            // how damp each pixel of it is
 } Body;
 extern Body b[MAX_BODIES];
 extern int body_top;
 extern uint16_t body_at[CELLS]; // body index + 1
 int body_add(float x, float y, float angle, float hw, float hh, int m, int group);
 int log_add(float x, float y, float angle, float len, int m);
-void body_remove(int i);
+int body_new(float ox, float oy, float angle, const Lump* k, int m, int group);
+void body_wedged(int i); // it was cut out of rock: lets it slide out of its own hole
+void body_gnaw(int i, float x, float y, float r, int most);
+float body_cover(const Body* o, float x, float y);
+void chip(float x, float y, float vx, float vy, int m); // a loose pixel, put into the world when there's room
+double chips_waiting(int m);
+/** The body's pixel at a point measured from the middle of its grid: 0 if there's none. */
+static inline int body_px(const Body* o, float lx, float ly, int* u, int* v) { *u = (int)floorf(lx + LN / 2 + .002f); *v = (int)floorf(ly + LN / 2 + .002f); return *u >= 0 && *v >= 0 && *u < LN && *v < LN && o->k.px[*v][*u]; }
 void solids_step(void);
 
 // soak.c: water in the ground, soil in the water, and moisture in the air.

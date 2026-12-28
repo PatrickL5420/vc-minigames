@@ -217,6 +217,16 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Moisture passes between surfaces and the air until they balance
 - [ ] Wood soaks up water, gets heavier and floats lower
 
+### 2b. Things that break
+- [x] Stone, wood and bedrock are real pixels held together by bonds, instead of blocks with a picture on
+- [x] Knocks crack them: the energy of the blow is spent along the weakest way through, and damage adds up
+- [x] Pieces and chips that come off are real matter with their own weight; nothing is lost
+- [x] Wood splits along its grain more easily than across, and snaps with a ragged end
+- [x] Fixed rock can be dragged: it resists, cracks open, then a piece comes away
+- [x] Heavy things are slower to drag
+- [x] Stone follows the size setting; Remove wears things away a few pixels at a time
+- [ ] Damp or worn wood is weaker; stone weathers along its cracks (with the slow world)
+
 ### 3. Growing and tending
 - [ ] Seeds that need damp soil to sprout
 - [ ] Grass and moss that spread where it's damp, drink from the soil and wilt without it
@@ -224,7 +234,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Roots that drink and hold soil together
 - [ ] Harvesting by click and drag; pruning
 - [ ] Rake: draw patterns in sand
-- [ ] Gravel, and stones in more sizes (Stone should follow the size setting)
+- [ ] Gravel as a material to pour
 - [ ] Turning a piece of wood in your hand, now that it keeps its angle
 - [ ] Fallen leaves that rot back into soil
 
@@ -235,6 +245,11 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Falling things slowed by the air
 
 ### 5. The slow world
+- [ ] World generation: a seeded pass that makes a pleasing starting world
+  - [ ] Same seed, same world; a new one each time you ask
+  - [ ] Composed, not just random: a clear focal point, open space, balanced sides
+  - [ ] A variety of features: hills, ponds, streams, overhangs, caves, boulders, sand beds, layers of soil over rock
+  - [ ] Let it run through the physics and the slow world first, so it opens settled and already weathered
 - [ ] Pace setting: off, slow, faster
 - [ ] Erosion and settling over minutes
 - [ ] Weathering of stone
@@ -248,7 +263,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Froth and bubbles made by churning, that drift, gather and pop
 - [ ] Edges: wet shorelines, thin films, drips and droplets that cling
 - [ ] Behaviour: smoother surface at rest, better streams and small waterfalls
-- [ ] Speed check with a full pond
+- [ ] No bright line or gap under floating things
+- [ ] Speed check with a full pond; the pressure solver is the biggest cost in a step
 
 ### 7. Look and sound
 - [ ] Shading and textures for every material
