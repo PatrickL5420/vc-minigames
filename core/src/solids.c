@@ -47,7 +47,7 @@ static void ensure(void) {
 
 void solids_clear(void) {
     if (alive) b2DestroyWorld(world);
-    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1;
+    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; damp_clear();
     memset(b, 0, sizeof b); memset(links, 0, sizeof links); memset(block_made, 0, sizeof block_made); memset(body_at, 0, sizeof body_at);
     ensure();
 }
@@ -158,20 +158,28 @@ void body_impulse(int i, float x, float y, float jx, float jy) {
  * it's level or upright, unless it's really bent; otherwise each would step across the pixel
  * grid at its own moment and the log would ripple as it moves. */
 static int carried_pose(int i);
+static float follow(float shown, float real, float slack) { return real > shown + slack ? real - slack : real < shown - slack ? real + slack : shown; }
 static void line_up(void) {
     for (int i = 0; i < body_top; i++) if (b[i].used) {
-        if (b[i].held && carried_pose(i)) continue;
         Body *o = &b[i], *p = i && b[i - 1].used && o->group && b[i - 1].group == o->group ? &b[i - 1] : 0;
+        // Something that sways by less than half a pixel would flicker between two pixels.
+        float a = atan2f(o->s, o->c);
+        if (!o->shown) { o->shown = 1; o->sx = o->x; o->sy = o->y; o->sa = a; }
+        float turn = remainderf(a - o->sa, 2 * B2_PI);
+        o->sx = follow(o->sx, o->x, .3f); o->sy = follow(o->sy, o->y, .3f); o->sa = remainderf(o->sa + follow(0, turn, .025f), 2 * B2_PI);
+        if (o->held && carried_pose(i)) continue;
         if (p) {
-            float along = p->hw + o->hw, x = p->dx + p->dc * along, y = p->dy + p->ds * along;
-            if (fabsf(x - o->x) < 1.3f && fabsf(y - o->y) < 1.3f && fabsf(p->dc * o->s - p->ds * o->c) < .05f) { o->dx = x; o->dy = y; o->dc = p->dc; o->ds = p->ds; continue; }
+            float along = p->hw + o->hw, x = p->dx + p->dc * along, y = p->dy + p->ds * along, off = o->lined ? 1.7f : 1.2f;
+            o->lined = fabsf(x - o->x) < off && fabsf(y - o->y) < off && fabsf(p->dc * o->s - p->ds * o->c) < off * .045f;
+            if (o->lined) { o->dx = x; o->dy = y; o->dc = p->dc; o->ds = p->ds; continue; }
         }
-        o->dx = o->x; o->dy = o->y; o->dc = o->c; o->ds = o->s;
-        if (!o->group || fminf(fabsf(o->c), fabsf(o->s)) > .035f) continue;
-        o->dc = roundf(o->c); o->ds = roundf(o->s);
+        o->dx = o->sx; o->dy = o->sy; o->dc = cosf(o->sa); o->ds = sinf(o->sa);
+        o->level = o->group && fminf(fabsf(o->dc), fabsf(o->ds)) < (o->level ? .055f : .035f);
+        if (!o->level) continue;
+        o->dc = roundf(o->dc); o->ds = roundf(o->ds);
         // Whole pixels: an edge on a grid line both ways.
         float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh;
-        o->dx = roundf(o->x - ex) + ex; o->dy = roundf(o->y - ey) + ey;
+        o->dx = roundf(o->dx - ex) + ex; o->dy = roundf(o->dy - ey) + ey;
     }
 }
 
@@ -376,7 +384,7 @@ static void water_on(int i) {
         u /= f; v /= f; f /= sides;
         float bu, bv; body_vel(o, x, y, &bu, &bv);
         float ru = u - bu, rv = v - bv, along = ru * o->c + rv * o->s, across = -ru * o->s + rv * o->c;
-        float ka = 1 - expf(-.8f * f * DT), kc = 1 - expf(-2.f * f * DT);
+        float ka = 1 - expf(-.8f * f * DT), kc = 1 - expf(-4.f * f * DT);
         float jx = (along * ka * o->c - across * kc * o->s) * area, jy = (along * ka * o->s + across * kc * o->c) * area;
         body_impulse(i, x, y, jx, jy);
         for (int sd = -1; sd <= 1; sd += 2) liquid_push(x - o->s * off * sd, y + o->c * off * sd, -jx * .5f, -jy * .5f);

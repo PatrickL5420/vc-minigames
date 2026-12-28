@@ -137,6 +137,43 @@ test("a carried log stops at rock, and a fixed one stays put", () => {
     kept(c);
 });
 
+const pool = put => { floor(put); put(0, 140, 60, 190, "Bedrock"); put(260, 140, 320, 190, "Bedrock"); put(60, 155, 260, 190, "Water"); };
+test("water left alone calms down, instead of sloshing for ever", () => {
+    const c = world(pool); run(c, 1500);
+    assert.ok(c.liquid_speed() < 2.5, `${c.liquid_speed().toFixed(1)} px/s`);
+});
+test("a log floats at rest, and doesn't flicker", () => {
+    const c = world(pool), i = c.place_log(150, 149, 0, 44, wood); run(c, 900);
+    const frame = () => { c.render(); return new Uint32Array(c.memory.buffer, c.image_ptr(), 320 * 200).slice(); };
+    let a = frame(), b = a, back = 0, low = 1e9, high = -1e9;
+    for (let k = 0; k < 300; k++) {
+        run(c, 1); const now = frame(), y = c.body_get(i, 1); low = Math.min(low, y); high = Math.max(high, y);
+        for (let q = 0; q < now.length; q++) if (now[q] !== b[q] && now[q] === a[q]) back++;
+        a = b; b = now;
+    }
+    assert.ok(high - low < 1.5, `it bobs by ${(high - low).toFixed(1)}`);
+    assert.ok(low > 148 && high < 162, "it isn't afloat");
+    assert.equal(back, 0, "pixels flip back and forth");
+});
+test("what touches water gets damp, and what is far from it doesn't", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Sand"); put(140, 150, 180, 158, "Water"); });
+    const damp = () => { c.render(); return new Uint8Array(c.memory.buffer, c.liquid_ptr(), 320 * 200 * 4).filter((v, i) => i % 4 === 3); };
+    run(c, 200); const x = 160, edge = Array.from({ length: 12 }, (_, k) => 156 + k).find(y => damp()[y * 320 + x] > 150);
+    assert.ok(edge, "the bed isn't damp"); assert.equal(damp()[185 * 320 + x], 0, "it's damp far from water");
+});
+test("water that has run off leaves things damp for a while", () => {
+    // Water poured over a peak of rock runs off both sides.
+    const c = world(put => { floor(put); for (let k = 0; k < 50; k++) put(160 - k, 140 + k, 161 + k, 141 + k, "Bedrock"); });
+    const damp = () => { c.render(); return new Uint8Array(c.memory.buffer, c.liquid_ptr(), 320 * 200 * 4)[(140 * 320 + 160) * 4 + 3]; };
+    c.hand_tool(1, id("Water"), 9, 0);
+    for (let k = 0; k < 120; k++) { c.hand_set(160, 120, 1, 1); run(c, 1); }
+    c.hand_set(160, 60, 0, 0);
+    let was = damp(), most = 0, peak = was;
+    for (let k = 0; k < 900; k++) { run(c, 1); const now = damp(); most = Math.max(most, was - now); peak = Math.max(peak, now); was = now; }
+    const n = c.world_stat(2), [x, y] = xy(c, "drops", n); assert.ok(!Array.from(x).some((v, i) => Math.abs(v - 160) < 4 && y[i] < 141), "it's still wet");
+    assert.ok(peak > 120, `it only got ${peak}`); assert.ok(most <= 8, `it dried by ${most} at once`); assert.ok(was > peak * .15 && was < peak * .8, `${peak} to ${was}`);
+});
+
 test("still water stays still", () => {
     const c = world(put => { floor(put); put(0, 120, 20, 190, "Bedrock"); put(300, 120, 320, 190, "Bedrock"); put(20, 140, 300, 190, "Water"); });
     run(c, 900);

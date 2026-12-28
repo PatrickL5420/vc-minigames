@@ -1,8 +1,8 @@
 // What you see, worked out from the matter itself: a picture of grains, rock and solids, one
-// dot per pixel, and a map of the liquid that the shader turns into a smooth surface.
+// dot per pixel, and a map of the liquid that the shader turns into a smooth surface, with how damp matter is.
 #include "silt.h"
 static uint32_t img[CELLS];
-static float thick[CELLS], rough[CELLS];
+static float thick[CELLS], rough[CELLS], shown[CELLS], damp[CELLS];
 static uint8_t liquid[CELLS * 4];
 float body_damage(int i);
 EXPORT uint32_t* image_ptr(void) { return img; }
@@ -15,15 +15,15 @@ static inline uint32_t shade(int m, float k) {
 static inline float vary(int m, int s) { return 1 + (s / 255.f - .5f) * mat[m][P_VARY]; }
 
 EXPORT void render(void) {
-    memset(img, 0, sizeof img);
+    memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     // Rock, lighter where it meets the open.
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         int c = y * W + x; if (!rock[c]) continue;
         float k = vary(rock[c], rock_shade[c]);
         if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f;
-        img[c] = shade(rock[c], k);
+        img[c] = shade(rock[c], k); damp[c] = rock_damp[c];
     }
-    for (int i = 0; i < g.n; i++) img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i]));
+    for (int i = 0; i < g.n; i++) { img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i])); damp[g.cell[i]] = g.wet[i]; }
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i]; float hw = o->hw * o->shrink, hh = o->hh * o->shrink, ex = fabsf(o->dc) * hw + fabsf(o->ds) * hh, ey = fabsf(o->ds) * hw + fabsf(o->dc) * hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0;
@@ -37,7 +37,7 @@ EXPORT void render(void) {
             else k = .84f + ((hsh >> 5) & 63) / 190.f;
             // Lit from above, whichever way up it is.
             float up = fabsf(ly) > hh - 1 ? (ly > 0 ? -o->dc : o->dc) : 0; k *= 1 + .28f * up;
-            img[y * W + x] = shade(o->mat, k);
+            img[y * W + x] = shade(o->mat, k); damp[y * W + x] = o->damp[clampi(v - 56, 0, 15)][clampi(u - 56, 0, 15)];
         }
     }
     // The liquid's thickness and how rough it is.
@@ -47,7 +47,10 @@ EXPORT void render(void) {
         for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { int xx = cx + i, yy = cy + j; if (!in_world(xx, yy)) continue; float dx = xx - x, dy = yy - y, w = 1 - (dx * dx + dy * dy) / 3.6f; if (w <= 0) continue; w = w * w * d.mass[k]; thick[yy * W + xx] += w; rough[yy * W + xx] += w * s; }
     }
     for (int c = 0; c < CELLS; c++) {
-        float t = thick[c]; liquid[c * 4] = clampf(t * 105, 0, 255); liquid[c * 4 + 1] = t > 0 ? clampf(rough[c] / t * .9f, 0, 255) : 0;
-        liquid[c * 4 + 2] = rock[c] || resting[c] || body_at[c] ? 255 : 0; liquid[c * 4 + 3] = 255;
+        // Small changes are eased in, so drops shuffling at the surface don't make it twitch. Big
+        // ones, like a splash, show at once.
+        float t = thick[c], e = t - shown[c], quick = clampf((fabsf(e) - .35f) * 1.6f, 0, 1); shown[c] = t = shown[c] + e * (.12f + .88f * quick);
+        liquid[c * 4] = clampf(t * 105, 0, 255); liquid[c * 4 + 1] = thick[c] > 0 ? clampf(rough[c] / thick[c] * .9f, 0, 255) : 0;
+        liquid[c * 4 + 2] = rock[c] || resting[c] || body_at[c] ? 255 : 0; liquid[c * 4 + 3] = damp[c] * 255;
     }
 }

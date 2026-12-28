@@ -51,7 +51,8 @@ typedef struct {
     float x[MAX_GRAINS], y[MAX_GRAINS];   // the middle of its cell
     float ox[MAX_GRAINS], oy[MAX_GRAINS]; // how far it is towards the next one
     float vx[MAX_GRAINS], vy[MAX_GRAINS];
-    float temp[MAX_GRAINS], wet[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
+    float wet[MAX_GRAINS];                       // how damp its surface is, 0 to 1
+    float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
     int cell[MAX_GRAINS];
     uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
 } Grains;
@@ -82,6 +83,7 @@ extern float liq_fx[GN], liq_fy[GN];               // velocity to add to a cell 
 int drop_add(float x, float y, int m);
 void drop_remove(int i);
 void liquid_step(void);
+float liquid_touch(float x, float y);
 void liquid_clear(void);
 void liquid_sample(float x, float y, float* u, float* v, float* fill);
 void liquid_push(float x, float y, float du, float dv); // momentum given to the liquid at a point
@@ -93,6 +95,7 @@ typedef struct {
     float hw, hh;                  // half size, px
     float x, y, c, s, vx, vy, w;   // where it is, px
     float dx, dy, dc, ds;          // where it's drawn: in line with the rest of its log
+    float sx, sy, sa;              // the same before lining up: it ignores the tiniest movements
     float jx, jy, jt;              // impulse from grains and water this step (Box2D units)
     float load;                    // mass of grains lying on it
     int group;                     // pieces joined into one log
@@ -100,7 +103,8 @@ typedef struct {
     int slow;                      // steps it has been nearly still
     float shrink;                  // 1, or less while being removed
     int removing;
-    uint8_t mat, used, seed, awake, held;
+    uint8_t mat, used, seed, awake, held, shown, level, lined;
+    float damp[16][16];            // how damp each pixel of it is
 } Body;
 extern Body b[MAX_BODIES];
 extern int body_top;
@@ -109,6 +113,12 @@ int body_add(float x, float y, float angle, float hw, float hh, int m, int group
 int log_add(float x, float y, float angle, float len, int m);
 void body_remove(int i);
 void solids_step(void);
+
+// damp.c: how wet surfaces are.
+extern float rock_damp[CELLS];
+void damp_step(void);
+void damp_clear(void);
+
 void solids_clear(void);
 void solids_raster(void);
 int body_pick(float x, float y, float reach);

@@ -47,30 +47,32 @@ void main() {
     float grain = fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
     vec3 back = mix(vec3(.105, .098, .155), vec3(.052, .06, .105), smoothstep(0., .9, up)) + (grain - .5) * .008;
     vec4 s = texture(image, uv);
-    // Most of the picture is dry, and is done here.
-    vec2 d = depth(p);
-    float wet = smoothstep(edge - .05, edge + .05, d.x);
-    vec2 slope = vec2(0);
-    if (wet > 0.) {
-        slope = vec2(rough(p + vec2(1.5, 0)) - rough(p - vec2(1.5, 0)), rough(p + vec2(0, 1.5)) - rough(p - vec2(0, 1.5)));
-        // What's behind the water is bent by its surface.
-        if (s.a < .5) s = texture(image, clamp((p + slope * wet * 1.2 * shimmer) / size, 0., 1.));
-    }
-    vec3 c = mix(back, s.rgb, s.a);
-    if (wet > 0.) {
-        // Deeper water is darker: look up through it.
-        float deep = 0.;
-        // Two paths that spread apart, and the clearer one counts, so a thin stream casts no shadow.
-        for (int k = 0; k < 9; k++) { float r = (float(k) + .3 + grain) * 5.3; vec4 a = texture(liquid, (p - vec2(r * .6, r)) / size), b = texture(liquid, (p - vec2(-r * .6, r)) / size); deep += min(step(edge, a.r + a.b * .3), step(edge, b.r + b.b * .3)); }
-        deep /= 9.;
-        vec3 body = mix(water * 1.12, water * .42, deep);
-        float foam = smoothstep(.35, .95, d.y) * (1. - deep);
-        body = mix(body, vec3(.78, .9, .96), foam * .45);
-        // Light catches the top of the surface.
-        float lit = smoothstep(.16, .5, slope.y) * (1. - smoothstep(edge, edge + .22, rough(p - vec2(0, 1.6))));
-        body += vec3(.34, .42, .44) * lit;
-        // Things under water are darker and bluer, but keep their own colour.
-        c = mix(c, mix(body, c * mix(vec3(.7, .84, .95), vec3(.4, .56, .72), deep) + water * .07, s.a), wet * mix(.88, 1., s.a));
+    vec3 c = back;
+    if (s.a > .5) {
+        // Matter is never covered by the water beside it. It shows how damp it is itself, which
+        // only changes gradually: darker, deeper in colour and a little bluer.
+        float damp = texture(liquid, p / size).a;
+        c = s.rgb * mix(vec3(1), vec3(.6, .68, .76), damp) + water * .06 * damp;
+    } else {
+        // Most of the rest is dry, and is done here.
+        vec2 d = depth(p);
+        float wet = smoothstep(edge - .05, edge + .05, d.x);
+        if (wet > 0.) {
+            float slope = rough(p + vec2(0, 1.5)) - rough(p - vec2(0, 1.5));
+            // Deeper water is darker: look up through it.
+            float deep = 0.;
+            // Two paths that spread apart, and the clearer one counts, so a thin stream casts no shadow.
+            for (int k = 0; k < 9; k++) { float r = (float(k) + .3 + grain) * 5.3; vec4 a = texture(liquid, (p - vec2(r * .6, r)) / size), b = texture(liquid, (p - vec2(-r * .6, r)) / size); deep += min(step(edge, a.r + a.b * .3), step(edge, b.r + b.b * .3)); }
+            deep /= 9.;
+            vec3 body = mix(water * 1.12, water * .42, deep);
+            float foam = smoothstep(.35, .95, d.y) * (1. - deep);
+            body = mix(body, vec3(.78, .9, .96), foam * mix(.2, .45, shimmer));
+            // Light catches the top of the surface, unless something lies on it.
+            float open = 1. - max(texture(liquid, (p - vec2(0, 1)) / size).b, texture(liquid, (p - vec2(0, 2)) / size).b);
+            float lit = smoothstep(.16, .5, slope) * (1. - smoothstep(edge, edge + .22, rough(p - vec2(0, 1.6))));
+            body += vec3(.34, .42, .44) * lit * open;
+            c = mix(back, body, wet * .88);
+        }
     }
     if (hand.z > 0.) {
         float r = abs(length(uv * size - hand.xy) - hand.z);
