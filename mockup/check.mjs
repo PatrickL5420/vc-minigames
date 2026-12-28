@@ -67,11 +67,11 @@ const parts = {
         await p.waitForFunction(() => window.ready || window.failed);
         const read = async label => { await p.evaluate(() => { stats.length = 0; }); await p.waitForFunction(() => stats.length >= 4, null, { timeout: 20000 }); const s = await p.evaluate(() => stats); const m = k => [...s].map(x => x[k]).sort((a, b) => a - b)[Math.floor(s.length / 2)]; console.log(`speed, ${label}: step ${m("step").toFixed(1)} ms (slowest 5%: ${m("step95").toFixed(1)}), draw ${m("draw").toFixed(1)} ms, ${m("fps")} fps; ${m("grains")} grains (${m("awake")} moving), ${m("drops")} water, ${m("solids")} solids, lost ${m("lost")}`); return { step: m("step"), lost: m("lost") }; };
         const calm = await read("untouched world");
-        for (const [m, x] of [["Sand", 60], ["Water", 170], ["Dirt", 250], ["Wood", 120], ["Stone", 200]]) { await p.evaluate(m => silt.tool("pour", m, 24), m); await p.mouse.move(x * 2, 60); await p.mouse.down(); for (let i = 0; i < 12; i++) { await p.mouse.move(x * 2 + (i % 2 ? 40 : -40), 60); await wait(120); } await p.mouse.up(); }
-        await p.evaluate(() => silt.tool("pour", "Sand", 24)); await p.mouse.move(320, 40); await p.mouse.down();
+        for (const [m, x] of [["Sand", 60], ["Water", 170], ["Dirt", 250], ["Wood", 120], ["Stone", 200]]) { await p.evaluate(m => zen.tool("pour", m, 24), m); await p.mouse.move(x * 2, 60); await p.mouse.down(); for (let i = 0; i < 12; i++) { await p.mouse.move(x * 2 + (i % 2 ? 40 : -40), 60); await wait(120); } await p.mouse.up(); }
+        await p.evaluate(() => zen.tool("pour", "Sand", 24)); await p.mouse.move(320, 40); await p.mouse.down();
         const busy = await read("pouring into a full world"); await p.mouse.up();
         await p.screenshot({ path: shots + "busy.png" });
-        assert.equal(busy.lost + calm.lost, 0);
+        assert.ok(Math.abs(busy.lost) + Math.abs(calm.lost) < .5, "matter was made or lost");
         assert.ok(busy.step < 16, "a step takes longer than a frame");
     },
 

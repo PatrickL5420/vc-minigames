@@ -1,8 +1,8 @@
 // What you see, worked out from the matter itself: a picture of grains, rock and solids, one
 // dot per pixel, and a map of the liquid that the shader turns into a smooth surface, with how damp matter is.
-#include "silt.h"
+#include "zen.h"
 static uint32_t img[CELLS];
-static float thick[CELLS], rough[CELLS], shown[CELLS], damp[CELLS];
+static float thick[CELLS], rough[CELLS], shown[CELLS], damp[CELLS], silt[CELLS], cloudy[CELLS];
 static uint8_t liquid[CELLS * 4];
 float body_damage(int i);
 EXPORT uint32_t* image_ptr(void) { return img; }
@@ -23,7 +23,7 @@ EXPORT void render(void) {
         if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f;
         img[c] = shade(rock[c], k); damp[c] = rock_damp[c];
     }
-    for (int i = 0; i < g.n; i++) { img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i])); damp[g.cell[i]] = g.wet[i]; }
+    for (int i = 0; i < g.n; i++) { img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i])); damp[g.cell[i]] = clampf(grain_full(i) * 1.15f, 0, 1); }
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i]; float hw = o->hw * o->shrink, hh = o->hh * o->shrink, ex = fabsf(o->dc) * hw + fabsf(o->ds) * hh, ey = fabsf(o->ds) * hw + fabsf(o->dc) * hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0;
@@ -41,16 +41,19 @@ EXPORT void render(void) {
         }
     }
     // The liquid's thickness and how rough it is.
-    memset(thick, 0, sizeof thick); memset(rough, 0, sizeof rough);
+    memset(thick, 0, sizeof thick); memset(rough, 0, sizeof rough); memset(silt, 0, sizeof silt);
     for (int k = 0; k < d.n; k++) {
         float x = d.x[k] - .5f, y = d.y[k] - .5f; int cx = floorf(x), cy = floorf(y); float s = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]);
-        for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { int xx = cx + i, yy = cy + j; if (!in_world(xx, yy)) continue; float dx = xx - x, dy = yy - y, w = 1 - (dx * dx + dy * dy) / 3.6f; if (w <= 0) continue; w = w * w * d.mass[k]; thick[yy * W + xx] += w; rough[yy * W + xx] += w * s; }
+        for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { int xx = cx + i, yy = cy + j; if (!in_world(xx, yy)) continue; float dx = xx - x, dy = yy - y, w = 1 - (dx * dx + dy * dy) / 3.6f; if (w <= 0) continue; w = w * w * d.mass[k]; thick[yy * W + xx] += w; rough[yy * W + xx] += w * s; silt[yy * W + xx] += w * d.silt[k]; }
     }
     for (int c = 0; c < CELLS; c++) {
         // Small changes are eased in, so drops shuffling at the surface don't make it twitch. Big
         // ones, like a splash, show at once.
         float t = thick[c], e = t - shown[c], quick = clampf((fabsf(e) - .35f) * 1.6f, 0, 1); shown[c] = t = shown[c] + e * (.12f + .88f * quick);
         liquid[c * 4] = clampf(t * 105, 0, 255); liquid[c * 4 + 1] = thick[c] > 0 ? clampf(rough[c] / thick[c] * .9f, 0, 255) : 0;
-        liquid[c * 4 + 2] = rock[c] || resting[c] || body_at[c] ? 255 : 0; liquid[c * 4 + 3] = damp[c] * 255;
+        liquid[c * 4 + 2] = rock[c] || resting[c] || body_at[c] ? 255 : 0; 
+        // Matter shows how damp it is here, and open water how much soil it carries.
+        float full = thick[c] > 0 ? clampf(silt[c] / thick[c] * 3, 0, 1) : 0; cloudy[c] += (full - cloudy[c]) * .15f;
+        liquid[c * 4 + 3] = (img[c] ? damp[c] : cloudy[c]) * 255;
     }
 }

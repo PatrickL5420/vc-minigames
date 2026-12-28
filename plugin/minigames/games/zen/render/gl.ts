@@ -17,7 +17,7 @@ precision highp float;
 in vec2 uv;
 out vec4 color;
 uniform sampler2D image, liquid;
-uniform vec3 water, hand;   // hand: x, y, radius (px), 0 = hidden
+uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform float down, shimmer;
 const float edge = .23; // how thick the liquid is at its surface
 const vec2 size = vec2(${WIDTH}, ${HEIGHT});
@@ -50,9 +50,9 @@ void main() {
     vec3 c = back;
     if (s.a > .5) {
         // Matter is never covered by the water beside it. It shows how damp it is itself, which
-        // only changes gradually: darker, deeper in colour and a little bluer.
+        // only changes gradually: darker, and a little cooler.
         float damp = texture(liquid, p / size).a;
-        c = s.rgb * mix(vec3(1), vec3(.6, .68, .76), damp) + water * .06 * damp;
+        c = s.rgb * mix(vec3(1), vec3(.6, .58, .6), damp) + water * .03 * damp;
     } else {
         // Most of the rest is dry, and is done here.
         vec2 d = depth(p);
@@ -64,7 +64,9 @@ void main() {
             // Two paths that spread apart, and the clearer one counts, so a thin stream casts no shadow.
             for (int k = 0; k < 9; k++) { float r = (float(k) + .3 + grain) * 5.3; vec4 a = texture(liquid, (p - vec2(r * .6, r)) / size), b = texture(liquid, (p - vec2(-r * .6, r)) / size); deep += min(step(edge, a.r + a.b * .3), step(edge, b.r + b.b * .3)); }
             deep /= 9.;
-            vec3 body = mix(water * 1.12, water * .42, deep);
+            // Soil in the water clouds it.
+            float cloudy = texture(liquid, p / size).a;
+            vec3 body = mix(mix(water, soil * 1.35, cloudy * .75) * 1.12, mix(water, soil, cloudy * .75) * .42, deep);
             float foam = smoothstep(.35, .95, d.y) * (1. - deep);
             body = mix(body, vec3(.78, .9, .96), foam * mix(.2, .45, shimmer));
             // Light catches the top of the surface, unless something lies on it.
@@ -111,8 +113,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     texture(1, WIDTH, HEIGHT, gl.LINEAR);
     gl.uniform1i(at("image"), 0);
     gl.uniform1i(at("liquid"), 1);
-    const [r, g, b] = byName("Water").color;
-    gl.uniform3f(at("water"), r / 255, g / 255, b / 255);
+    for (const [name, material] of [["water", "Water"], ["soil", "Dirt"]]) gl.uniform3fv(at(name), byName(material).color.map(c => c / 255));
     const hand = at("hand"), down = at("down"), shimmer = at("shimmer");
 
     return {

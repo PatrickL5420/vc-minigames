@@ -6,7 +6,7 @@
 // Every game the window can show. A game is a module of its own that mounts into an element;
 // the window knows nothing else about it.
 
-import { mountSilt } from "./silt/panel";
+import { mountZen } from "./zen/panel";
 
 export interface Mounted {
     /** Runs or freezes it. While frozen it must do no work at all. */
@@ -29,5 +29,5 @@ export interface Game {
 }
 
 export const games: Game[] = [
-    { id: "silt", name: "Silt", mount: mountSilt },
+    { id: "zen", name: "Zen", mount: mountZen },
 ];

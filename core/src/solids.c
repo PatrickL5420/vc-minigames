@@ -1,6 +1,6 @@
 // Solids: Box2D bodies. Wood is made of short pieces joined by springy welds, so it bends and
 // can snap. Wood you put down sticks to the ground or wood it settles on, as one object.
-#include "silt.h"
+#include "zen.h"
 Body b[MAX_BODIES];
 int body_top;
 uint16_t body_at[CELLS];
@@ -229,7 +229,7 @@ static void grains_on(int i) {
     int x0 = clampi(o->x - ex, 0, W - 1), x1 = clampi(o->x + ex, 0, W - 1), y0 = clampi(o->y - ey, 0, H - 1), y1 = clampi(o->y + ey, 0, H - 1);
     for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (body_at[y * W + x] == i + 1) {
         float m = 0;
-        for (int k = y - 1; k >= 0 && y - k < 70 && g_head[k * W + x] >= 0; k--) m += mat[g.mat[g_head[k * W + x]]][P_DENSITY];
+        for (int k = y - 1; k >= 0 && y - k < 70 && g_head[k * W + x] >= 0; k--) m += grain_mass(g_head[k * W + x]);
         if (m > 0) { body_impulse(i, x + .5f, y, 0, m * GRAVITY * DT); total += m; }
         break;
     }

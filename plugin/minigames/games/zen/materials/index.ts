@@ -20,6 +20,14 @@ export interface Material {
     cohesion?: number;
     /** Speed kept when a grain bounces off another, 0 to 1. */
     bounce?: number;
+    /** Room between its grains for water, for each pixel of it. None if water can't get in. */
+    pores?: number;
+    /** How easily water runs through it, 0 to 1. The less, the more it holds on to. */
+    seep?: number;
+    /** How much friction it loses when it's full of water, 0 to 1. */
+    soft?: number;
+    /** Whether fast water can take it apart and carry it off as cloudiness. One material can. */
+    clouds?: boolean;
     /** How strongly moving water carries it. */
     drag?: number;
     /** Solids: how much a joint takes before it breaks (wood is 1). */
@@ -34,8 +42,8 @@ export interface Material {
 }
 
 export const materials: Material[] = [
-    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, cohesion: 4, bounce: 0.3, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
-    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, cohesion: 38, bounce: 0.08, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
+    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, cohesion: 4, bounce: 0.3, pores: 0.35, seep: 0.9, soft: 0.1, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
+    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, cohesion: 38, bounce: 0.08, pores: 0.45, seep: 0.35, soft: 0.65, clouds: true, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
     { id: 3, name: "Bedrock", kind: "rock", density: 2.6, friction: 0.7, color: [62, 66, 82], vary: 0.2 },
     { id: 4, name: "Water", kind: "liquid", density: 1, friction: 0, color: [58, 138, 190], vary: 0, pour: [{ name: "Water", hint: "Hold to pour water" }] },
     { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, color: [156, 108, 66], vary: 0.2, pour: [{ name: "Beam", hint: "Drag out a piece of wood that lies level" }, { name: "Post", hint: "Drag out a piece of wood that stands upright", upright: true }] },
@@ -44,8 +52,8 @@ export const materials: Material[] = [
 
 export const byName = (name: string) => materials.find(m => m.name === name)!;
 
-/** The numbers in the order the core expects (the P_ list in core/src/silt.h). */
+/** The numbers in the order the core expects (the P_ list in core/src/zen.h). */
 export function numbers(m: Material) {
     const kind = { grain: 1, liquid: 2, rock: 3, solid: 4 }[m.kind];
-    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0];
+    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0, m.pores ?? 0, m.seep ?? 0, m.soft ?? 0, m.clouds ? 1 : 0];
 }

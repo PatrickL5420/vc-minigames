@@ -1,9 +1,9 @@
 // The plugin's own window on a page of its own, as large as fits.
-import type { Stats } from "../plugin/minigames/games/silt";
+import type { Stats } from "../plugin/minigames/games/zen";
 import { isOpen, openWindow } from "../plugin/minigames/shell/window";
 
 const HEADER_AND_TOOLBAR = 100, line = document.getElementById("stats")!;
-type Sized = { silt: { size(n: number): void; }; };
+type Sized = { zen: { size(n: number): void; }; };
 let game: Sized | undefined;
 
 const onStats = (stats: object) => {
@@ -16,7 +16,7 @@ function fit() {
     // Whole screen dots per world pixel, rounded down so that it always fits.
     const dots = devicePixelRatio || 1, narrow = innerWidth < 700 ? 60 : 0;
     const most = Math.min((innerWidth - 4) / 320, (innerHeight - HEADER_AND_TOOLBAR - narrow - 30) / 200);
-    game.silt.size(Math.max(1, Math.floor(most * dots)) / dots);
+    game.zen.size(Math.max(1, Math.floor(most * dots)) / dots);
 }
 
 function open() {

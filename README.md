@@ -2,7 +2,9 @@
 
 A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics toys to play with inside Discord while you're in voice. No scores, no goals, no accounts, no network. Everything works with the left mouse button or by just moving the mouse; scrolling changes the size of what you pick up or pour.
 
-**Silt** is the first: a small world of sand, dirt, water, wood and stone where every pixel is physically simulated. It's built in stages, described in [docs/silt-plan.md](docs/silt-plan.md). Stage 1, matter in motion, is done.
+**Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
+
+- **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil slumps.
 
 - **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs water.
 - **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. Wood you put down sticks to the ground or wood it lands on, as one object. Pull hard enough and it breaks.
@@ -18,8 +20,8 @@ Copy `plugin/minigames` into Vencord's `src/userplugins/`, run `pnpm build`, and
 | | |
 |---|---|
 | `plugin/minigames/` | The whole plugin: `shell/` is the window, `games/` has one folder per game |
-| `plugin/minigames/games/silt/generated/` | The compiled core and the background thread's code. Made by `npm run pack`; CI checks that it matches the source |
-| `core/` | Silt's physics in C, with [Box2D 3](https://box2d.org) |
+| `plugin/minigames/games/zen/generated/` | The compiled core and the background thread's code. Made by `npm run pack`; CI checks that it matches the source |
+| `core/` | Zen's physics in C, with [Box2D 3](https://box2d.org) |
 | `mockup/` | The plugin's window in an ordinary web page |
 | `web/` | The page Vercel publishes on every push, to try things in a browser. `?stats` shows timings |
 
@@ -38,4 +40,4 @@ npm test
 
 After changing `core/`, or anything the thread uses, run `npm run pack`. That needs clang and lld with wasm support; on Ubuntu 24.04: `apt install clang lld wasi-libc libclang-rt-18-dev-wasm32`. Changes to materials or worlds only need `npm run pack -- --worker`, which needs no compiler.
 
-GPL-3.0-or-later. Box2D is MIT: see [LICENSES.md](plugin/minigames/games/silt/LICENSES.md).
+GPL-3.0-or-later. Box2D is MIT: see [LICENSES.md](plugin/minigames/games/zen/LICENSES.md).

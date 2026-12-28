@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Silt: a small living world. This file is what the window around it uses.
+// Zen: a small living world. This file is what the window around it uses.
 
 import { createEngine } from "./engine";
 import { core } from "./generated/core";
@@ -16,7 +16,7 @@ export { materials } from "./materials";
 export type { Stats, Tool } from "./protocol";
 export { HEIGHT, WIDTH, worlds } from "./worlds";
 
-export interface SiltOptions {
+export interface ZenOptions {
     world?: string;
     seed?: number;
     /** Fewer decorative effects, for people who ask their system for less motion. */
@@ -31,10 +31,10 @@ export interface SiltOptions {
     onPage?: boolean;
 }
 
-export type Silt = ReturnType<typeof createSilt>;
+export type Zen = ReturnType<typeof createZen>;
 
 /** Puts a world into `host`. Nothing runs until run(true). */
-export function createSilt(host: HTMLElement, options: SiltOptions = {}) {
+export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     const doc = host.ownerDocument, view = doc.defaultView!;
     let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
     let running = false, dead = false, down = false, scale = 0, pixels = 2;
@@ -55,9 +55,9 @@ export function createSilt(host: HTMLElement, options: SiltOptions = {}) {
         end();
         canvas?.remove();
         canvas = doc.createElement("canvas");
-        canvas.className = "mgames-silt-canvas";
+        canvas.className = "mgames-zen-canvas";
         canvas.setAttribute("role", "img");
-        canvas.setAttribute("aria-label", "Silt, a small world of sand, water, wood and stone to play with using the mouse");
+        canvas.setAttribute("aria-label", "Zen, a small garden of sand, soil, water, wood and stone to tend using the mouse");
         host.append(canvas);
         listen(canvas);
         threaded = inThread;

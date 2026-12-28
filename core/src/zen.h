@@ -1,4 +1,4 @@
-// Silt's physics core: shared state. SPDX-License-Identifier: GPL-3.0-or-later
+// Zen's physics core: shared state. SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Units: 1 px = one bit of matter; time in seconds; y points down. A grain or drop is one
 // px of matter, so its mass is its material's density. Box2D works in metres (10 px = 1 m).
@@ -24,7 +24,7 @@ static const float DT = 1.f / 60;
 // Materials are numbered here and described by numbers sent from materials.ts.
 enum { MAX_MATS = 32 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_COUNT = 16 };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_SEEP, P_SOFT, P_SILT, P_COUNT = 20 };
 extern float mat[MAX_MATS][P_COUNT];
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
@@ -34,7 +34,8 @@ uint32_t rnd(void);
 float rndf(void); // 0..1
 
 // ledger.c: the only place matter is made or destroyed.
-extern int poured[MAX_MATS], removed[MAX_MATS];
+extern double poured[MAX_MATS], removed[MAX_MATS];
+extern int water, soil; // the material that soaks in, and the one that clouds water
 void world_clear(void);
 
 // ground: fixed rock, and grains at rest, both by pixel.
@@ -51,7 +52,9 @@ typedef struct {
     float x[MAX_GRAINS], y[MAX_GRAINS];   // the middle of its cell
     float ox[MAX_GRAINS], oy[MAX_GRAINS]; // how far it is towards the next one
     float vx[MAX_GRAINS], vy[MAX_GRAINS];
-    float wet[MAX_GRAINS];                       // how damp its surface is, 0 to 1
+    float wet[MAX_GRAINS];                // water held in the pores around it, px
+    float seen[MAX_GRAINS];               // how full they were when it last found its footing
+    float silt[MAX_GRAINS];               // fine soil stuck to it, px
     float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
     int cell[MAX_GRAINS];
     uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
@@ -60,6 +63,8 @@ extern Grains g;
 extern int g_head[CELLS];     // the grain in each cell, or -1
 extern uint8_t on_solid[CELLS]; // a resting grain held up by a solid, not by the ground
 extern int awake_grains;
+int grain_new(float x, float y, int m); // the _new and _drop calls move matter from one form
+void grain_drop(int i);                 // to another; _add and _remove also enter it in the books
 int grain_add(float x, float y, int m);
 void grain_remove(int i);
 void grain_wake(int i);
@@ -70,17 +75,24 @@ int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy);
 int grain_shove(int i, float nx, float ny, float vx, float vy);
 void grains_step(void);
 void grains_clear(void);
+static inline float grain_mass(int i) { return mat[g.mat[i]][P_DENSITY] + g.wet[i]; }
+/** How full a grain's pores are: 0 is dry, 1 is all the water it can hold. */
+static inline float grain_full(int i) { float p = mat[g.mat[i]][P_PORES]; return p > 0 ? g.wet[i] / p : 0; }
 
 // liquid.c
 typedef struct {
     int n;
     float x[MAX_DROPS], y[MAX_DROPS], vx[MAX_DROPS], vy[MAX_DROPS], mass[MAX_DROPS], temp[MAX_DROPS], spare[MAX_DROPS];
+    float silt[MAX_DROPS]; // fine soil carried in it, px
     uint8_t mat[MAX_DROPS], fl[MAX_DROPS];
 } Drops;
 extern Drops d;
 extern float liq_u[GN], liq_v[GN], liq_fill[GN];   // velocity on faces, how full each cell is
 extern float liq_fx[GN], liq_fy[GN];               // velocity to add to a cell (pushes from others)
+int drop_new(float x, float y, int m);
+void drop_drop(int i);
 int drop_add(float x, float y, int m);
+int drops_near(float x, float y, int r, int* out, int most);
 void drop_remove(int i);
 void liquid_step(void);
 float liquid_touch(float x, float y);
@@ -114,7 +126,12 @@ int log_add(float x, float y, float angle, float len, int m);
 void body_remove(int i);
 void solids_step(void);
 
-// damp.c: how wet surfaces are.
+// soak.c: water in the ground, soil in the water, and moisture in the air.
+extern double vapour;
+void soak_step(void);
+void soak_start(int level); // a new world's ground water; level is the row its open water starts at
+
+// damp.c: the film of water on rock and solids.
 extern float rock_damp[CELLS];
 void damp_step(void);
 void damp_clear(void);

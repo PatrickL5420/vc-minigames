@@ -1,14 +1,15 @@
 // The world's books: everything that enters or leaves is counted, so it can be checked.
-#include "silt.h"
+#include "zen.h"
 float mat[MAX_MATS][P_COUNT];
-int poured[MAX_MATS], removed[MAX_MATS];
+double poured[MAX_MATS], removed[MAX_MATS];
+int water, soil;
 uint8_t rock[CELLS], rock_shade[CELLS], resting[CELLS];
 static uint32_t seed = 1;
 uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 float rndf(void) { return (rnd() & 0xffffff) / 16777216.f; }
 
 EXPORT void set_seed(uint32_t s) { seed = s ? s : 1; }
-EXPORT void set_mat(int m, int p, float v) { if (m > 0 && m < MAX_MATS && p >= 0 && p < P_COUNT) mat[m][p] = v; }
+EXPORT void set_mat(int m, int p, float v) { if (m > 0 && m < MAX_MATS && p >= 0 && p < P_COUNT) mat[m][p] = v; if (p == P_KIND && v == KIND_LIQUID) water = m; if (p == P_SILT && v > 0) soil = m; }
 
 static uint8_t map[CELLS];
 EXPORT uint8_t* map_ptr(void) { return map; }
@@ -24,6 +25,7 @@ static int filled(int x, int y) { if (x < 0 || x >= W || y >= H) return 1; int k
 /** Starts a world from a picture of materials (map_ptr), one per pixel. */
 EXPORT void world_load(void) {
     world_clear();
+    int level = H;
     for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
         int c = y * W + x, m = map[c], k = (int)mat[m][P_KIND];
         if (!m) continue;
@@ -33,22 +35,26 @@ EXPORT void world_load(void) {
             // Ground that is well supported is already at rest; the rest finds its own slope.
             if (i >= 0 && filled(x - 1, y + 1) && filled(x, y + 1) && filled(x + 1, y + 1)) grain_rest(i);
         }
-        else if (k == KIND_LIQUID) drop_add(x + .5f + (rndf() - .5f) * .2f, y + .5f + (rndf() - .5f) * .2f, m);
+        else if (k == KIND_LIQUID) { level = y; drop_add(x + .5f + (rndf() - .5f) * .2f, y + .5f + (rndf() - .5f) * .2f, m); }
     }
+    soak_start(level);
 }
 
 /** How much of a material is in the world now, in px. */
-EXPORT float amount(int m) {
-    float t = 0;
+EXPORT double amount(int m) {
+    double t = 0;
     int k = (int)mat[m][P_KIND];
     if (k == KIND_ROCK) for (int i = 0; i < CELLS; i++) t += rock[i] == m;
     if (k == KIND_GRAIN) for (int i = 0; i < g.n; i++) t += g.mat[i] == m;
     if (k == KIND_LIQUID) for (int i = 0; i < d.n; i++) if (d.mat[i] == m) t += d.mass[i];
+    // The same matter in other places.
+    if (m == water) { t += vapour; for (int i = 0; i < g.n; i++) t += g.wet[i]; }
+    if (m == soil) { for (int i = 0; i < d.n; i++) t += d.silt[i]; for (int i = 0; i < g.n; i++) t += g.silt[i]; }
     if (k == KIND_BODY) for (int i = 0; i < body_top; i++) if (b[i].used && b[i].mat == m) t++;
     return t;
 }
-EXPORT int count_poured(int m) { return poured[m]; }
-EXPORT int count_removed(int m) { return removed[m]; }
+EXPORT double count_poured(int m) { return poured[m]; }
+EXPORT double count_removed(int m) { return removed[m]; }
 
 /** Anything that isn't a number, outside the world or inside rock: should always be 0. */
 EXPORT int count_bad(void) {

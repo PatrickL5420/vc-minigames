@@ -6,7 +6,7 @@ import { id, run, world, xy, med } from "./lib.mjs";
 const floor = put => put(0, 190, 320, 200, "Bedrock");
 const wood = id("Wood");
 const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone"];
-const kept = c => { for (const m of all) assert.equal(c.amount(id(m)), c.count_poured(id(m)) - c.count_removed(id(m)), `${m} was made or lost`); assert.equal(c.count_bad(), 0); };
+const kept = c => { for (const m of all) { const off = c.amount(id(m)) - c.count_poured(id(m)) + c.count_removed(id(m)); assert.ok(Math.abs(off) < .5, `${m} was made or lost: ${off}`); } assert.equal(c.count_bad(), 0); };
 const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1); run(c, 1); } };
 const drop = (c, x, y) => { c.hand_tool(1, wood, 9, 0); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, y, 50); run(c, 20); c.hand_set(x, y, 0, 1); run(c, 90); };
 const post = (c, x, ground) => { c.hand_tool(1, wood, 9, 1); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, ground - 22, 50); run(c, 20); c.hand_set(x, ground - 22, 0, 1); run(c, 90); };
@@ -155,11 +155,46 @@ test("a log floats at rest, and doesn't flicker", () => {
     assert.ok(low > 148 && high < 162, "it isn't afloat");
     assert.equal(back, 0, "pixels flip back and forth");
 });
-test("what touches water gets damp, and what is far from it doesn't", () => {
-    const c = world(put => { floor(put); put(0, 150, 320, 190, "Sand"); put(140, 150, 180, 158, "Water"); });
-    const damp = () => { c.render(); return new Uint8Array(c.memory.buffer, c.liquid_ptr(), 320 * 200 * 4).filter((v, i) => i % 4 === 3); };
-    run(c, 200); const x = 160, edge = Array.from({ length: 12 }, (_, k) => 156 + k).find(y => damp()[y * 320 + x] > 150);
-    assert.ok(edge, "the bed isn't damp"); assert.equal(damp()[185 * 320 + x], 0, "it's damp far from water");
+test("ground below a pond is full, damp just above it, and the pond keeps its level", () => {
+    const c = world(put => { floor(put); put(0, 110, 100, 190, "Dirt"); put(220, 110, 320, 190, "Dirt"); put(100, 170, 220, 190, "Sand"); put(100, 150, 220, 170, "Water"); });
+    run(c, 1500); // the banks drink a little first
+    const before = c.world_stat(2); run(c, 1500);
+    assert.ok(before > 2000 && c.world_stat(2) > before * .97, `${before} drops to ${c.world_stat(2)}`);
+    const [low, mid, high] = [170, 147, 116].map(y => c.ground_full(30, y));
+    assert.ok(low > .97 && mid > high && high < .45, `${low} ${mid} ${high}`);
+    kept(c);
+});
+test("damp soil stands steeper than dry soil, and soaked soil slumps", () => {
+    const width = wet => {
+        const c = world(put => { floor(put); put(110, 150, 210, 190, "Dirt"); });
+        c.hand_tool(1, id("Water"), 14, 0);
+        for (let k = 0; k < wet; k++) { c.hand_set(130 + (k * 37) % 60, 120, 1, 1); run(c, 1); }
+        c.hand_set(1, 1, 0, 0); run(c, 1200); kept(c);
+        const x = Array.from(xy(c, "grains", c.world_stat(0))[0]); return med(x, .99) - med(x, .01);
+    };
+    const dry = width(0), damp = width(40), soaked = width(400);
+    assert.ok(damp < dry - 3 && soaked > dry + 6, `damp ${damp}, dry ${dry}, soaked ${soaked}`);
+});
+test("water seeps through a bank of sand and comes out of the other side", () => {
+    const c = world(put => { floor(put); for (let x = 0; x < 50; x++) put(135 + x, 190 - Math.max(0, 28 - Math.abs(x - 25)), 136 + x, 190, "Sand"); });
+    c.hand_tool(1, id("Water"), 14, 0);
+    for (let k = 0; k < 150; k++) { c.hand_set(50, 110, 1, 1); run(c, 1); }
+    c.hand_set(50, 40, 0, 0); run(c, 60);
+    const across = () => Array.from(xy(c, "drops", c.world_stat(2))[0]).filter(x => x > 170).length, early = across();
+    run(c, 2400); assert.ok(across() > early + 3, `${early} to ${across()}`); kept(c);
+});
+test("stirring soil clouds the water, and it settles again", () => {
+    const c = world(put => { floor(put); put(0, 120, 60, 190, "Bedrock"); put(260, 120, 320, 190, "Bedrock"); put(60, 180, 260, 190, "Dirt"); put(60, 155, 260, 180, "Water"); });
+    run(c, 100); const clear = c.cloudiness(); c.hand_tool(0, 0, 14, 0);
+    for (let k = 0; k < 250; k++) { c.hand_set(160 + 70 * Math.sin(k * .12), 174 + 6 * Math.sin(k * .31), 0, 1); run(c, 1); }
+    c.hand_set(1, 1, 0, 0); const murky = c.cloudiness(); run(c, 1800);
+    assert.ok(murky > clear + 40, `${clear} to ${murky}`); assert.ok(c.cloudiness() < murky * .6, `${murky} to ${c.cloudiness()}`); kept(c);
+});
+test("the air and wet ground come to a balance", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(120, 150, 200, 160, "Water"); });
+    const was = c.air_moisture(); let most = 0, last = was;
+    for (let k = 0; k < 60; k++) { run(c, 40); const now = c.air_moisture(); most = Math.max(most, Math.abs(now - last)); last = now; }
+    assert.ok(last > was && last <= 1, `${was} to ${last}`); assert.ok(most < .05, "it jumped"); kept(c);
 });
 test("water that has run off leaves things damp for a while", () => {
     // Water poured over a peak of rock runs off both sides.

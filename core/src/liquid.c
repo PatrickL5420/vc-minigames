@@ -1,6 +1,6 @@
 // Liquid: drops carry the matter and its momentum; a pressure grid keeps them from being
 // squeezed (FLIP). Levelling, waves, jets and swirls all come out of that pressure.
-#include "silt.h"
+#include "zen.h"
 enum { ITERS = 45 };
 #define VMAX 420.f
 
@@ -14,17 +14,17 @@ static const float inv[16] = { 0, 1, 1, .5f, 1, .5f, .5f, 1 / 3.f, 1, .5f, .5f, 
 static int first[CELLS + 1], ids[MAX_DROPS];
 
 void liquid_clear(void) { d.n = 0; memset(press, 0, sizeof press); memset(liq_u, 0, sizeof liq_u); memset(liq_v, 0, sizeof liq_v); memset(liq_fill, 0, sizeof liq_fill); memset(liq_fx, 0, sizeof liq_fx); memset(liq_fy, 0, sizeof liq_fy); }
-int drop_add(float x, float y, int m) {
+int drop_new(float x, float y, int m) {
     if (d.n >= MAX_DROPS) return -1;
     int i = d.n++;
-    d.x[i] = x; d.y[i] = y; d.vx[i] = d.vy[i] = 0; d.mass[i] = 1; d.temp[i] = 15; d.spare[i] = 0; d.mat[i] = m; d.fl[i] = 0;
-    poured[m]++;
+    d.x[i] = x; d.y[i] = y; d.vx[i] = d.vy[i] = 0; d.mass[i] = 1; d.temp[i] = 15; d.silt[i] = d.spare[i] = 0; d.mat[i] = m; d.fl[i] = 0;
     return i;
 }
-void drop_remove(int i) {
-    removed[d.mat[i]]++;
+int drop_add(float x, float y, int m) { int i = drop_new(x, y, m); if (i >= 0) poured[m]++; return i; }
+void drop_remove(int i) { removed[d.mat[i]] += d.mass[i]; removed[soil] += d.silt[i]; drop_drop(i); }
+void drop_drop(int i) {
     int e = --d.n;
-    d.x[i] = d.x[e]; d.y[i] = d.y[e]; d.vx[i] = d.vx[e]; d.vy[i] = d.vy[e]; d.mass[i] = d.mass[e]; d.temp[i] = d.temp[e]; d.spare[i] = d.spare[e]; d.mat[i] = d.mat[e]; d.fl[i] = d.fl[e];
+    d.x[i] = d.x[e]; d.y[i] = d.y[e]; d.vx[i] = d.vx[e]; d.vy[i] = d.vy[e]; d.mass[i] = d.mass[e]; d.temp[i] = d.temp[e]; d.spare[i] = d.spare[e]; d.silt[i] = d.silt[e]; d.mat[i] = d.mat[e]; d.fl[i] = d.fl[e];
 }
 static inline float lerp4(const float* f, float gx, float gy) {
     gx = clampf(gx, 0, GW - 1.001f); gy = clampf(gy, 0, GH - 1.001f);
@@ -43,8 +43,25 @@ void liquid_push(float x, float y, float du, float dv) {
     liq_fx[c] += du / m; liq_fy[c] += dv / m;
 }
 
+/** Fine soil in the water: it spreads between drops that move, and sinks through ones that don't. */
+static inline void mix(int k, int o, float dy) {
+    float a = d.silt[k], q = d.silt[o]; if (a + q < 1e-4f) return;
+    float fast = clampf((fabsf(d.vx[k]) + fabsf(d.vy[k]) + fabsf(d.vx[o]) + fabsf(d.vy[o])) * .012f, .02f, 1), t = (a - q) * .06f * fast;
+    int low = dy > 0; float from = low ? a : q, room = 1.3f - (low ? q : a);
+    float sink = fabsf(dy) > .3f && room > 0 ? fminf(from * .05f * (1 - fast), room) : 0;
+    t += low ? sink : -sink;
+    d.silt[k] = a - t; d.silt[o] = q + t;
+}
+/** Drops around a point, as they stood when they were last sorted. */
+int drops_near(float x, float y, int r, int* out, int most) {
+    int n = 0, cx = x, cy = y;
+    for (int j = clampi(cy - r, 0, H - 1); j <= clampi(cy + r, 0, H - 1); j++) for (int m = first[j * W + clampi(cx - r, 0, W - 1)], e = first[j * W + clampi(cx + r, 0, W - 1) + 1]; m < e && n < most; m++) if (ids[m] < d.n) out[n++] = ids[m];
+    return n;
+}
+
 static void separate(void) {
     // Keeps drops from bunching up inside a cell.
+    int joined = 0;
     memset(first, 0, sizeof first);
 #define CELL(k) (clampi((int)d.y[k], 0, H - 1) * W + clampi((int)d.x[k], 0, W - 1))
     for (int k = 0; k < d.n; k++) first[CELL(k)]++;
@@ -52,13 +69,22 @@ static void separate(void) {
     for (int i = 0; i < CELLS; i++) { acc += first[i]; first[i] = acc; }
     first[CELLS] = acc;
     for (int k = 0; k < d.n; k++) ids[--first[CELL(k)]] = k;
-    const float md = .92f;
     for (int k = 0; k < d.n; k++) {
         int cx = clampi((int)d.x[k], 0, W - 1), cy = clampi((int)d.y[k], 0, H - 1), a = cx ? cx - 1 : 0, z = cx < W - 1 ? cx + 1 : cx;
         for (int j = cy ? cy - 1 : 0; j <= (cy < H - 1 ? cy + 1 : cy); j++) for (int m = first[j * W + a], e = first[j * W + z + 1]; m < e; m++) {
             int o = ids[m]; if (o <= k) continue;
-            float dx = d.x[o] - d.x[k], dy = d.y[o] - d.y[k], d2 = dx * dx + dy * dy;
-            if (d2 >= md * md) continue;
+            float dx = d.x[o] - d.x[k], dy = d.y[o] - d.y[k], d2 = dx * dx + dy * dy, both = d.mass[k] + d.mass[o];
+            // Part-used drops take up less room, and join into whole ones.
+            float md = both >= 2 ? .92f : .46f * (sqrtf(d.mass[k]) + sqrtf(d.mass[o]));
+            if (d2 < 1.7f && d.mass[k] > 0 && d.mass[o] > 0) mix(k, o, dy);
+            if (d2 < 1 && both <= 1 && d.mass[k] > 0 && d.mass[o] > 0 && d.mat[k] == d.mat[o] && !((d.fl[k] | d.fl[o]) & G_HELD)) {
+                float a = d.mass[o] / both;
+                if (a > .5f) { d.x[k] = d.x[o]; d.y[k] = d.y[o]; }
+                d.vx[k] += (d.vx[o] - d.vx[k]) * a; d.vy[k] += (d.vy[o] - d.vy[k]) * a;
+                d.mass[k] = both; d.silt[k] += d.silt[o]; d.mass[o] = d.silt[o] = 0; joined = 1;
+                continue;
+            }
+            if (d2 >= md * md || d.mass[k] <= 0 || d.mass[o] <= 0) continue;
             if (d2 < 1e-8f) { dx = .01f; dy = (k & 1) ? .01f : -.01f; d2 = 2e-4f; }
             float l = sqrtf(d2), f = .4f * (md - l) / l; dx *= f; dy *= f;
             float ax = d.x[k] - dx, ay = d.y[k] - dy, bx = d.x[o] + dx, by = d.y[o] + dy;
@@ -66,6 +92,7 @@ static void separate(void) {
             if (!(d.fl[o] & G_HELD) && !solid_at((int)floorf(bx), (int)floorf(by))) { d.x[o] = bx; d.y[o] = by; }
         }
     }
+    if (joined) for (int k = d.n - 1; k >= 0; k--) if (d.mass[k] <= 0) drop_drop(k);
 }
 
 static void unstick(int k) {
@@ -118,8 +145,8 @@ static void advect(void) {
 static void to_grid(const float* q, float* f, float* w, float ox, float oy) {
     for (int k = 0; k < d.n; k++) {
         float gx = clampf(d.x[k] / HC - ox, 0, GW - 1.001f), gy = clampf(d.y[k] / HC - oy, 0, GH - 1.001f);
-        int i = gx, j = gy, a = j * GW + i; float fx = gx - i, fy = gy - j, p = q[k];
-        float w0 = (1 - fx) * (1 - fy), w1 = fx * (1 - fy), w2 = (1 - fx) * fy, w3 = fx * fy;
+        int i = gx, j = gy, a = j * GW + i; float fx = gx - i, fy = gy - j, p = q[k], m = d.mass[k];
+        float w0 = m * (1 - fx) * (1 - fy), w1 = m * fx * (1 - fy), w2 = m * (1 - fx) * fy, w3 = m * fx * fy;
         f[a] += p * w0; f[a + 1] += p * w1; f[a + GW] += p * w2; f[a + GW + 1] += p * w3;
         w[a] += w0; w[a + 1] += w1; w[a + GW] += w2; w[a + GW + 1] += w3;
     }

@@ -2,7 +2,7 @@
 // has real speed, weight and friction. It moves cell by cell along its path, pushes what's in
 // the way, and slides off slopes that are too steep for it. A grain that can't move rests and
 // costs nothing until something beside or under it changes.
-#include "silt.h"
+#include "zen.h"
 #define VMAX 300.f
 
 Grains g;
@@ -18,30 +18,46 @@ void grains_clear(void) { g.n = 0; awake_grains = 0; stepping = 0; now = 0; mems
 
 static inline int empty(int x, int y) { if (!in_world(x, y)) return 0; int c = y * W + x; return g_head[c] < 0 && !rock[c] && !body_at[c]; }
 static inline void place(int i, int c) { g.cell[i] = c; g_head[c] = i; g.x[i] = c % W + .5f; g.y[i] = c / W + .5f; }
+/* What water does to a heap. A little of it bridges the gaps between grains and pulls them
+ * together; when the gaps are full there's nothing left to pull, and soil turns soft. */
+static inline float bond(int i) { float s = grain_full(i); return s <= .06f || s >= 1 ? 0 : s < .3f ? (s - .06f) / .24f : s < .6f ? 1 : (1 - s) / .4f; }
+static inline float mud(int i) { return clampf((grain_full(i) - .7f) / .28f, 0, 1) * mat[g.mat[i]][P_SOFT]; }
+static inline float friction(int i) { return mat[g.mat[i]][P_FRICTION] * (1 + bond(i)) * (1 - mud(i)); }
+
 enum { RUN = 8 };
 /** Whether friction fails to hold it: the ground drops away more steeply than tan(angle) = friction.
  * The slope is measured over a few cells, and how well a grain sits varies a little by spot. */
 static int slips(int i, int x, int y, int d) {
     int drop = 1; // counting the grain itself as part of the slope
-    while (drop < RUN + 2 && empty(x + RUN * d, y + drop)) drop++;
+    while (drop < 2 * RUN && empty(x + RUN * d, y + drop)) drop++;
     uint32_t spot = (x * 73856093u) ^ (y * 19349663u) ^ (g.shade[i] * 83492791u); spot ^= spot >> 13;
     // What's already moving is held less well than what's still.
     float hold = (fabsf(g.vx[i]) > 6 || fabsf(g.vy[i]) > 30 ? .85f : 1) * (.9f + (spot & 255) * (.25f / 255));
-    return drop > RUN * mat[g.mat[i]][P_FRICTION] * hold;
+    return drop > RUN * friction(i) * hold;
+}
+/** Damp ground can stand as a small cliff, up to a height set by how well it holds together. */
+static int stands(int i, int x, int y, int d) {
+    int tall = bond(i) * (4 + mat[g.mat[i]][P_COHESION] * .16f), n = 1;
+    if (tall < 2 || fabsf(g.vx[i]) > 20 || empty(x, y + 1)) return 0;
+    // A thin sliver has nothing behind it to lean on.
+    int thick = 1; while (thick < 8 && !empty(x - thick * d, y)) thick++;
+    if (tall > thick) tall = thick;
+    while (n <= tall && empty(x + d, y + n)) n++;
+    return n <= tall;
 }
 
-int grain_add(float x, float y, int m) {
+int grain_new(float x, float y, int m) {
     if (!inited) grains_clear();
     int cx = floorf(x), cy = floorf(y);
     if (g.n >= MAX_GRAINS || !in_world(cx, cy) || g_head[cy * W + cx] >= 0) return -1;
     int i = g.n++;
-    g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.temp[i] = 15; g.wet[i] = g.spare[i] = 0;
+    g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.temp[i] = 15; g.wet[i] = g.silt[i] = g.seen[i] = g.spare[i] = 0;
     g.mat[i] = m; g.fl[i] = G_AWAKE; g.still[i] = 0; g.shade[i] = rnd() & 255; moved_at[i] = 0;
     place(i, cy * W + cx);
     list_pos[i] = awake_grains; list[awake_grains++] = i;
-    poured[m]++;
     return i;
 }
+int grain_add(float x, float y, int m) { int i = grain_new(x, y, m); if (i >= 0) poured[m]++; return i; }
 
 void grain_rest(int i) {
     if (!(g.fl[i] & G_AWAKE)) return;
@@ -88,15 +104,15 @@ static void go(int i, int x, int y) {
     grains_cell_freed(old, g.vy[i]);
 }
 
-void grain_remove(int i) {
+void grain_remove(int i) { removed[g.mat[i]]++; removed[water] += g.wet[i]; removed[soil] += g.silt[i]; grain_drop(i); }
+void grain_drop(int i) {
     int c = g.cell[i], e = --g.n;
     grain_wake(i);
-    removed[g.mat[i]]++;
     g_head[c] = -1;
     int last = list[--awake_grains]; list[list_pos[i]] = last; list_pos[last] = list_pos[i];
     if (i != e) { // the last grain takes its number
 #define MV(f) g.f[i] = g.f[e]
-        MV(ox); MV(oy); MV(vx); MV(vy); MV(temp); MV(wet); MV(spare); MV(mat); MV(fl); MV(still); MV(shade);
+        MV(ox); MV(oy); MV(vx); MV(vy); MV(temp); MV(wet); MV(seen); MV(silt); MV(spare); MV(mat); MV(fl); MV(still); MV(shade);
 #undef MV
         moved_at[i] = moved_at[e];
         place(i, g.cell[e]);
@@ -116,7 +132,7 @@ static void undercut(int x, int y) {
 /** Which way it can slide off what it lies on: -1, 1, or 0 for neither. */
 static int slope(int i, int x, int y) {
     int first = g.vx[i] > 1 ? 1 : g.vx[i] < -1 ? -1 : ((g.shade[i] ^ now) & 1) ? 1 : -1;
-    for (int k = 0, d = first; k < 2; k++, d = -d) if (empty(x + d, y) && empty(x + d, y + 1)) return d;
+    for (int k = 0, d = first; k < 2; k++, d = -d) if (empty(x + d, y) && empty(x + d, y + 1) && !stands(i, x, y, d)) return d;
     for (int k = 0, d = first; k < 2; k++, d = -d) if (empty(x + d, y) && empty(x + 2 * d, y) && empty(x + 2 * d, y + 1) && slips(i, x, y, d)) return d;
     return 0;
 }
@@ -138,7 +154,7 @@ static float hit(int i, int x, int y, float v, int vertical) {
     int c = y * W + x, j = g_head[c];
     if (body_at[c]) {
         int k = body_at[c] - 1; float bu, bv; body_vel(&b[k], x + .5f, y + .5f, &bu, &bv);
-        float bw = vertical ? bv : bu, m = mat[g.mat[i]][P_DENSITY] * (v - bw);
+        float bw = vertical ? bv : bu, m = grain_mass(i) * (v - bw);
         // Resting weight is counted in solids.c; this is only the knock.
         if (fabsf(v - bw) > 12) body_impulse(k, x + .5f, y + .5f, vertical ? 0 : m, vertical ? m : 0);
         return bw;
@@ -153,7 +169,7 @@ static float hit(int i, int x, int y, float v, int vertical) {
 }
 
 /** What's left of a speed once it has broken the material's hold on a grain. */
-static float break_away(int m, float speed) { float c = mat[m][P_COHESION]; return speed > c ? sqrtf(speed * speed - c * c) : 0; }
+static float break_away(int i, float speed) { float c = mat[g.mat[i]][P_COHESION] + 50 * bond(i) + 30 * mud(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
 
 /** A grain landing on other grains at speed v. Two round things meet at an angle that depends on
  * how far off centre they are, and on a bed of grains that's down to chance. Along the line
@@ -164,11 +180,11 @@ static void land(int i, int x, int y, float v) {
     float into = v * straight, across = v * fabsf(off) - mu * (1 + e) * into; if (across < 0) across = 0;
     float side = off < 0 ? -1 : 1, u = side * (across * straight + e * into * fabsf(off)), w = across * fabsf(off) - e * into * straight;
     if (w > 0) w = 0; // further down is where the bed is
-    float speed = sqrtf(u * u + w * w), k = speed > 0 ? break_away(m, speed) / speed : 0;
+    float speed = sqrtf(u * u + w * w), k = speed > 0 ? break_away(i, speed) / speed : 0;
     g.vx[i] += u * k; g.vy[i] = w * k;
     // The bed takes the rest, and hands a little back: a grain at the surface may be thrown up.
     if (j < 0 || (g.fl[j] & G_AWAKE)) return;
-    float thrown = break_away(g.mat[j], mat[g.mat[j]][P_BOUNCE] * into * rndf());
+    float thrown = break_away(j, mat[g.mat[j]][P_BOUNCE] * into * rndf());
     if (thrown < 6 || (!empty(x - 1, y) && !empty(x + 1, y))) return;
     float a = (rndf() - .5f) * 2.f;
     grain_wake(j); g.vx[j] = sinf(a) * thrown; g.vy[j] = -cosf(a) * thrown;
@@ -178,7 +194,7 @@ static void move(int i) {
     if (moved_at[i] == now || (g.fl[i] & G_HELD)) return; // held ones go where the hand does
     moved_at[i] = now;
     int x = g.cell[i] % W, y = g.cell[i] / W;
-    float weight = 1, rho = mat[g.mat[i]][P_DENSITY];
+    float weight = 1, rho = grain_mass(i);
     // The liquid carries it, and it carries the liquid.
     float u, v, f; liquid_sample(g.x[i], g.y[i], &u, &v, &f);
     if (f > .05f) {
@@ -190,7 +206,7 @@ static void move(int i) {
     int supported = !empty(x, y + 1);
     g.vy[i] += GRAVITY * DT * weight;
     if (supported) { // friction with what it lies on
-        float s = mat[g.mat[i]][P_FRICTION] * GRAVITY * DT * (weight > 0 ? weight : 0), a = fabsf(g.vx[i]);
+        float s = friction(i) * GRAVITY * DT * (weight > 0 ? weight : 0), a = fabsf(g.vx[i]);
         g.vx[i] = a <= s ? 0 : g.vx[i] * (1 - s / a);
     }
     float sp = g.vx[i] * g.vx[i] + g.vy[i] * g.vy[i];
@@ -208,7 +224,7 @@ static void move(int i) {
                 int steep = empty(x + d, y + 1);
                 go(i, x + d, steep ? y + 1 : y);
                 undercut(x, y);
-                g.vx[i] = d * fmaxf(fabsf(g.vx[i]) * .8f, clampf(g.vy[i] * .5f * (1 - mat[g.mat[i]][P_FRICTION]), 14, 60));
+                g.vx[i] = d * fmaxf(fabsf(g.vx[i]) * .8f, clampf(g.vy[i] * .5f * (1 - mat[g.mat[i]][P_FRICTION]), 14 - 9 * mud(i), 60 - 40 * mud(i)));
                 g.vy[i] *= .75f; g.ox[i] = 0; g.oy[i] -= 1;
             } else {
                 float was = g.vy[i];
@@ -230,7 +246,7 @@ static void move(int i) {
     int j = y + 1 < H ? g_head[(y + 1) * W + x] : -1;
     if (j >= 0 && (g.fl[j] & G_AWAKE) && g.still[i] < 12) { g.still[i]++; return; } // wait for what's under it
     g.vy[i] = 0;
-    if (++g.still[i] > 3) grain_rest(i);
+    if (++g.still[i] > 3) { g.seen[i] = grain_full(i); grain_rest(i); }
 }
 
 void grains_step(void) {
@@ -255,7 +271,7 @@ int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy) {
         int x = g.cell[held[k]] % W + dx, y = g.cell[held[k]] / W + dy, c = y * W + x;
         if (!in_world(x, y) || rock[c]) return 0;
         if (body_at[c]) { // leans on it
-            float m = mat[g.mat[held[k]]][P_DENSITY]; body_impulse(body_at[c] - 1, x + .5f, y + .5f, dx * 25 * m, dy * 25 * m);
+            float m = grain_mass(held[k]); body_impulse(body_at[c] - 1, x + .5f, y + .5f, dx * 25 * m, dy * 25 * m);
             return 0;
         }
     }

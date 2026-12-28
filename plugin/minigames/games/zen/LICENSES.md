@@ -1,4 +1,4 @@
-# Other people's work in Silt
+# Other people's work in Zen
 
 `generated/core.ts` is compiled from this repository's `core/` folder, which includes:
 

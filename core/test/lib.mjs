@@ -1,9 +1,9 @@
 // Runs the compiled core in Node, for tests.
 import { readFileSync, writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
-import { byName, materials, numbers } from "../../plugin/minigames/games/silt/materials/index.ts";
+import { byName, materials, numbers } from "../../plugin/minigames/games/zen/materials/index.ts";
 
-const wasm = new WebAssembly.Module(readFileSync(new URL("../silt.wasm", import.meta.url)));
+const wasm = new WebAssembly.Module(readFileSync(new URL("../zen.wasm", import.meta.url)));
 export const W = 320, H = 200;
 export const id = n => byName(n).id;
 export function load(seed = 7) {

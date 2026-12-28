@@ -1,8 +1,15 @@
-# Silt: final plan
+# Zen: the plan
 
-Status: approved. Stage 1 (matter in motion) is built; the rest follows in the order below.
+This is the working plan. Items are ticked as they're finished, and new ones are added as they come up. **[Go to the checklist](#checklist)**.
 
-Silt is a small living world in a window inside Discord, for something to do with your hands while you're in a call. You can pour it, stir it, throw it, grow it, harvest it and build with it. There is nothing to win and nothing to learn.
+Zen is a small garden in a window inside Discord, for something calm to do with your hands while you're in a call. You shape the ground, lead water through it, plant things, tend them and build with what grows. There is nothing to win, nothing to learn and nothing that hurries you.
+
+## What makes it zen
+
+- **Calm by default.** Left alone, everything settles: water stills, slopes come to rest, murk clears. Change is gradual, and nothing demands attention.
+- **A garden, not a sandbox of hazards.** The heart of it is soil, water, stone, sand and plants. Fire and lava are possible later additions, not part of the main garden, and never appear by themselves.
+- **Tending is the play.** Watering, raking, planting, pruning, placing a stone. Small actions with slow, visible results.
+- **Refined.** Few tools, quiet colours, no clutter. Richer shading and textures come in a stage of their own, once the garden works.
 
 ## The tenet
 
@@ -12,7 +19,7 @@ What that means in practice:
 
 1. **Every pixel is matter.** It has a material, mass, position, speed, temperature and dampness. None are decoration.
 2. **At rest is not the same as fake.** Settled ground sleeps to save time. Touch it, wet it, heat it or undermine it, and it wakes as the same grains it was.
-3. **No canned animations.** Nothing plays a prepared sequence. A tree sways because air pushes springy wood. Fire flickers because hot gas rises.
+3. **No canned animations.** Nothing plays a prepared sequence. A tree sways because air pushes springy wood. Mist drifts because the air carries it.
 4. **No scripted outcomes.** Code describes how matter behaves, never "when X happens, show Y".
 5. **Mass is conserved.** Nothing appears, vanishes or changes size by itself. Only **Pour** adds and only **Remove** takes away, and both do it visibly.
 6. **Nothing changes in one frame.** Every change is a process you can watch.
@@ -30,12 +37,12 @@ Everything runs in one compiled core (WebAssembly), written in C, with **Box2D 3
 | Matter | How it's simulated |
 |---|---|
 | **Solids:** logs, planks, stone blocks, trunks, branches | **Box2D 3**: real shapes, mass, friction, joints that bend and break |
-| **Liquids:** water, oil, lava | Particles with a shared pressure calculation (FLIP) |
+| **Liquids:** water, and others later | Particles with a shared pressure calculation (FLIP) |
 | **Grains:** sand, dirt, gravel, ash, seeds | One grain per cell of the pixel grid, each with its own speed, weight and friction, moving cell by cell; asleep when settled |
-| **Gases:** air, steam, smoke | A flowing grid that carries heat, vapour and smoke, and conserves them |
+| **Gases:** air, vapour, mist | A flowing grid that carries heat and moisture, and conserves them |
 | **Heat** | Passes between everything that touches, and takes energy to melt or boil |
 
-**They all push on each other.** Water lifts logs and logs displace water. Sand weighs a bridge down. Hot air rises off lava and carries steam. A gust moves leaves. Because it all shares the same memory, this costs little.
+**They all push on each other.** Water lifts logs and logs displace water. Sand weighs a bridge down. Warm air rises off sunny ground and carries moisture. A breeze moves leaves. Because it all shares the same memory, this costs little.
 
 ### Why Box2D 3
 
@@ -55,6 +62,8 @@ Movement is in simulation units, where a log is 0.5 tall. A single stack of ten 
 - **Still no npm dependencies.** The new repo compiles the core and saves the result as one file in the plugin folder. VoiceCaptions' build just copies it and needs no new tools.
 
 ### Performance
+
+These are from rough versions made before building. As built, on the cloud machine with no graphics card, a step takes about 2 ms at rest and 3.5 ms in a busy scene.
 
 Rough versions at 320 × 200, typical milliseconds per step:
 
@@ -91,31 +100,28 @@ The hand is part of the physics: something loose is carried as one rigid piece, 
 
 ## Matter and change
 
-You pour from ten: **water, sand, dirt, stone, gravel, seeds, oil, lava, ice, salt.** Everything else has to be made or found.
+You pour from a few: **water, sand, dirt, stone** now; **gravel, seeds, clay and moss** later. Everything else grows, or is made by what you do.
 
 | What you see | What is really happening |
 |---|---|
-| Dirt turning to mud | Water soaks between grains, which lowers their friction until they flow |
-| Damp soil holding an edge | A little water makes grains stick together |
-| Puddles drying | Water leaves for the air, faster when warm, dry or windy |
-| Rain | Vapour rises, cools, forms droplets, and they get heavy enough to fall |
-| Fire | Hot wood gives off gas that burns while there is air, heating more wood |
-| Smothering a fire | The air around it runs out |
-| Ash | What's left; the rest went into the air as smoke and vapour |
-| Lava crusting over | The outside cools below its melting point first |
-| Glass | Sand melted, then cooled |
-| Cloudy water | Fast water lifts grains and drops them where it slows |
-
-Smoke thins into the air, plants take that carbon back, and rot returns it to the soil.
+| Damp soil holding an edge | A little water bridges the gaps and pulls grains together |
+| Dirt turning to mud | Its pores are full, so nothing pulls the grains together and friction drops |
+| Dark, damp ground around a pond | Water wicks up and sideways from pore to pore |
+| A spring in a bank | Full pores drip out where the ground meets the open |
+| Cloudy water | Fast water takes soil apart and carries it |
+| Cloudy water clearing | The soil sinks where water is slow, and is ground again |
+| Puddles drying, dew forming | Moisture moves between surfaces and the air until they balance |
+| Rain and mist | Vapour rises, cools, forms droplets, and they get heavy enough to fall |
+| Raked sand | Real grains, pushed into ridges (to come) |
 
 ## Trees and building
 
 - **A tree is a real structure:** wooden segments joined by springy joints, thicker at the base. Swaying, drooping under rain and bending to your hand all come from that.
 - **No two are alike.** A tree is generated from parameters (branching angles, how strongly it reaches for light, taper, stiffness, leafiness) and a seed, and then grows by rules from where it stands. New kinds are new parameters, not new code.
 - **It grows** segment by segment from water in the soil and carbon in the air, towards light and space. Roots hold soil together.
-- **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet, dry or burnt.
-- **Cut, burnt or undermined trees** fall because nothing holds them up.
-- **Building:** logs stack, lean, roll, float and burn. Wood you put down sticks to what it lands on, whether ground or other wood, and becomes part of one object: a post, a roof, a box. Each join has a breaking point, and a post comes loose if the ground around it is dug or washed away.
+- **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet or dry.
+- **Cut or undermined trees** fall because nothing holds them up.
+- **Building:** logs stack, lean, roll and float. Wood you put down sticks to what it lands on, whether ground or other wood, and becomes part of one object: a post, a roof, a box. Each join has a breaking point, and a post comes loose if the ground around it is dug or washed away.
 - **Stone** breaks into blocks you can stack. **Mud** seals gaps and stiffens as it dries.
 
 Dams, rafts, bridges, roofs and chutes aren't features. They're just what these rules allow.
@@ -130,11 +136,11 @@ Separate processes reshape the land over minutes. Each looks at what's happening
 | Erosion and settling | Real water speed over real grains |
 | Weathering | Water, frost and heat cracking stone |
 | Plant life | Light, water, crowding, soil |
-| Volcanoes | Pressure in a chamber of rock that has actually melted |
+| Volcanic activity (optional, off by default) | Pressure in a chamber of rock that has actually melted |
 
 Rock goes round: stone, gravel, sand, silt, pressed back into rock, melted, erupted. That stops the land from simply wearing flat.
 
-**Pace** is a slider: off, slow (default), faster, time-lapse. It never speeds up the physics itself. Eruptions are rare, slow, and announced by warm ground and steam.
+**Pace** is a slider: off, slow (default), faster, time-lapse. It never speeds up the physics itself. If volcanic activity is ever added, it's something you turn on, not something that interrupts a garden.
 
 ## Extendible by design
 
@@ -144,11 +150,11 @@ Everything new should be an added file, not an edit to existing code. Five place
 |---|---|---|
 | **A material** | One entry of properties: density, friction, stickiness, thickness, strength, heat, what it melts or burns into | Clay, snow, metal, honey, acid |
 | **A slow process** | A small file: what it reads, how often it runs, which transfers it requests | Seasons, tides, dunes, earthquakes, glaciers |
-| **A tool** | A small file: what the hand does while pressed | Rope, fan, heat lamp, magnet |
-| **A living thing** | A growth recipe built from the same joints and grains | Vines, mushrooms, fish, worms |
+| **A tool** | A small file: what the hand does while pressed | Rake, watering can, shears, wind chime |
+| **A living thing** | A growth recipe built from the same joints and grains | Vines, mushrooms, koi, worms |
 | **A look or sound** | A layer that reads the world's state | Heat haze, night, rain sounds |
 
-And above Silt, **a new game** is a new folder that uses the shared shell.
+And beside Zen, **a new game** is a new folder that uses the shared shell.
 
 What keeps that safe over time:
 - **One gatekeeper for matter.** All changes to mass, water and heat go through one place that checks the totals. An addition can be dull, but it can't break the world.
@@ -164,9 +170,9 @@ What keeps that safe over time:
 
 - **One pixel grid for everything.** Grains sit in whole cells, and water, wood and stone are drawn on the same grid, so moved matter looks exactly like what the world started with.
 - **320 × 200 world,** 2 screen pixels each by default (about 640 × 400), resizing in whole steps.
-- **Mood:** calm, dark and glowing. Light comes from hot things and glowing moss.
-- **Starting worlds:** valley with a stream, volcanic island, cave, empty plot. Yours is saved on your PC.
-- **Sound** is off by default, and made from what's happening: impacts, flow, cracks, hisses.
+- **Mood:** quiet and refined. Soft light, muted natural colours, gentle contrast.
+- **Starting gardens:** a valley with a pond, a dry sand-and-stone garden, a stream, an empty plot. Yours is saved on your PC.
+- **Sound** is off by default, and made from what's happening: trickles, drips, sand under a rake, leaves.
 - **Reduced motion** turns off window sloshing and flicker. Physics carries on.
 - **Pausing:** clicking elsewhere, minimising, switching apps or closing freezes everything. The first click back only wakes it. Closing stops the thread.
 
@@ -174,12 +180,12 @@ What keeps that safe over time:
 
 ```
 core/                      C source, compiled by the new repo's CI
-  ledger  materials  grains  liquid  gas  heat  solids  plants  hand
+  ledger  grains  liquid  soak  damp  solids  hand; later: air  plants
   box2d/                   unmodified Box2D 3, plus a small platform file
 plugin/minigames/          the only folder VoiceCaptions copies
   index.tsx  styles.css    plugin definition; CSS prefix mgames-
   shell/                   window, toolbar, pause, settings, saving
-  games/silt/
+  games/zen/
     materials/  processes/  tools/  life/  layers/  worlds/
     render/                drawing, in the background thread
     generated/             packed core and thread code
@@ -188,31 +194,80 @@ plugin/minigames/          the only folder VoiceCaptions copies
 
 CI rebuilds `generated/` and fails if it doesn't match the source, so the compiled part can always be checked.
 
-## Build order
+## Checklist
 
-Each stage ends with a mock-up page you can play with, screenshots and timings.
+Each stage ends with the web page updated, a test build for Vesktop, screenshots and timings.
 
-1. **Foundation.** Core, ledger, water, grains, Box2D, the hand, and all three pushing on each other. **Then a small test build in your Vesktop,** because everything rests on it.
-2. **Soaking.** Damp soil, mud, seepage, cloudy water.
-3. **Heat and air.** Wind, steam, rain, ice, fire, lava, glass.
-4. **Life and building.** Trees, grass, harvesting, joining, breaking.
-5. **Slow world.** Water cycle, erosion and settling, then weathering, plant life and volcanoes.
-6. **Discord.** Window, toolbar, server-list button, settings, saving.
-7. **Shipping.** Light, sound, starting worlds, `EXTENDING.md`, tests with VoiceCaptions on and off, and the exact change vc-captions needs.
+### 1. Matter in motion
+- [x] Core, books that count every pixel, water, grains, Box2D solids, and all of them pushing on each other
+- [x] Hand, pouring, removing, beams and posts that stick to become one object
+- [x] Everything on one pixel grid
+- [x] Scroll to change the size; what you carry keeps its shape
+- [x] Grains land and pile by collision, friction and cohesion
+- [x] Water and floating things come to rest without flickering
+- [x] Web page that updates with every push
+- [ ] Tried in Vesktop itself: smoothness, a real call, the button
 
-**Stage 1 is finished when:**
-- a dam break looks and feels right, with logs floating and rolling in it;
-- sand poured on a plank bridge bends it, then breaks it;
-- water finds its level through a U-shaped tunnel;
-- a pile rests at a believable slope, sleeps, and wakes when dug into;
-- no matter is gained or lost;
-- a busy scene stays at 60 fps.
+### 2. Soaking
+- [x] Ground holds water in its pores; it drains, wicks and finds a water table
+- [x] Wet ground weighs more
+- [x] Damp ground stands steeper, and soaked soil turns to soft mud
+- [x] Seepage through banks, dripping out of the other side
+- [x] Fast water clouds with soil, and clears as it settles
+- [x] Moisture passes between surfaces and the air until they balance
+- [ ] Wood soaks up water, gets heavier and floats lower
 
-If grains as particles can't be made fast enough, I'll show you the options before changing the approach.
+### 3. Growing and tending
+- [ ] Seeds that need damp soil to sprout
+- [ ] Grass and moss that spread where it's damp, drink from the soil and wilt without it
+- [ ] Trees generated from parameters, growing segment by segment, no two alike
+- [ ] Roots that drink and hold soil together
+- [ ] Harvesting by click and drag; pruning
+- [ ] Rake: draw patterns in sand
+- [ ] Gravel, and stones in more sizes (Stone should follow the size setting)
+- [ ] Turning a piece of wood in your hand, now that it keeps its angle
+- [ ] Fallen leaves that rot back into soil
+
+### 4. Air and weather
+- [ ] Moving air, stirred by the hand, that sways plants
+- [ ] Moisture carried by the air instead of one shared amount
+- [ ] Warmth from the sun, mist, gentle rain, dew
+- [ ] Falling things slowed by the air
+
+### 5. The slow world
+- [ ] Pace setting: off, slow, faster
+- [ ] Erosion and settling over minutes
+- [ ] Weathering of stone
+- [ ] Seasons of plant life
+- [ ] Optional and off by default: frost, volcanic activity
+
+### 6. Major water pass
+- [ ] Colour: depth, clarity, reflected light, taken from what's really in the water
+- [ ] Murky against clear: how soil spreads in plumes, layers and settles
+- [ ] Texture: ripples, currents and surface patterns from the real flow
+- [ ] Froth and bubbles made by churning, that drift, gather and pop
+- [ ] Edges: wet shorelines, thin films, drips and droplets that cling
+- [ ] Behaviour: smoother surface at rest, better streams and small waterfalls
+- [ ] Speed check with a full pond
+
+### 7. Look and sound
+- [ ] Shading and textures for every material
+- [ ] Soft light and shadow, time of day
+- [ ] Quiet sounds made from what's happening, off by default
+
+### 8. Discord
+- [ ] Settings, saving your garden, and Discord's own components and colours throughout
+- [ ] Reduced motion checked everywhere
+
+### 9. Shipping
+- [ ] Starting gardens
+- [ ] `EXTENDING.md` with a worked example of each kind of addition
+- [ ] Tests with VoiceCaptions on and off
+- [ ] The exact change vc-captions needs, for separate approval
 
 ## Testing
 
-**Automatic:** mass totals through everything, including saving; no jumps in mass, temperature or look in one step; floating depth, water levels and pile slopes; ice water staying cold; sealed fires going out; stacks standing and overloaded bridges breaking; an hour of time-lapse; calm, busy and worst-case speed; nothing left behind after `stop()`; type-check, build with both plugins, and live Discord lookups.
+**Automatic:** mass totals through everything, including saving; no jumps in mass, temperature or look in one step; floating depth, water levels and pile slopes; soaking, seepage and settling; stacks standing and overloaded bridges breaking; an hour of time-lapse; calm, busy and worst-case speed; nothing left behind after `stop()`; type-check, build with both plugins, and live Discord lookups.
 
 **Only in your Discord:** feel, background threads and compiled code in Vesktop, processor use in a real call with VoiceCaptions running, sloshing while dragging, and speed on your PC.
 
@@ -220,7 +275,7 @@ If grains as particles can't be made fast enough, I'll show you the options befo
 
 | Risk | Plan |
 |---|---|
-| Moving grains cost too much | Tackled first, in stage 1 |
+| Moving grains cost too much | Done in stage 1: they're cheap on the grid |
 | Joining water, grains and solids causes leaks or jitter | The core of stage 1, with its own tests |
 | Emergent worlds misbehave in odd ways | Mass checks, repeatable runs, long automatic tests |
 | Strict realism is dull | Tune strengths and speeds for feel, never the mass rules |

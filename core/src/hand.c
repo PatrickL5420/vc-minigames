@@ -1,6 +1,6 @@
 // The hand: the pointer as something that is really there. Tools are small functions, so more
 // can be added to the table at the bottom.
-#include "silt.h"
+#include "zen.h"
 #include <stdlib.h>
 enum { T_HAND, T_POUR, T_REMOVE };
 static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
@@ -23,7 +23,9 @@ EXPORT int hand_over(void) {
     return f > .3f;
 }
 
+static void still_held(void);
 static void let_go(void) {
+    if (ng + nd) still_held();
     float vx = clampf(held_vx, -300, 300), vy = clampf(held_vy, -300, 300);
     for (int k = 0; k < ng; k++) { int i = held_g[k]; if (i < g.n) { g.fl[i] &= ~G_HELD; g.vx[i] = vx; g.vy[i] = vy; g.ox[i] = g.oy[i] = 0; } }
     for (int k = 0; k < nd; k++) { int i = held_d[k]; if (i < d.n) { d.fl[i] &= ~G_HELD; d.vx[i] = vx; d.vy[i] = vy; } }
@@ -49,7 +51,14 @@ static int carry(int dx, int dy) {
     return 1;
 }
 /** Brings the handful towards the pointer, whole cells at a time, stopping at what's solid. */
+static void still_held(void) {
+    // Drops join and grains come apart while you hold them, so look up which ones you have.
+    ng = nd = 0;
+    for (int i = 0; i < g.n && ng < MAX_HELD; i++) if (g.fl[i] & G_HELD) held_g[ng++] = i;
+    for (int i = 0; i < d.n && nd < MAX_HELD; i++) if (d.fl[i] & G_HELD) held_d[nd++] = i;
+}
 static void follow(void) {
+    still_held();
     int x0 = at_x, y0 = at_y, tx = (int)h.x - at_x, ty = (int)h.y - at_y, far = abs(tx) + abs(ty), steps = clampi((far + 1) / 2, 0, 12);
     for (int k = 0; k < steps; k++) {
         tx = clampi(h.x, 0, W - 1) - at_x; ty = clampi(h.y, 0, H - 1) - at_y;
