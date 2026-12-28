@@ -16,6 +16,10 @@ export interface Material {
     density: number;
     /** 0 is ice, 1 is very rough: decides how steep piles get. */
     friction: number;
+    /** How well its grains hold together: the speed (pixels a second) one needs to break away. */
+    cohesion?: number;
+    /** Speed kept when a grain bounces off another, 0 to 1. */
+    bounce?: number;
     /** How strongly moving water carries it. */
     drag?: number;
     /** Solids: how much a joint takes before it breaks (wood is 1). */
@@ -30,8 +34,8 @@ export interface Material {
 }
 
 export const materials: Material[] = [
-    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
-    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
+    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, cohesion: 4, bounce: 0.3, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
+    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, cohesion: 38, bounce: 0.08, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
     { id: 3, name: "Bedrock", kind: "rock", density: 2.6, friction: 0.7, color: [62, 66, 82], vary: 0.2 },
     { id: 4, name: "Water", kind: "liquid", density: 1, friction: 0, color: [58, 138, 190], vary: 0, pour: [{ name: "Water", hint: "Hold to pour water" }] },
     { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, color: [156, 108, 66], vary: 0.2, pour: [{ name: "Beam", hint: "Drag out a piece of wood that lies level" }, { name: "Post", hint: "Drag out a piece of wood that stands upright", upright: true }] },
@@ -43,5 +47,5 @@ export const byName = (name: string) => materials.find(m => m.name === name)!;
 /** The numbers in the order the core expects (the P_ list in core/src/silt.h). */
 export function numbers(m: Material) {
     const kind = { grain: 1, liquid: 2, rock: 3, solid: 4 }[m.kind];
-    return [kind, m.density, m.friction, 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary];
+    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0];
 }

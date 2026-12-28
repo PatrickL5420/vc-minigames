@@ -24,7 +24,7 @@ static const float DT = 1.f / 60;
 // Materials are numbered here and described by numbers sent from materials.ts.
 enum { MAX_MATS = 32 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_COUNT = 16 };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_COUNT = 16 };
 extern float mat[MAX_MATS][P_COUNT];
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }

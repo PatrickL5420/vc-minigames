@@ -18,8 +18,17 @@ void grains_clear(void) { g.n = 0; awake_grains = 0; stepping = 0; now = 0; mems
 
 static inline int empty(int x, int y) { if (!in_world(x, y)) return 0; int c = y * W + x; return g_head[c] < 0 && !rock[c] && !body_at[c]; }
 static inline void place(int i, int c) { g.cell[i] = c; g_head[c] = i; g.x[i] = c % W + .5f; g.y[i] = c / W + .5f; }
-/** Some grains are rounder than others and roll off gentler slopes; how many depends on friction. */
-static inline int rolls(int i) { return g.shade[i] < 255 * clampf(1.3f - 1.3f * mat[g.mat[i]][P_FRICTION], 0, 1); }
+enum { RUN = 8 };
+/** Whether friction fails to hold it: the ground drops away more steeply than tan(angle) = friction.
+ * The slope is measured over a few cells, and how well a grain sits varies a little by spot. */
+static int slips(int i, int x, int y, int d) {
+    int drop = 1; // counting the grain itself as part of the slope
+    while (drop < RUN + 2 && empty(x + RUN * d, y + drop)) drop++;
+    uint32_t spot = (x * 73856093u) ^ (y * 19349663u) ^ (g.shade[i] * 83492791u); spot ^= spot >> 13;
+    // What's already moving is held less well than what's still.
+    float hold = (fabsf(g.vx[i]) > 6 || fabsf(g.vy[i]) > 30 ? .85f : 1) * (.9f + (spot & 255) * (.25f / 255));
+    return drop > RUN * mat[g.mat[i]][P_FRICTION] * hold;
+}
 
 int grain_add(float x, float y, int m) {
     if (!inited) grains_clear();
@@ -96,11 +105,19 @@ void grain_remove(int i) {
     grains_cell_freed(c, 0);
 }
 
+/** The surface has dropped here, so the slope above it is steeper: its grains look again. */
+static void undercut(int x, int y) {
+    for (int d = -1; d <= 1; d += 2) for (int k = 4; k <= RUN; k += 2) {
+        int xx = x + d * k; if (xx < 0 || xx >= W) break;
+        for (int yy = y - k - 1 < 0 ? 0 : y - k - 1; yy <= y - k / 2; yy++) if (g_head[yy * W + xx] >= 0) { if (resting[yy * W + xx]) grain_wake(g_head[yy * W + xx]); break; }
+    }
+}
+
 /** Which way it can slide off what it lies on: -1, 1, or 0 for neither. */
 static int slope(int i, int x, int y) {
     int first = g.vx[i] > 1 ? 1 : g.vx[i] < -1 ? -1 : ((g.shade[i] ^ now) & 1) ? 1 : -1;
     for (int k = 0, d = first; k < 2; k++, d = -d) if (empty(x + d, y) && empty(x + d, y + 1)) return d;
-    if (rolls(i)) for (int k = 0, d = first; k < 2; k++, d = -d) if (empty(x + d, y) && empty(x + 2 * d, y) && empty(x + 2 * d, y + 1)) return d;
+    for (int k = 0, d = first; k < 2; k++, d = -d) if (empty(x + d, y) && empty(x + 2 * d, y) && empty(x + 2 * d, y + 1) && slips(i, x, y, d)) return d;
     return 0;
 }
 
@@ -132,9 +149,29 @@ static float hit(int i, int x, int y, float v, int vertical) {
         if (!vertical) { *w = mean; return mean; }
         return fabsf(*w) < fabsf(v) ? *w : v;
     }
-    // A hard landing knocks a grain loose.
-    if (fabsf(v) > 130 && !(rnd() & 3)) { grain_wake(j); g.vx[j] = (rndf() - .5f) * v * .5f; g.vy[j] = -rndf() * fabsf(v) * .3f; }
     return 0;
+}
+
+/** What's left of a speed once it has broken the material's hold on a grain. */
+static float break_away(int m, float speed) { float c = mat[m][P_COHESION]; return speed > c ? sqrtf(speed * speed - c * c) : 0; }
+
+/** A grain landing on other grains at speed v. Two round things meet at an angle that depends on
+ * how far off centre they are, and on a bed of grains that's down to chance. Along the line
+ * between them it bounces; across it, friction (Coulomb's law) takes its share. */
+static void land(int i, int x, int y, float v) {
+    int m = g.mat[i], j = g_head[(y + 1) * W + x];
+    float e = mat[m][P_BOUNCE], mu = mat[m][P_FRICTION], off = rndf() * 2 - 1, straight = sqrtf(1 - off * off);
+    float into = v * straight, across = v * fabsf(off) - mu * (1 + e) * into; if (across < 0) across = 0;
+    float side = off < 0 ? -1 : 1, u = side * (across * straight + e * into * fabsf(off)), w = across * fabsf(off) - e * into * straight;
+    if (w > 0) w = 0; // further down is where the bed is
+    float speed = sqrtf(u * u + w * w), k = speed > 0 ? break_away(m, speed) / speed : 0;
+    g.vx[i] += u * k; g.vy[i] = w * k;
+    // The bed takes the rest, and hands a little back: a grain at the surface may be thrown up.
+    if (j < 0 || (g.fl[j] & G_AWAKE)) return;
+    float thrown = break_away(g.mat[j], mat[g.mat[j]][P_BOUNCE] * into * rndf());
+    if (thrown < 6 || (!empty(x - 1, y) && !empty(x + 1, y))) return;
+    float a = (rndf() - .5f) * 2.f;
+    grain_wake(j); g.vx[j] = sinf(a) * thrown; g.vy[j] = -cosf(a) * thrown;
 }
 
 static void move(int i) {
@@ -167,15 +204,18 @@ static void move(int i) {
             int s = g.oy[i] > 0 ? 1 : -1, d;
             if (clear_way(x, y + s)) { go(i, x, y + s); g.oy[i] -= s; }
             else if (s > 0 && (d = slope(i, x, y))) {
-                // Down the slope, turning some of its fall into a slide.
+                // Down the slope: the part of its fall that points that way, less friction.
                 int steep = empty(x + d, y + 1);
                 go(i, x + d, steep ? y + 1 : y);
-                g.vx[i] = d * fmaxf(fabsf(g.vx[i]) * .8f, clampf(g.vy[i] * .4f, 14, 60));
+                undercut(x, y);
+                g.vx[i] = d * fmaxf(fabsf(g.vx[i]) * .8f, clampf(g.vy[i] * .5f * (1 - mat[g.mat[i]][P_FRICTION]), 14, 60));
                 g.vy[i] *= .75f; g.ox[i] = 0; g.oy[i] -= 1;
             } else {
                 float was = g.vy[i];
                 g.vy[i] = hit(i, x, y + s, was, 1); g.oy[i] = 0;
-                if (was > 60 && fabsf(g.vx[i]) < 20) g.vx[i] += (rndf() - .5f) * was * .3f;
+                int below = in_world(x, y + 1) ? g_head[(y + 1) * W + x] : -1;
+                // Only on something it stops against: grains falling together don't collide.
+                if (s > 0 && was > 40 && !(below >= 0 && (g.fl[below] & G_AWAKE) && g.vy[below] > 20) && y + 1 < H && !body_at[(y + 1) * W + x]) land(i, x, y, was);
             }
         } else {
             int s = g.ox[i] > 0 ? 1 : -1;

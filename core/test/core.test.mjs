@@ -1,7 +1,7 @@
 // The physics, checked without a screen. Each test is a small experiment.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, run, world, xy } from "./lib.mjs";
+import { id, run, world, xy, med } from "./lib.mjs";
 
 const floor = put => put(0, 190, 320, 200, "Bedrock");
 const wood = id("Wood");
@@ -11,10 +11,10 @@ const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_s
 const drop = (c, x, y) => { c.hand_tool(1, wood, 9, 0); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, y, 50); run(c, 20); c.hand_set(x, y, 0, 1); run(c, 90); };
 const post = (c, x, ground) => { c.hand_tool(1, wood, 9, 1); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, ground - 22, 50); run(c, 20); c.hand_set(x, ground - 22, 0, 1); run(c, 90); };
 
-for (const [m, low, high] of [["Sand", 20, 36], ["Dirt", 24, 42]]) test(`${m.toLowerCase()} makes a pile of a believable slope, then rests`, () => {
+for (const [m, low, high] of [["Sand", 24, 36], ["Dirt", 32, 42]]) test(`${m.toLowerCase()} makes a pile of a believable slope, then rests`, () => {
     const c = world(floor);
     c.hand_tool(1, id(m), 4, 0);
-    for (let i = 0; i < 900; i++) { c.hand_set(160, 60, i < 700 ? 1 : 0, 1); run(c, 1); }
+    for (let i = 0; i < 1700; i++) { c.hand_set(160, 60, i < 700 ? 1 : 0, 1); run(c, 1); }
     const n = c.world_stat(0), [x, y] = xy(c, "grains", n), top = new Float32Array(320).fill(190);
     for (let i = 0; i < n; i++) top[x[i] | 0] = Math.min(top[x[i] | 0], y[i]);
     const peak = Math.min(...top.slice(150, 170)), at = (part, l = 160) => { while (l > 0 && top[l] < 190 - (190 - peak) * part) l--; return l; };
@@ -58,6 +58,18 @@ test("grains stay on the grid: whole cells, one grain in each", () => {
         assert.equal(seen.size, n, "two grains in one cell");
     }
     kept(c);
+});
+
+test("dirt dropped from high up lands in a heap; sand splashes further", () => {
+    const spread = (m, top) => {
+        const c = world(put => { floor(put); put(0, 170, 320, 190, m); for (let y = -12; y <= 12; y++) { const w = Math.floor(Math.sqrt(144 - y * y)); put(160 - w, top + y, 161 + w, top + y + 1, m); } });
+        const n = c.world_stat(0), mine = Array.from(xy(c, "grains", n)[1]).flatMap((y, i) => y < 168 ? [i] : []);
+        run(c, 260); kept(c);
+        const x = xy(c, "grains", n)[0]; return med(mine.map(i => Math.abs(x[i] - 160)), .9);
+    };
+    const low = spread("Dirt", 150), high = spread("Dirt", 30), sand = spread("Sand", 30);
+    assert.ok(high < low * 1.3, `dirt: ${low} from low down, ${high} from high up`);
+    assert.ok(sand > high * 1.2, `sand ${sand}, dirt ${high}`);
 });
 
 test("a handful of sand comes away whole", () => {
