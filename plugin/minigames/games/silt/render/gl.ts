@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Draws the core's picture with WebGL2: solids as they are, the liquid as one smooth surface.
+// Draws the core's picture with WebGL2: solids as they are, the liquid with a lit surface.
 
 import { byName } from "../materials";
 import { HEIGHT, WIDTH } from "../worlds";
@@ -40,10 +40,11 @@ float rough(vec2 p) {
 }
 
 void main() {
-    vec2 p = uv * size;
+    // Everything is on the world's pixel grid, water included.
+    vec2 p = floor(uv * size) + .5;
     float up = 1. - uv.y;
     // Dusk behind the world, dithered so it doesn't band.
-    float grain = fract(sin(dot(floor(p * 2.), vec2(12.9898, 78.233))) * 43758.5453);
+    float grain = fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
     vec3 back = mix(vec3(.105, .098, .155), vec3(.052, .06, .105), smoothstep(0., .9, up)) + (grain - .5) * .008;
     vec4 s = texture(image, uv);
     // Most of the picture is dry, and is done here.
@@ -72,7 +73,7 @@ void main() {
         c = mix(c, mix(body, c * mix(vec3(.7, .84, .95), vec3(.4, .56, .72), deep) + water * .07, s.a), wet * mix(.88, 1., s.a));
     }
     if (hand.z > 0.) {
-        float r = abs(length(p - hand.xy) - hand.z);
+        float r = abs(length(uv * size - hand.xy) - hand.z);
         c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .7, down));
     }
     color = vec4(c, 1);
@@ -104,7 +105,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
         for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, filter);
         for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
     };
-    texture(0, WIDTH * 2, HEIGHT * 2, gl.NEAREST);
+    texture(0, WIDTH, HEIGHT, gl.NEAREST);
     texture(1, WIDTH, HEIGHT, gl.LINEAR);
     gl.uniform1i(at("image"), 0);
     gl.uniform1i(at("liquid"), 1);
@@ -116,7 +117,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
         draw(image: Uint8Array, liquid: Uint8Array, look: HandLook, calm: boolean) {
             gl.viewport(0, 0, canvas.width, canvas.height);
             gl.activeTexture(gl.TEXTURE0);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH * 2, HEIGHT * 2, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, image);
             gl.activeTexture(gl.TEXTURE1);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
             gl.uniform3f(hand, look.x, look.y, look.radius);

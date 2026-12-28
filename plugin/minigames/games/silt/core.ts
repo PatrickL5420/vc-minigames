@@ -66,13 +66,13 @@ export class Core {
 
     tool(tool: Tool, material: number, size: number, upright: boolean) { this.x.hand_tool(TOOLS[tool], material, size, upright ? 1 : 0); }
 
-    /** Draws the world and returns the picture (two dots per pixel) and the liquid map (one). */
+    /** Draws the world and returns the picture and the liquid map, one dot per pixel. */
     draw() {
         const { x } = this;
         x.render();
         if (this.views?.buffer !== x.memory.buffer) this.views = {
             buffer: x.memory.buffer,
-            image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 16),
+            image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4),
             liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4)
         };
         return this.views;

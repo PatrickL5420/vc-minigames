@@ -52,7 +52,7 @@ static void build_block(int k) {
     if (block_made[k]) { b2DestroyBody(block[k]); block_made[k] = 0; }
     block_dirty[k] = 0;
     uint8_t s[BL][BL]; int any = 0, X = (k % BW) * BL, Y = (k / BW) * BL;
-    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = in && (rock[(Y + y) * W + X + x] || resting[(Y + y) * W + X + x]); any |= s[y][x]; }
+    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = in && (rock[(Y + y) * W + X + x] || (resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x])); any |= s[y][x]; }
     if (!any) return;
     b2BodyDef bd = b2DefaultBodyDef(); block[k] = b2CreateBody(world, &bd); block_made[k] = 1;
     b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = .7f;
@@ -128,7 +128,6 @@ void body_remove(int i) {
     if (!b[i].used) return;
     if (grabbed == i) body_release();
     for (int k = 0; k < link_top; k++) if (links[k].used && (links[k].a == i || links[k].c == i)) link_break(k);
-    grains_wake_near(b[i].x, b[i].y, b[i].hw + 3);
     b2DestroyBody(b[i].id); removed[b[i].mat]++; b[i].used = 0;
 }
 
@@ -149,11 +148,12 @@ void body_impulse(int i, float x, float y, float jx, float jy) {
     Body* o = &b[i]; const float k = MASS_SCALE * M_PER_PX;
     jx *= k; jy *= k;
     o->jx += jx; o->jy += jy; o->jt += ((x - o->x) * jy - (y - o->y) * jx) * M_PER_PX;
-    o->load += sqrtf(jx * jx + jy * jy);
 }
 
 static int touched[CELLS], ntouched;
 void solids_raster(void) {
+    static int was[CELLS]; int nwas = ntouched;
+    memcpy(was, touched, sizeof(int) * ntouched);
     for (int k = 0; k < ntouched; k++) body_at[touched[k]] = 0;
     ntouched = 0;
     for (int i = 0; i < body_top; i++) if (b[i].used) {
@@ -168,6 +168,33 @@ void solids_raster(void) {
             body_at[c] = i + 1;
         }
     }
+    // Where a solid has left, grains may fall in; where it has arrived, they make way.
+    for (int k = 0; k < nwas; k++) if (!body_at[was[k]]) grains_cell_freed(was[k], 0);
+    for (int k = 0; k < ntouched; k++) {
+        int c = touched[k], i = g_head[c]; if (i < 0) continue;
+        int q = body_at[c] - 1; float x = g.x[i], y = g.y[i], nx = 0, ny = -1, u, v;
+        body_push_out(q, &x, &y, .5f, &nx, &ny); body_vel(&b[q], g.x[i], g.y[i], &u, &v);
+        int n = grain_shove(i, nx, ny, u, v);
+        if (!n) n = grain_shove(i, 0, -1, u, v);
+        if (!n) n = grain_shove(i, ny, -nx, u, v);
+        if (!n) n = grain_shove(i, -ny, nx, u, v);
+        // Pushing them takes effort, and packed ground pushes back harder than loose.
+        float into = u * nx + v * ny, push = n ? clampf(into, 0, 40) * .6f * (n > 6 ? 6 : n) : 40;
+        body_impulse(q, g.x[i], g.y[i], -nx * push, -ny * push);
+    }
+}
+
+/** The weight of the grains lying on a solid, column by column. */
+static void grains_on(int i) {
+    Body* o = &b[i]; float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh, total = 0;
+    int x0 = clampi(o->x - ex, 0, W - 1), x1 = clampi(o->x + ex, 0, W - 1), y0 = clampi(o->y - ey, 0, H - 1), y1 = clampi(o->y + ey, 0, H - 1);
+    for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (body_at[y * W + x] == i + 1) {
+        float m = 0;
+        for (int k = y - 1; k >= 0 && y - k < 70 && g_head[k * W + x] >= 0; k--) m += mat[g.mat[g_head[k * W + x]]][P_DENSITY];
+        if (m > 0) { body_impulse(i, x + .5f, y, 0, m * GRAVITY * DT); total += m; }
+        break;
+    }
+    if (fabsf(total - o->load) > 6 + o->load * .03f) { o->load = total; if (!o->awake) { b2Body_SetAwake(o->id, true); o->awake = 1; } }
 }
 
 int body_pick(float x, float y, float reach) {
@@ -316,6 +343,7 @@ void solids_step(void) {
         float before = fabsf(o->jx) + fabsf(o->jy), mass = b2Body_GetMass(o->id);
         int wasload = before > 0;
         water_on(i);
+        grains_on(i);
         if (!o->awake && wasload && before > mass * 2.f) o->awake = 1;
         if (o->jx != 0 || o->jy != 0) {
             // Loose grains can't throw a solid faster than they hit it.
@@ -324,30 +352,26 @@ void solids_step(void) {
             b2Body_ApplyLinearImpulseToCenter(o->id, (b2Vec2){ o->jx * k, o->jy * k }, wake);
             b2Body_ApplyAngularImpulse(o->id, o->jt * k, wake);
         }
-        o->jx = o->jy = o->jt = o->load = 0;
+        o->jx = o->jy = o->jt = 0;
         if (o->removing) {
             o->shrink -= .05f; b2Body_SetAwake(o->id, true);
             if (o->shrink <= .1f) { body_remove(i); continue; }
         }
         if (o->awake) {
-            // The ground near it, and grains leaning on it that must feel it move.
+            // The ground near it.
             int e = (int)(o->hw + o->hh) + 4 + (int)((fabsf(o->vx) + fabsf(o->vy)) * DT * 2);
             for (int y = clampi(((int)o->y - e), 0, H - 1) / BL; y <= clampi((int)o->y + e, 0, H - 1) / BL; y++) for (int x = clampi((int)o->x - e, 0, W - 1) / BL; x <= clampi((int)o->x + e, 0, W - 1) / BL; x++) if (block_dirty[y * BW + x]) build_block(y * BW + x);
             float sp = fabsf(o->vx) + fabsf(o->vy) + fabsf(o->w) * o->hw;
-            if (sp > 3) {
+            float blow = sp * mat[o->mat][P_DENSITY];
+            if (blow > 130) {
                 float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh + 1.5f, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh;
-                int x0 = clampi(o->x - ex, 0, W - 1), x1 = clampi(o->x + ex, 0, W - 1);
-                // Everything piled on top of it.
-                for (int x = x0; x <= x1; x++) for (int y = clampi(o->y, 0, H - 1), gap = 0; y >= 0 && gap < (int)(2 * o->hh) + 2; y--) { if (resting[y * W + x]) { gap = 0; for (int q = g_head[y * W + x]; q >= 0; q = g.next[q]) grain_wake(q); } else if (g_head[y * W + x] < 0) gap++; }
-                if (sp > 45) {
-                    // Hitting the ground hard digs in.
-                    float r = clampf(sp * .012f, 1.f, 3.f); int m = (int)(ex + r), my = (int)(ey + r) + 1;
+                    // Something heavy hitting the ground hard digs in.
+                    float r = clampf(blow * .006f, 1.f, 3.f); int m = (int)(ex + r), my = (int)(ey + r) + 1;
                     for (int y = -my; y <= my; y++) for (int x = -m; x <= m; x++) {
                         int cx = (int)o->x + x, cy = (int)o->y + y; if (!in_world(cx, cy) || !resting[cy * W + cx]) continue;
                         float lx = x * o->c + y * o->s, ly = -x * o->s + y * o->c;
-                        if (fabsf(lx) < o->hw + r && fabsf(ly) < o->hh + r) grains_wake_near(cx + .5f, cy + .5f, .3f);
+                        if (fabsf(lx) < o->hw + r && fabsf(ly) < o->hh + r) grain_wake(g_head[cy * W + cx]);
                     }
-                }
             }
         }
     }

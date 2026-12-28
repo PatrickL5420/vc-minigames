@@ -30,11 +30,11 @@ void hand_clear(void) { ng = nd = 0; h.was = h.down = 0; h.px = h.x; h.py = h.y;
 static void scoop(void) {
     float r2 = h.size * h.size;
     for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; if (dx * dx + dy * dy < r2) { grains_wake_near(g.x[i], g.y[i], 1.2f); grain_wake(i); g.fl[i] |= G_HELD; held_g[ng].i = i; held_g[ng].dx = dx; held_g[ng++].dy = dy; } }
-    for (int i = 0; i < d.n && nd < MAX_HELD; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y; if (dx * dx + dy * dy < r2) { d.fl[i] |= G_HELD; held_d[nd].i = i; held_d[nd].dx = dx; held_d[nd++].dy = dy; } }
+    for (int i = 0; i < d.n && nd < MAX_HELD; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y; if (dx * dx + dy * dy < r2) { d.fl[i] |= G_HELD; held_d[nd].i = i; held_d[nd].dx = dx * .92f; held_d[nd++].dy = dy * .92f; } }
 }
 /** Pulls held matter along with limited strength; what gets caught on something slips out. */
 static int follow(float x, float y, float dx, float dy, float* vx, float* vy) {
-    float tx = h.x + dx * .92f - x, ty = h.y + dy * .92f - y;
+    float tx = h.x + dx - x, ty = h.y + dy - y;
     if (tx * tx + ty * ty > (h.size * 2 + 26) * (h.size * 2 + 26)) return 0;
     float wx = tx * 16, wy = ty * 16, s = sqrtf(wx * wx + wy * wy); if (s > 400) { wx *= 400 / s; wy *= 400 / s; }
     *vx += (wx - *vx) * .45f; *vy += (wy - *vy) * .45f;

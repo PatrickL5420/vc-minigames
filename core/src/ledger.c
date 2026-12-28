@@ -29,7 +29,7 @@ EXPORT void world_load(void) {
         if (!m) continue;
         if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rnd() & 255; poured[m]++; ground_changed(x, y); }
         else if (k == KIND_GRAIN) {
-            int i = grain_add(x + .5f + (rndf() - .5f) * .3f, y + .5f + (rndf() - .5f) * .3f, m);
+            int i = grain_add(x + .5f, y + .5f, m);
             // Ground that is well supported is already at rest; the rest finds its own slope.
             if (i >= 0 && filled(x - 1, y + 1) && filled(x, y + 1) && filled(x + 1, y + 1)) grain_rest(i);
         }

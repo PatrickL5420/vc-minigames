@@ -1,8 +1,7 @@
-// What you see, worked out from the matter itself: a picture of grains, rock and solids at two
-// dots per pixel, and a map of the liquid that the shader turns into a smooth surface.
+// What you see, worked out from the matter itself: a picture of grains, rock and solids, one
+// dot per pixel, and a map of the liquid that the shader turns into a smooth surface.
 #include "silt.h"
-enum { S = 2, RW = W * S, RH = H * S };
-static uint32_t img[RW * RH];
+static uint32_t img[CELLS];
 static float thick[CELLS], rough[CELLS];
 static uint8_t liquid[CELLS * 4];
 float body_damage(int i);
@@ -22,20 +21,14 @@ EXPORT void render(void) {
         int c = y * W + x; if (!rock[c]) continue;
         float k = vary(rock[c], rock_shade[c]);
         if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f;
-        uint32_t p = shade(rock[c], k); uint32_t* o = img + y * S * RW + x * S; o[0] = o[1] = o[RW] = o[RW + 1] = p;
+        img[c] = shade(rock[c], k);
     }
-    // Grains twice: a dark, slightly larger one first, so gaps between them read as shadow.
-    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < g.n; i++) {
-        int m = g.mat[i], x = (int)(g.x[i] * S - .5f), y = (int)(g.y[i] * S - .5f);
-        uint32_t p = shade(m, vary(m, g.shade[i]) * (pass ? 1.f : .62f));
-        int a = pass ? 0 : -1, z = pass ? 1 : 2;
-        for (int yy = y + a; yy <= y + z; yy++) for (int xx = x + a; xx <= x + z; xx++) if (xx >= 0 && yy >= 0 && xx < RW && yy < RH && (pass || !img[yy * RW + xx])) img[yy * RW + xx] = p;
-    }
+    for (int i = 0; i < g.n; i++) img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i]));
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i]; float hw = o->hw * o->shrink, hh = o->hh * o->shrink, ex = fabsf(o->c) * hw + fabsf(o->s) * hh, ey = fabsf(o->s) * hw + fabsf(o->c) * hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0;
-        for (int y = clampi((o->y - ey) * S, 0, RH - 1); y <= clampi((o->y + ey) * S, 0, RH - 1); y++) for (int x = clampi((o->x - ex) * S, 0, RW - 1); x <= clampi((o->x + ex) * S, 0, RW - 1); x++) {
-            float dx = (x + .5f) / S - o->x, dy = (y + .5f) / S - o->y, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c;
+        for (int y = clampi(o->y - ey, 0, H - 1); y <= clampi(o->y + ey, 0, H - 1); y++) for (int x = clampi(o->x - ex, 0, W - 1); x <= clampi(o->x + ex, 0, W - 1); x++) {
+            float dx = x + .5f - o->x, dy = y + .5f - o->y, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c;
             if (fabsf(lx) > hw || fabsf(ly) > hh) continue;
             if (!wood && fabsf(lx) > hw - 1 && fabsf(ly) > hh - 1) continue;
             int u = (int)floorf(lx + 64), v = (int)floorf(ly + 64); uint32_t hsh = (u * 73856093u) ^ (v * 19349663u) ^ (o->seed * 83492791u); hsh ^= hsh >> 13;
@@ -44,7 +37,7 @@ EXPORT void render(void) {
             else k = .84f + ((hsh >> 5) & 63) / 190.f;
             // Lit from above, whichever way up it is.
             float up = fabsf(ly) > hh - 1 ? (ly > 0 ? -o->c : o->c) : 0; k *= 1 + .28f * up;
-            img[y * RW + x] = shade(o->mat, k);
+            img[y * W + x] = shade(o->mat, k);
         }
     }
     // The liquid's thickness and how rough it is.

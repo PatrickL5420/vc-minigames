@@ -31,7 +31,7 @@ test("a resting pile wakes when it's dug into, and only near the hole", () => {
     c.hand_tool(2, 0, 9, 0);
     for (let i = 0; i < 40; i++) { c.hand_set(160, 155, 1, 1); run(c, 1); }
     const awake = c.world_stat(1);
-    assert.ok(awake > 50 && awake < 4000, `${awake} awake`);
+    assert.ok(awake > 10 && awake < 4000, `${awake} awake`);
     c.hand_set(160, 155, 0, 0); run(c, 300);
     assert.ok(c.world_stat(1) < 100, `${c.world_stat(1)} awake after`);
     kept(c);
@@ -44,6 +44,29 @@ test("water finds its level through a tunnel", () => {
     let left = 0, right = 0;
     for (let k = 0; k < 90; k++) { run(c, 10); const [x] = xy(c, "drops", c.world_stat(2)); for (const v of x) if (v < 100) left++; else if (v > 220) right++; }
     assert.ok(Math.abs(left - right) / (left + right) < .12, `${left} against ${right}`);
+    kept(c);
+});
+
+test("grains stay on the grid: whole cells, one grain in each", () => {
+    const c = world(put => { floor(put); put(60, 40, 140, 120, "Sand"); put(200, 150, 320, 190, "Water"); });
+    c.place_block(100, 20, .4, 7, 5, id("Stone")); c.place_log(180, 150, .3, 44, wood);
+    for (let k = 0; k < 40; k++) {
+        if (k === 15) c.hand_tool(0, 0, 15, 0);
+        if (k >= 15 && k < 25) drag(c, 100 + k, 170 - k, 101 + k, 169 - k, 10); else { c.hand_set(125, 145, 0, 0); run(c, 10); }
+        const n = c.world_stat(0), [x, y] = xy(c, "grains", n), seen = new Set();
+        for (let i = 0; i < n; i++) { assert.equal(x[i] % 1, .5); assert.equal(y[i] % 1, .5); seen.add(Math.floor(y[i]) * 320 + Math.floor(x[i])); }
+        assert.equal(seen.size, n, "two grains in one cell");
+    }
+    kept(c);
+});
+
+test("a handful of sand comes away whole", () => {
+    const c = world(put => { floor(put); put(0, 140, 320, 190, "Sand"); });
+    const near = (px, py) => { const [x, y] = xy(c, "grains", c.world_stat(0)); let n = 0; for (let i = 0; i < x.length; i++) if (Math.hypot(x[i] - px, y[i] - py) < 13) n++; return n; };
+    run(c, 20); c.hand_tool(0, 0, 12, 0); c.hand_set(120, 152, 1, 1); run(c, 1);
+    const took = near(120, 152);
+    drag(c, 120, 152, 120, 82, 30); run(c, 40);
+    assert.ok(near(120, 82) > took * .75, `${near(120, 82)} of ${took}`);
     kept(c);
 });
 

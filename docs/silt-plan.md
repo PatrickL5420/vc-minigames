@@ -31,7 +31,7 @@ Everything runs in one compiled core (WebAssembly), written in C, with **Box2D 3
 |---|---|
 | **Solids:** logs, planks, stone blocks, trunks, branches | **Box2D 3**: real shapes, mass, friction, joints that bend and break |
 | **Liquids:** water, oil, lava | Particles with a shared pressure calculation (FLIP) |
-| **Grains:** sand, dirt, gravel, ash, seeds | Particles that touch, push and rub against each other, asleep when settled |
+| **Grains:** sand, dirt, gravel, ash, seeds | One grain per cell of the pixel grid, each with its own speed, weight and friction, moving cell by cell; asleep when settled |
 | **Gases:** air, steam, smoke | A flowing grid that carries heat, vapour and smoke, and conserves them |
 | **Heat** | Passes between everything that touches, and takes energy to melt or boil |
 
@@ -162,6 +162,7 @@ What keeps that safe over time:
 
 ## Look, sound and calls
 
+- **One pixel grid for everything.** Grains sit in whole cells, and water, wood and stone are drawn on the same grid, so moved matter looks exactly like what the world started with.
 - **320 × 200 world,** 2 screen pixels each by default (about 640 × 400), resizing in whole steps.
 - **Mood:** calm, dark and glowing. Light comes from hot things and glowing moss.
 - **Starting worlds:** valley with a stream, volcanic island, cave, empty plot. Yours is saved on your PC.

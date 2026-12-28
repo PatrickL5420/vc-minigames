@@ -40,7 +40,7 @@ void world_clear(void);
 // ground: fixed rock, and grains at rest, both by pixel.
 extern uint8_t rock[CELLS];     // material of fixed rock, or 0
 extern uint8_t rock_shade[CELLS];
-extern uint8_t resting[CELLS];  // how many resting grains are in this pixel
+extern uint8_t resting[CELLS];  // whether a resting grain is in this pixel
 static inline int solid_at(int x, int y) { return !in_world(x, y) || rock[y * W + x] || resting[y * W + x]; }
 void ground_changed(int x, int y); // marks the ground there for rebuilding in Box2D
 
@@ -48,20 +48,24 @@ void ground_changed(int x, int y); // marks the ground there for rebuilding in B
 enum { G_AWAKE = 1, G_HELD = 2 };
 typedef struct {
     int n;
-    float x[MAX_GRAINS], y[MAX_GRAINS], ox[MAX_GRAINS], oy[MAX_GRAINS], vx[MAX_GRAINS], vy[MAX_GRAINS];
-    float sx[MAX_GRAINS], sy[MAX_GRAINS]; // where it last seemed to be settling
+    float x[MAX_GRAINS], y[MAX_GRAINS];   // the middle of its cell
+    float ox[MAX_GRAINS], oy[MAX_GRAINS]; // how far it is towards the next one
+    float vx[MAX_GRAINS], vy[MAX_GRAINS];
     float temp[MAX_GRAINS], wet[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
-    int next[MAX_GRAINS], cell[MAX_GRAINS];
-    uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS], touch[MAX_GRAINS];
+    int cell[MAX_GRAINS];
+    uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
 } Grains;
 extern Grains g;
-extern int g_head[CELLS];
+extern int g_head[CELLS];     // the grain in each cell, or -1
+extern uint8_t on_solid[CELLS]; // a resting grain held up by a solid, not by the ground
 extern int awake_grains;
 int grain_add(float x, float y, int m);
 void grain_remove(int i);
 void grain_wake(int i);
 void grain_rest(int i);
 void grains_wake_near(float x, float y, float r);
+void grains_cell_freed(int c, float vy);
+int grain_shove(int i, float nx, float ny, float vx, float vy);
 void grains_step(void);
 void grains_clear(void);
 
@@ -88,7 +92,7 @@ typedef struct {
     float hw, hh;                  // half size, px
     float x, y, c, s, vx, vy, w;   // where it is, px
     float jx, jy, jt;              // impulse from grains and water this step (Box2D units)
-    float load;                    // mass of grains pressing on it
+    float load;                    // mass of grains lying on it
     int group;                     // pieces joined into one log
     float sticky;                  // seconds left in which it sticks to what it settles on
     int slow;                      // steps it has been nearly still
