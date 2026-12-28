@@ -105,7 +105,6 @@ static int slope(int i, int x, int y) {
 }
 
 static void move(int i);
-static int dig(int i, int x, int y, int dx, int dy);
 /** Whether a cell is free, after giving a moving grain in it the chance to get out of the way. */
 static int clear_way(int x, int y) {
     if (empty(x, y)) return 1;
@@ -134,21 +133,14 @@ static float hit(int i, int x, int y, float v, int vertical) {
         return fabsf(*w) < fabsf(v) ? *w : v;
     }
     // A hard landing knocks a grain loose.
-    if (fabsf(v) > 130 && !(rnd() & 3) && (g.fl[i] & G_HELD) == 0) { grain_wake(j); g.vx[j] = (rndf() - .5f) * v * .5f; g.vy[j] = -rndf() * fabsf(v) * .3f; }
+    if (fabsf(v) > 130 && !(rnd() & 3)) { grain_wake(j); g.vx[j] = (rndf() - .5f) * v * .5f; g.vy[j] = -rndf() * fabsf(v) * .3f; }
     return 0;
 }
 
-/** A held grain pushes loose ground ahead of it, so a handful comes away whole. */
-static int dig(int i, int x, int y, int dx, int dy) {
-    if (!in_world(x, y)) return 0;
-    int j = g_head[y * W + x];
-    return j >= 0 && !(g.fl[j] & G_HELD) && grain_shove(i, dx, dy, g.vx[i] * .5f, g.vy[i] * .5f);
-}
-
 static void move(int i) {
-    if (moved_at[i] == now) return;
+    if (moved_at[i] == now || (g.fl[i] & G_HELD)) return; // held ones go where the hand does
     moved_at[i] = now;
-    int held = g.fl[i] & G_HELD, x = g.cell[i] % W, y = g.cell[i] / W;
+    int x = g.cell[i] % W, y = g.cell[i] / W;
     float weight = 1, rho = mat[g.mat[i]][P_DENSITY];
     // The liquid carries it, and it carries the liquid.
     float u, v, f; liquid_sample(g.x[i], g.y[i], &u, &v, &f);
@@ -159,12 +151,10 @@ static void move(int i) {
         liquid_push(g.x[i], g.y[i], -ax * rho, -ay * rho);
     }
     int supported = !empty(x, y + 1);
-    if (!held) {
-        g.vy[i] += GRAVITY * DT * weight;
-        if (supported) { // friction with what it lies on
-            float s = mat[g.mat[i]][P_FRICTION] * GRAVITY * DT * (weight > 0 ? weight : 0), a = fabsf(g.vx[i]);
-            g.vx[i] = a <= s ? 0 : g.vx[i] * (1 - s / a);
-        }
+    g.vy[i] += GRAVITY * DT * weight;
+    if (supported) { // friction with what it lies on
+        float s = mat[g.mat[i]][P_FRICTION] * GRAVITY * DT * (weight > 0 ? weight : 0), a = fabsf(g.vx[i]);
+        g.vx[i] = a <= s ? 0 : g.vx[i] * (1 - s / a);
     }
     float sp = g.vx[i] * g.vx[i] + g.vy[i] * g.vy[i];
     if (sp > VMAX * VMAX) { float q = VMAX / sqrtf(sp); g.vx[i] *= q; g.vy[i] *= q; }
@@ -176,8 +166,7 @@ static void move(int i) {
         if (ay >= ax) {
             int s = g.oy[i] > 0 ? 1 : -1, d;
             if (clear_way(x, y + s)) { go(i, x, y + s); g.oy[i] -= s; }
-            else if (held && dig(i, x, y + s, 0, s)) break;
-            else if (s > 0 && !held && (d = slope(i, x, y))) {
+            else if (s > 0 && (d = slope(i, x, y))) {
                 // Down the slope, turning some of its fall into a slide.
                 int steep = empty(x + d, y + 1);
                 go(i, x + d, steep ? y + 1 : y);
@@ -186,19 +175,18 @@ static void move(int i) {
             } else {
                 float was = g.vy[i];
                 g.vy[i] = hit(i, x, y + s, was, 1); g.oy[i] = 0;
-                if (!held && was > 60 && fabsf(g.vx[i]) < 20) g.vx[i] += (rndf() - .5f) * was * .3f;
+                if (was > 60 && fabsf(g.vx[i]) < 20) g.vx[i] += (rndf() - .5f) * was * .3f;
             }
         } else {
             int s = g.ox[i] > 0 ? 1 : -1;
             if (clear_way(x + s, y)) { go(i, x + s, y); g.ox[i] -= s; }
-            else if (held && dig(i, x + s, y, s, 0)) break;
-            else if ((held || fabsf(g.vx[i]) > 40) && empty(x, y - 1) && empty(x + s, y - 1)) { go(i, x + s, y - 1); g.ox[i] -= s; g.vx[i] *= .8f; }
+            else if (fabsf(g.vx[i]) > 40 && empty(x, y - 1) && empty(x + s, y - 1)) { go(i, x + s, y - 1); g.ox[i] -= s; g.vx[i] *= .8f; }
             else { g.vx[i] = hit(i, x + s, y, g.vx[i], 0); g.ox[i] = 0; }
         }
     }
     // Rest once there is nowhere to go.
     x = g.cell[i] % W; y = g.cell[i] / W;
-    if (held || empty(x, y + 1) || fabsf(g.vx[i]) > 4 || g.vy[i] < -4 || slope(i, x, y)) { g.still[i] = 0; return; }
+    if (empty(x, y + 1) || fabsf(g.vx[i]) > 4 || g.vy[i] < -4 || slope(i, x, y)) { g.still[i] = 0; return; }
     int j = y + 1 < H ? g_head[(y + 1) * W + x] : -1;
     if (j >= 0 && (g.fl[j] & G_AWAKE) && g.still[i] < 12) { g.still[i]++; return; } // wait for what's under it
     g.vy[i] = 0;
@@ -219,13 +207,42 @@ void grains_step(void) {
     stepping = 0;
 }
 
+/** Moves a set of held grains one cell, all together, or not at all. Loose ground in the way is
+ * pushed aside. (dx, dy) is one cell along one axis. */
+int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy) {
+    static int from[MAX_GRAINS];
+    for (int k = 0; k < n; k++) {
+        int x = g.cell[held[k]] % W + dx, y = g.cell[held[k]] / W + dy, c = y * W + x;
+        if (!in_world(x, y) || rock[c]) return 0;
+        if (body_at[c]) { // leans on it
+            float m = mat[g.mat[held[k]]][P_DENSITY]; body_impulse(body_at[c] - 1, x + .5f, y + .5f, dx * 25 * m, dy * 25 * m);
+            return 0;
+        }
+    }
+    // A grain pushed aside can land where another held one is going, so look again until it's clear.
+    for (int again = 1, tries = 0; again;) {
+        if (tries++ == 4) return 0;
+        again = 0;
+        for (int k = 0; k < n; k++) {
+            int c = g.cell[held[k]] + dy * W + dx, j = g_head[c];
+            if (j < 0 || (g.fl[j] & G_HELD)) continue;
+            again = 1;
+            if (!grain_shove(j, dx, dy, vx * .5f, vy * .5f) && !grain_shove(j, 0, -1, vx * .5f, vy * .5f) && !grain_shove(j, dx, -1, vx * .5f, vy * .5f)) return 0;
+        }
+    }
+    for (int k = 0; k < n; k++) { from[k] = g.cell[held[k]]; g_head[from[k]] = -1; }
+    for (int k = 0; k < n; k++) place(held[k], from[k] + dy * W + dx);
+    for (int k = 0; k < n; k++) if (g_head[from[k]] < 0) grains_cell_freed(from[k], 0);
+    return 1;
+}
+
 /** A solid now covers this grain's cell: shift it, and any grains in line behind it, out of the
  * way. Returns how many moved, or 0 if there's no room. */
 int grain_shove(int i, float nx, float ny, float vx, float vy) {
     float big = fmaxf(fabsf(nx), fabsf(ny));
-    if (big < 1e-3f) return 0;
+    if (big < 1e-3f || (g.fl[i] & G_HELD)) return 0;
     nx /= big; ny /= big;
-    enum { FAR = 28 };
+    enum { FAR = 64 };
     int cells[FAR + 1], n = 0, room = 0; float x = g.x[i], y = g.y[i];
     cells[n++] = g.cell[i];
     for (int k = 0; k < FAR && !room; k++) {
@@ -235,6 +252,7 @@ int grain_shove(int i, float nx, float ny, float vx, float vy) {
         if (body_at[c]) continue;
         cells[n++] = c;
         room = g_head[c] < 0;
+        if (!room && (g.fl[g_head[c]] & G_HELD)) return 0;
     }
     if (!room) return 0;
     for (int k = n - 2; k >= 0; k--) {
@@ -242,7 +260,7 @@ int grain_shove(int i, float nx, float ny, float vx, float vy) {
         grain_wake(j);
         g_head[cells[k]] = -1; place(j, cells[k + 1]);
         g.ox[j] = g.oy[j] = 0;
-        if (!(g.fl[j] & G_HELD)) g.vx[j] += (vx - g.vx[j]) * .6f, g.vy[j] += (vy - g.vy[j]) * .6f;
+        g.vx[j] += (vx - g.vx[j]) * .6f; g.vy[j] += (vy - g.vy[j]) * .6f;
         grains_cell_freed(cells[k], 0);
     }
     return n - 1;

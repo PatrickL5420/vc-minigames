@@ -25,6 +25,8 @@ export interface SiltOptions {
     onFail?(why: string): void;
     onReady?(): void;
     onStats?(s: Stats): void;
+    /** The wheel was turned over the world: make the tool this many times bigger. */
+    onResize?(times: number): void;
     /** Run on the page instead of a background thread. Only for testing. */
     onPage?: boolean;
 }
@@ -99,6 +101,10 @@ export function createSilt(host: HTMLElement, options: SiltOptions = {}) {
         };
         c.onpointermove = e => { if (running) tell(e, true); };
         c.onpointerup = c.onpointercancel = e => { if (e.button <= 0 && down) { down = false; tell(e, true); } };
+        c.addEventListener("wheel", e => {
+            e.preventDefault(); // nothing behind the window scrolls
+            if (running) options.onResize?.(Math.exp(-Math.max(-150, Math.min(150, e.deltaY * (e.deltaMode ? 33 : 1))) * .0015));
+        }, { passive: false });
         c.onpointerleave = e => { if (!down) tell(e, false); };
     }
 

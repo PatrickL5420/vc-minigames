@@ -62,11 +62,66 @@ test("grains stay on the grid: whole cells, one grain in each", () => {
 
 test("a handful of sand comes away whole", () => {
     const c = world(put => { floor(put); put(0, 140, 320, 190, "Sand"); });
-    const near = (px, py) => { const [x, y] = xy(c, "grains", c.world_stat(0)); let n = 0; for (let i = 0; i < x.length; i++) if (Math.hypot(x[i] - px, y[i] - py) < 13) n++; return n; };
+    const near = (px, py) => { const [x, y] = xy(c, "grains", c.world_stat(0)); let n = 0; for (let i = 0; i < x.length; i++) if (Math.hypot(x[i] - px, y[i] - py) < 11) n++; return n; };
     run(c, 20); c.hand_tool(0, 0, 12, 0); c.hand_set(120, 152, 1, 1); run(c, 1);
     const took = near(120, 152);
     drag(c, 120, 152, 120, 82, 30); run(c, 40);
-    assert.ok(near(120, 82) > took * .75, `${near(120, 82)} of ${took}`);
+    assert.ok(near(120, 82) >= took, `${near(120, 82)} of ${took}`);
+    kept(c);
+});
+
+test("a handful keeps its shape while it's carried, through air, ground and water", () => {
+    const c = world(put => { floor(put); put(0, 140, 160, 190, "Sand"); put(160, 150, 320, 190, "Water"); });
+    c.place_block(200, 140, 0, 7, 5, id("Stone"));
+    run(c, 30); c.hand_tool(0, 0, 14, 0); c.hand_set(100, 146, 1, 1); run(c, 1);
+    const n = c.world_stat(0), place = () => xy(c, "grains", n).map(a => Array.from(a)), [x0, y0] = place();
+    const mine = x0.map((x, i) => i).filter(i => Math.hypot(x0[i] - 100, y0[i] - 146) < 13);
+    assert.ok(mine.length > 200);
+    for (const [x, y, t] of [[100, 60, 20], [40, 90, 8], [60, 160, 20], [130, 100, 10], [230, 175, 25], [300, 60, 6], [180, 40, 12]]) {
+        for (let k = 0; k < t + 20; k++) {
+            c.hand_set(x, y, 1, 1); run(c, 1);
+            const [x1, y1] = place(), dx = x1[mine[0]] - x0[mine[0]], dy = y1[mine[0]] - y0[mine[0]];
+            for (const i of mine) assert.ok(x1[i] - x0[i] === dx && y1[i] - y0[i] === dy, "a grain shifted in the hand");
+        }
+    }
+    const [x1] = place(); assert.ok(Math.abs(x1[mine[0]] - x0[mine[0]] - 80) <= 2, "it didn't arrive");
+    c.hand_set(180, 40, 0, 1); run(c, 200);
+    kept(c);
+});
+
+/** Everything drawn above y = 150, as a picture that doesn't depend on where it is. */
+const picture = c => {
+    c.render();
+    const a = new Uint32Array(c.memory.buffer, c.image_ptr(), 320 * 200), p = [];
+    for (let i = 0; i < 320 * 150; i++) if (a[i]) p.push([i % 320, Math.floor(i / 320), a[i]]);
+    const x0 = Math.min(...p.map(q => q[0])), y0 = Math.min(...p.map(q => q[1]));
+    return p.map(([x, y, v]) => `${x - x0},${y - y0},${v}`).join(" ");
+};
+for (const [what, make] of [["level log", c => c.place_log(100, 60, 0, 66, wood)], ["slanted log", c => c.place_log(100, 60, .4, 66, wood)], ["upright log", c => c.place_log(100, 60, -Math.PI / 2, 66, wood)], ["stone", c => c.place_block(100, 60, .5, 7, 5, id("Stone"))]])
+    test(`a ${what} looks exactly the same while it's carried`, () => {
+        const c = world(floor), i = make(c); c.hand_tool(0, 0, 9, 0);
+        c.hand_set(c.body_get(i, 0), c.body_get(i, 1), 1, 1); run(c, 1);
+        const was = picture(c); assert.ok(was.length > 500);
+        let [x, y] = [c.body_get(i, 0), c.body_get(i, 1)];
+        const turned = c.body_get(i, 2);
+        for (const [tx, ty, n] of [[180.3, 90.7, 60], [60.5, 60.2, 12], [250, 70, 8], [140.1, 100.9, 90], [140.1, 100.9, 20]]) {
+            for (let k = 1; k <= n; k++) { c.hand_set(x + (tx - x) * k / n, y + (ty - y) * k / n, 1, 1); run(c, 1); assert.ok(picture(c) === was, `changed on the way to ${tx},${ty}, step ${k}`); }
+            [x, y] = [tx, ty];
+        }
+        assert.ok(Math.hypot(c.body_get(i, 0) - 140.1, c.body_get(i, 1) - 100.9) < 1, "it isn't where the hand is");
+        assert.ok(Math.abs(c.body_get(i, 2) - turned) < .02);
+        c.hand_set(140.1, 100.9, 0, 1); run(c, 120); assert.ok(c.body_get(i, 1) > 130, "it didn't fall when let go");
+        kept(c);
+    });
+
+test("a carried log stops at rock, and a fixed one stays put", () => {
+    const c = world(floor), i = c.place_log(100, 100, 0, 44, wood); c.hand_tool(0, 0, 9, 0);
+    drag(c, 100, 100, 100, 199, 40); run(c, 60);
+    assert.ok(c.body_get(i, 1) < 189, `it went into the rock: ${c.body_get(i, 1)}`);
+    c.hand_set(100, 199, 0, 1); run(c, 120);
+    const [x] = [c.body_get(i, 0)];
+    drag(c, x, c.body_get(i, 1), x + 6, 170, 20); run(c, 30); c.hand_set(x, 100, 0, 1); run(c, 60);
+    assert.ok(Math.abs(c.body_get(i, 0) - x) < 1.5, "it came off the ground");
     kept(c);
 });
 
@@ -128,8 +183,11 @@ test("random use for two minutes: nothing lost, nothing out of place", () => {
     const c = world(put => { floor(put); put(0, 150, 140, 190, "Dirt"); put(140, 160, 260, 190, "Water"); put(260, 140, 320, 190, "Sand"); });
     let s = 99; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone"].map(id);
     for (let k = 0; k < 240; k++) {
-        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .8 ? 1 : 2, pour[Math.floor(r() * 5)], 4 + r() * 14, 0);
+        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .8 ? 1 : 2, pour[Math.floor(r() * 5)], 2 + r() * (k % 4 ? 14 : 38), 0);
         const dx = (r() - .5) * 200, dy = (r() - .5) * 200, n = 5 + Math.floor(r() * 20); drag(c, x, y, x + dx, y + dy, n); c.hand_set(x + dx, y + dy, 0, r() < .8 ? 1 : 0); run(c, 30 - n);
+        const m = c.world_stat(0), [gx, gy] = xy(c, "grains", m), cells = new Set();
+        for (let i = 0; i < m; i++) cells.add(Math.floor(gy[i]) * 320 + Math.floor(gx[i]));
+        assert.equal(cells.size, m, `two grains in one cell after ${k}`);
     }
     kept(c);
 });

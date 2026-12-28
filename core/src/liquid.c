@@ -62,8 +62,8 @@ static void separate(void) {
             if (d2 < 1e-8f) { dx = .01f; dy = (k & 1) ? .01f : -.01f; d2 = 2e-4f; }
             float l = sqrtf(d2), f = .4f * (md - l) / l; dx *= f; dy *= f;
             float ax = d.x[k] - dx, ay = d.y[k] - dy, bx = d.x[o] + dx, by = d.y[o] + dy;
-            if (!solid_at((int)floorf(ax), (int)floorf(ay))) { d.x[k] = ax; d.y[k] = ay; }
-            if (!solid_at((int)floorf(bx), (int)floorf(by))) { d.x[o] = bx; d.y[o] = by; }
+            if (!(d.fl[k] & G_HELD) && !solid_at((int)floorf(ax), (int)floorf(ay))) { d.x[k] = ax; d.y[k] = ay; }
+            if (!(d.fl[o] & G_HELD) && !solid_at((int)floorf(bx), (int)floorf(by))) { d.x[o] = bx; d.y[o] = by; }
         }
     }
 }
@@ -79,7 +79,8 @@ static void unstick(int k) {
 
 static void advect(void) {
     for (int k = 0; k < d.n; k++) {
-        if (!(d.fl[k] & G_HELD)) d.vy[k] += GRAVITY * DT;
+        if (d.fl[k] & G_HELD) continue; // goes where the hand does
+        d.vy[k] += GRAVITY * DT;
         float sp = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]);
         if (sp > VMAX) { d.vx[k] *= VMAX / sp; d.vy[k] *= VMAX / sp; sp = VMAX; }
         if (solid_at((int)floorf(d.x[k]), (int)floorf(d.y[k]))) unstick(k);
@@ -222,6 +223,7 @@ static void spread(void) {
         if (j > 0 && !SHUT(c - GW)) mv[c] = p[c - GW] - p[c];
     }
     for (int k = 0; k < d.n; k++) {
+        if (d.fl[k] & G_HELD) continue;
         float gx = d.x[k] / HC, gy = d.y[k] / HC, x = d.x[k] + clampf(lerp4(mu, gx, gy - .5f), -.8f, .8f), y = d.y[k] + clampf(lerp4(mv, gx - .5f, gy), -.8f, .8f);
         int ix = (int)floorf(x), iy = (int)floorf(y);
         if (!solid_at(ix, iy) && !body_at[iy * W + ix]) { d.x[k] = x; d.y[k] = y; }

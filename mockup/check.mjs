@@ -33,6 +33,9 @@ const parts = {
         await pick("Water"); await p.mouse.move(...at(150, 40)); await p.mouse.down(); await wait(900); await p.mouse.up();
         await pick("Beam"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
         await p.screenshot({ path: shots + "play.png" }); await p.mouse.up();
+        // The wheel changes the size, away from the three buttons' sizes.
+        const chosen = () => p.locator(".mgames-choice[aria-label=Size] [aria-pressed=true]").count();
+        assert.equal(await chosen(), 1); await p.mouse.wheel(0, -300); await wait(100); assert.equal(await chosen(), 0, "scrolling didn't change the size");
         assert.equal(await p.evaluate(() => document.activeElement.id), "chat", "clicking took the keyboard away from the message box");
 
         // Out of focus: the picture must stop changing, and the click that brings it back only wakes it.

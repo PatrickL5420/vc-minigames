@@ -1,6 +1,6 @@
 # vc-minigames
 
-A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics toys to play with inside Discord while you're in voice. No scores, no goals, no accounts, no network. Everything works with the left mouse button or by just moving the mouse.
+A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics toys to play with inside Discord while you're in voice. No scores, no goals, no accounts, no network. Everything works with the left mouse button or by just moving the mouse; scrolling changes the size of what you pick up or pour.
 
 **Silt** is the first: a small world of sand, dirt, water, wood and stone where every pixel is physically simulated. It's built in stages, described in [docs/silt-plan.md](docs/silt-plan.md). Stage 1, matter in motion, is done.
 

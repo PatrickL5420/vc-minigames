@@ -26,17 +26,17 @@ EXPORT void render(void) {
     for (int i = 0; i < g.n; i++) img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i]));
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
-        Body* o = &b[i]; float hw = o->hw * o->shrink, hh = o->hh * o->shrink, ex = fabsf(o->c) * hw + fabsf(o->s) * hh, ey = fabsf(o->s) * hw + fabsf(o->c) * hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0;
-        for (int y = clampi(o->y - ey, 0, H - 1); y <= clampi(o->y + ey, 0, H - 1); y++) for (int x = clampi(o->x - ex, 0, W - 1); x <= clampi(o->x + ex, 0, W - 1); x++) {
-            float dx = x + .5f - o->x, dy = y + .5f - o->y, lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c;
-            if (fabsf(lx) > hw || fabsf(ly) > hh) continue;
+        Body* o = &b[i]; float hw = o->hw * o->shrink, hh = o->hh * o->shrink, ex = fabsf(o->dc) * hw + fabsf(o->ds) * hh, ey = fabsf(o->ds) * hw + fabsf(o->dc) * hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0;
+        for (int y = clampi(o->dy - ey, 0, H - 1); y <= clampi(o->dy + ey, 0, H - 1); y++) for (int x = clampi(o->dx - ex, 0, W - 1); x <= clampi(o->dx + ex, 0, W - 1); x++) {
+            float dx = x + .5f - o->dx, dy = y + .5f - o->dy, lx = dx * o->dc + dy * o->ds, ly = -dx * o->ds + dy * o->dc;
+            if (body_at[y * W + x] != i + 1 || fabsf(lx) > hw + .01f || fabsf(ly) > hh) continue;
             if (!wood && fabsf(lx) > hw - 1 && fabsf(ly) > hh - 1) continue;
-            int u = (int)floorf(lx + 64), v = (int)floorf(ly + 64); uint32_t hsh = (u * 73856093u) ^ (v * 19349663u) ^ (o->seed * 83492791u); hsh ^= hsh >> 13;
+            int u = (int)floorf(lx + 64.01f), v = (int)floorf(ly + 64.01f); uint32_t hsh = (u * 73856093u) ^ (v * 19349663u) ^ (o->seed * 83492791u); hsh ^= hsh >> 13;
             float k;
             if (wood) { uint32_t row = (v * 2654435761u) ^ (o->group * 40503u); k = .86f + ((row >> 12) & 63) / 200.f + ((hsh >> 5) & 31) / 260.f; if (fabsf(ly) > hh - 1) k *= .66f; if (dmg > .05f && fabsf(fabsf(lx) - hw) < 1.5f && (hsh & 3) < 2) k *= 1 - dmg * .8f; }
             else k = .84f + ((hsh >> 5) & 63) / 190.f;
             // Lit from above, whichever way up it is.
-            float up = fabsf(ly) > hh - 1 ? (ly > 0 ? -o->c : o->c) : 0; k *= 1 + .28f * up;
+            float up = fabsf(ly) > hh - 1 ? (ly > 0 ? -o->dc : o->dc) : 0; k *= 1 + .28f * up;
             img[y * W + x] = shade(o->mat, k);
         }
     }

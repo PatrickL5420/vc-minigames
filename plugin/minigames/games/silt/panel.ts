@@ -13,19 +13,25 @@ const ICONS = {
     hand: "M6.5 11V5.2a1.3 1.3 0 0 1 2.6 0V9m0-5a1.3 1.3 0 0 1 2.6 0v5m0-3.8a1.3 1.3 0 0 1 2.6 0V12c0 3.2-1.8 5-4.6 5-2.2 0-3.3-1-4.4-2.8L3.5 11a1.2 1.2 0 0 1 2-1.2L6.5 11",
     remove: "M4 6h12M8 6V4h4v2M5.500 6l.8 10h7.400l.8-10"
 };
-const SIZES = { small: 5, medium: 9, large: 15 };
+const SIZES = { small: 5, medium: 9, large: 15 }, SMALLEST = 2, LARGEST = 40;
 
 export function mountSilt(stage: HTMLElement, toolbar: HTMLElement, header: HTMLElement, options: { calm: boolean; onStats?(s: Stats): void; onReady?(): void; seed?: number; world?: string; onPage?: boolean; }): Mounted & { silt: ReturnType<typeof createSilt>; } {
     // One choice covers everything: a material means pouring it.
-    let using = "hand", size: keyof typeof SIZES = "medium";
+    let using = "hand", size = SIZES.medium;
     const silt = createSilt(stage, {
         ...options,
+        onResize(times) {
+            size = Math.max(SMALLEST, Math.min(LARGEST, size * times));
+            sizes.set(""); // none of the three
+            apply();
+        },
         onFail(why) { stage.replaceChildren(el("p", { className: "mgames-message" }, "Silt couldn't start here: it needs WebGL2, which this computer or its settings have turned off."), el("p", { className: "mgames-detail" }, why)); }
     });
     const pours = materials.flatMap(m => (m.pour ?? []).map(p => ({ ...p, material: m })));
-    const apply = () => { const p = pours.find(p => p.name === using); silt.tool(p ? "pour" : using as Tool, p?.material.name ?? null, SIZES[size], p?.upright); };
+    const apply = () => { const p = pours.find(p => p.name === using); silt.tool(p ? "pour" : using as Tool, p?.material.name ?? null, size, p?.upright); };
 
-    header.append(choice("Size", [{ value: "small", text: "S", title: "Small" }, { value: "medium", text: "M", title: "Medium" }, { value: "large", text: "L", title: "Large" }], size, v => { size = v as keyof typeof SIZES; apply(); }), el("span", { className: "mgames-divider" }), ...Object.entries(worlds).map(([id, w]) => el("button", { type: "button", className: "mgames-button", title: `Start a new world: ${w.name}`, onclick: () => silt.newWorld(id) }, `New ${w.name.toLowerCase()}`)));
+    const sizes = choice<string>("Size", [{ value: "small", text: "S", title: "Small. Scroll over the world for any size" }, { value: "medium", text: "M", title: "Medium. Scroll over the world for any size" }, { value: "large", text: "L", title: "Large. Scroll over the world for any size" }], "medium", v => { size = SIZES[v as keyof typeof SIZES]; apply(); });
+    header.append(sizes, el("span", { className: "mgames-divider" }), ...Object.entries(worlds).map(([id, w]) => el("button", { type: "button", className: "mgames-button", title: `Start a new world: ${w.name}`, onclick: () => silt.newWorld(id) }, `New ${w.name.toLowerCase()}`)));
     toolbar.append(
         choice("Tool or material", [
             { value: "hand", text: "Hand", icon: ICONS.hand },

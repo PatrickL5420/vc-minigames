@@ -75,7 +75,7 @@ Rough versions at 320 × 200, typical milliseconds per step:
 
 ## Controls
 
-Left click or moving the mouse. Nothing else.
+Left click or moving the mouse. Scrolling over the world changes the size, which also has three buttons.
 
 | You do | What happens |
 |---|---|
@@ -85,7 +85,7 @@ Left click or moving the mouse. Nothing else.
 | **Drag a tree** | It bends, strains and snaps |
 | **Drag the window's title bar** | The contents slosh, gently |
 
-The hand is part of the physics: it pulls with limited strength, so heavy things lag behind it.
+The hand is part of the physics: something loose is carried as one rigid piece, at the angle you took it, and something fixed to the ground is only tugged. A handful of loose matter keeps its shape until you let go, and stops at what's solid.
 
 **Toolbar:** Hand, Pour (with material swatches), Remove, a size slider, and World (pace, new world, settings). It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
 

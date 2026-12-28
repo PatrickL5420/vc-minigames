@@ -5,6 +5,10 @@ Body b[MAX_BODIES];
 int body_top;
 uint16_t body_at[CELLS];
 int grabbed = -1;
+// What the hand has: a joint to something fixed, or where each piece of a loose thing was when taken.
+static b2JointId hold;
+static int holding;
+static struct { int on; float hx, hy, x0[MAX_BODIES], y0[MAX_BODIES], dx0[MAX_BODIES], dy0[MAX_BODIES], a0[MAX_BODIES]; } lift;
 
 static b2WorldId world;
 static int alive;
@@ -43,7 +47,7 @@ static void ensure(void) {
 
 void solids_clear(void) {
     if (alive) b2DestroyWorld(world);
-    alive = 0; body_top = 0; link_top = 0; grabbed = -1; next_group = 1;
+    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1;
     memset(b, 0, sizeof b); memset(links, 0, sizeof links); memset(block_made, 0, sizeof block_made); memset(body_at, 0, sizeof body_at);
     ensure();
 }
@@ -150,20 +154,47 @@ void body_impulse(int i, float x, float y, float jx, float jy) {
     o->jx += jx; o->jy += jy; o->jt += ((x - o->x) * jy - (y - o->y) * jx) * M_PER_PX;
 }
 
+/** Where to draw each piece. Pieces of a log are drawn in one straight line, on whole pixels when
+ * it's level or upright, unless it's really bent; otherwise each would step across the pixel
+ * grid at its own moment and the log would ripple as it moves. */
+static int carried_pose(int i);
+static void line_up(void) {
+    for (int i = 0; i < body_top; i++) if (b[i].used) {
+        if (b[i].held && carried_pose(i)) continue;
+        Body *o = &b[i], *p = i && b[i - 1].used && o->group && b[i - 1].group == o->group ? &b[i - 1] : 0;
+        if (p) {
+            float along = p->hw + o->hw, x = p->dx + p->dc * along, y = p->dy + p->ds * along;
+            if (fabsf(x - o->x) < 1.3f && fabsf(y - o->y) < 1.3f && fabsf(p->dc * o->s - p->ds * o->c) < .05f) { o->dx = x; o->dy = y; o->dc = p->dc; o->ds = p->ds; continue; }
+        }
+        o->dx = o->x; o->dy = o->y; o->dc = o->c; o->ds = o->s;
+        if (!o->group || fminf(fabsf(o->c), fabsf(o->s)) > .035f) continue;
+        o->dc = roundf(o->c); o->ds = roundf(o->s);
+        // Whole pixels: an edge on a grid line both ways.
+        float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh;
+        o->dx = roundf(o->x - ex) + ex; o->dy = roundf(o->y - ey) + ey;
+    }
+}
+
 static int touched[CELLS], ntouched;
 void solids_raster(void) {
     static int was[CELLS]; int nwas = ntouched;
     memcpy(was, touched, sizeof(int) * ntouched);
     for (int k = 0; k < ntouched; k++) body_at[touched[k]] = 0;
     ntouched = 0;
+    line_up();
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i];
-        float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh;
-        int x0 = clampi(o->x - ex, 0, W - 1), x1 = clampi(o->x + ex, 0, W - 1), y0 = clampi(o->y - ey, 0, H - 1), y1 = clampi(o->y + ey, 0, H - 1);
+        float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh;
+        int x0 = clampi(o->dx - ex, 0, W - 1), x1 = clampi(o->dx + ex, 0, W - 1), y0 = clampi(o->dy - ey, 0, H - 1), y1 = clampi(o->dy + ey, 0, H - 1);
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-            float dx = x + .5f - o->x, dy = y + .5f - o->y;
-            if (fabsf(dx * o->c + dy * o->s) > o->hw || fabsf(-dx * o->s + dy * o->c) > o->hh) continue;
+            float dx = x + .5f - o->dx, dy = y + .5f - o->dy;
+            if (fabsf(dx * o->dc + dy * o->ds) > o->hw + .01f || fabsf(-dx * o->ds + dy * o->dc) > o->hh) continue;
             int c = y * W + x;
+            if (rock[c]) continue;
+            if (g_head[c] >= 0) { // lining up is only for looks: it doesn't push the ground about
+                float ax = x + .5f - o->x, ay = y + .5f - o->y;
+                if (fabsf(ax * o->c + ay * o->s) > o->hw || fabsf(-ax * o->s + ay * o->c) > o->hh) continue;
+            }
             if (!body_at[c]) touched[ntouched++] = c;
             body_at[c] = i + 1;
         }
@@ -207,17 +238,8 @@ int body_pick(float x, float y, float reach) {
     return best;
 }
 
-/* Your hand: a spring of limited strength between the pointer and the point you took hold of. */
-static b2JointId hold;
-static int holding;
-static float hold_angle;
-static float group_span(int i, float x, float y, float* along) {
-    // Where along the whole log the hand is: -1 at one end, 1 at the other.
-    float lo = 1e9f, hi = -1e9f; const Body* o = &b[i];
-    for (int k = 0; k < body_top; k++) if (b[k].used && (k == i || (o->group && b[k].group == o->group))) { float t = (b[k].x - o->x) * o->c + (b[k].y - o->y) * o->s; if (t - b[k].hw < lo) lo = t - b[k].hw; if (t + b[k].hw > hi) hi = t + b[k].hw; }
-    float t = (x - o->x) * o->c + (y - o->y) * o->s; *along = (2 * t - lo - hi) / (hi - lo);
-    return hi - lo;
-}
+/* Your hand. Something loose is carried as one rigid piece, at the angle you took hold of it, and
+ * stops at what's in the way. Something fixed to the ground is tugged by a spring. */
 /** Everything joined to a piece, itself included. Returns how many; *ground says if any of it is fixed down. */
 static int joined[MAX_BODIES];
 static int find_joined(int i, int* ground) {
@@ -231,50 +253,76 @@ static int find_joined(int i, int* ground) {
 }
 void body_grab(int i, float x, float y) {
     body_release();
-    float nx, ny; body_push_out(i, &nx, &ny, 0, &nx, &ny);
+    line_up();
     // Nothing sticks while it's in your hand.
     int fixed, parts = find_joined(i, &fixed);
     for (int k = 0; k < parts; k++) { b[joined[k]].sticky = 0; b[joined[k]].held = 1; }
-    float along; float span = group_span(i, x, y, &along);
-    // The spring's strength is set for the one piece it holds, so scale it to what hangs off it.
-    float whole = 0, one = b2Body_GetMass(b[i].id);
-    for (int k = 0; k < body_top; k++) if (b[k].used && (k == i || (b[i].group && b[k].group == b[i].group))) whole += b2Body_GetMass(b[k].id);
-    float heavier = whole / one, long_ = span * M_PER_PX, turn = whole * long_ * long_ / 12 / b2Body_GetRotationalInertia(b[i].id);
-    b2MotorJointDef md = b2DefaultMotorJointDef();
-    b2Vec2 p = { x * M_PER_PX, y * M_PER_PX };
-    md.base.bodyIdA = anchor_body; md.base.bodyIdB = b[i].id;
-    md.base.localFrameA.p = p; md.base.localFrameB.p = b2Body_GetLocalPoint(b[i].id, p);
-    md.linearHertz = clampf(6 * sqrtf(heavier), 6, 24); md.linearDampingRatio = 1; md.maxSpringForce = 1500;
-    // Held by the middle, a piece is kept level or upright, whichever it was nearer; held by an
-    // end, it hangs.
-    float a = b2Rot_GetAngle(b2Body_GetRotation(b[i].id));
-    hold_angle = roundf(a / (B2_PI / 2)) * (B2_PI / 2);
-    if (fabsf(along) < .45f && span > 14 && !fixed) { md.angularHertz = clampf(3 * sqrtf(turn), 3, 40); md.angularDampingRatio = 1; md.maxSpringTorque = 700; md.base.localFrameA.q = b2MakeRot(hold_angle); }
-    else if (span > 14 && fabsf(along) >= .45f && !fixed) {
-        // Hanging, with just enough grip to stand it on its end.
-        md.angularHertz = clampf(1.6f * sqrtf(turn), 2, 30); md.angularDampingRatio = .5f; md.maxSpringTorque = 140 * heavier / 4; md.base.localFrameA.q = b2MakeRot(along > 0 ? -B2_PI / 2 : B2_PI / 2);
-    }
-    md.maxVelocityForce = 0; md.maxVelocityTorque = 2 * heavier; // a loose grip: it swings, then hangs still
-    md.base.collideConnected = true;
-    hold = b2CreateMotorJoint(world, &md); holding = 1; grabbed = i;
+    grabbed = i; holding = 1;
     b2Body_SetAwake(b[i].id, true);
+    if (fixed) {
+        b2MotorJointDef md = b2DefaultMotorJointDef();
+        b2Vec2 p = { x * M_PER_PX, y * M_PER_PX };
+        md.base.bodyIdA = anchor_body; md.base.bodyIdB = b[i].id;
+        md.base.localFrameA.p = p; md.base.localFrameB.p = b2Body_GetLocalPoint(b[i].id, p);
+        md.linearHertz = 12; md.linearDampingRatio = 1; md.maxSpringForce = 1500;
+        md.maxVelocityForce = 0; md.maxVelocityTorque = 2;
+        md.base.collideConnected = true;
+        hold = b2CreateMotorJoint(world, &md);
+        return;
+    }
+    lift.on = 1; lift.hx = x; lift.hy = y;
+    for (int q = 0; q < parts; q++) {
+        int k = joined[q]; Body* o = &b[k];
+        lift.x0[k] = o->x; lift.y0[k] = o->y; lift.dx0[k] = o->dx; lift.dy0[k] = o->dy;
+        lift.a0[k] = b2Rot_GetAngle(b2Body_GetRotation(o->id));
+        b2Body_SetGravityScale(o->id, 0);
+    }
+}
+/** What you carry is drawn exactly as it was when you took it, moved by whole pixels. */
+static int carried_pose(int i) {
+    if (!lift.on) return 0;
+    Body* o = &b[i]; const Body* r = &b[grabbed];
+    float mx = roundf(r->x - lift.x0[grabbed]), my = roundf(r->y - lift.y0[grabbed]);
+    if (fabsf(lift.x0[i] + mx - o->x) > 2.5f || fabsf(lift.y0[i] + my - o->y) > 2.5f) return 0; // pushed out of place
+    o->dx = lift.dx0[i] + mx; o->dy = lift.dy0[i] + my; return 1;
+}
+static void carry(float x, float y) {
+    // How far it has come, how fast it's going, and how fast it should.
+    const Body* g0 = &b[grabbed]; int n = 0; float u = 0, v = 0;
+    float gone_x = g0->x - lift.x0[grabbed], gone_y = g0->y - lift.y0[grabbed];
+    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b2Vec2 q = b2Body_GetLinearVelocity(b[k].id); u += q.x / M_PER_PX; v += q.y / M_PER_PX; n++; }
+    u /= n; v /= n;
+    float wu = (x - lift.hx - gone_x) * .6f / DT, wv = (y - lift.hy - gone_y) * .6f / DT, l = sqrtf(wu * wu + wv * wv);
+    if (l > 480) { wu *= 480 / l; wv *= 480 / l; l = 480; }
+    // It takes a moment to get going, and leans on things rather than ramming them.
+    float du = wu - u, dv = wv - v, m = sqrtf(du * du + dv * dv);
+    if (m > 80 && l > sqrtf(u * u + v * v)) { wu = u + du * 80 / m; wv = v + dv * 80 / m; }
+    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) {
+        // Each piece also returns to its own place in the whole.
+        float ex = lift.x0[k] + gone_x - b[k].x, ey = lift.y0[k] + gone_y - b[k].y, turn = lift.a0[k] - b2Rot_GetAngle(b2Body_GetRotation(b[k].id));
+        turn = remainderf(turn, 2 * B2_PI);
+        b2Body_SetLinearVelocity(b[k].id, (b2Vec2){ (wu + clampf(ex * .5f / DT, -120, 120)) * M_PER_PX, (wv + clampf(ey * .5f / DT, -120, 120)) * M_PER_PX });
+        b2Body_SetAngularVelocity(b[k].id, clampf(turn * .6f / DT, -6, 6));
+        b2Body_SetAwake(b[k].id, true);
+    }
 }
 void body_drag(float x, float y) {
     if (!holding) return;
+    if (lift.on) { carry(x, y); return; }
     if (!b2Joint_IsValid(hold)) { holding = 0; grabbed = -1; return; }
     b2Transform t = b2Joint_GetLocalFrameA(hold); t.p = (b2Vec2){ x * M_PER_PX, y * M_PER_PX };
     b2Joint_SetLocalFrameA(hold, t);
     b2Body_SetAwake(b[grabbed].id, true);
 }
 void body_release(void) {
-    if (holding && b2Joint_IsValid(hold)) b2DestroyJoint(hold);
+    if (holding && !lift.on && b2Joint_IsValid(hold)) b2DestroyJoint(hold);
     if (grabbed >= 0 && b[grabbed].used) {
         // Everything joined to what you put down can stick to what it lands on.
         int fixed, parts = find_joined(grabbed, &fixed);
-        for (int k = 0; k < parts; k++) { b[joined[k]].sticky = 12; b[joined[k]].slow = 0; b[joined[k]].held = 0; }
+        for (int k = 0; k < parts; k++) { b[joined[k]].sticky = 12; b[joined[k]].slow = 0; }
     }
-    for (int k = 0; k < body_top; k++) b[k].held = 0; // what broke off while held
-    holding = 0; grabbed = -1;
+    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b[k].held = 0; b2Body_SetGravityScale(b[k].id, 1); }
+    holding = 0; grabbed = -1; lift.on = 0;
 }
 
 static int linked(int a, int c) { for (int k = 0; k < link_top; k++) if (links[k].used && ((links[k].a == a && links[k].c == c) || (links[k].a == c && links[k].c == a))) return 1; return 0; }
@@ -383,7 +431,7 @@ void solids_step(void) {
         if (!b[l->c].awake) continue;
         float f = b2Length(b2Joint_GetConstraintForce(l->id)) / l->force, t = fabsf(b2Joint_GetConstraintTorque(l->id)) / l->torque, s = f > t ? f : t;
         if (s > 1) l->damage += (s - 1 > 2 ? 2 : s - 1) * DT * 9 + DT; else if (l->damage > 0) l->damage -= DT * .5f;
-        if (l->damage > 1) { link_break(k); b2Body_SetAwake(b[l->c].id, true); }
+        if (l->damage > 1 && !(lift.on && b[l->c].held)) { link_break(k); b2Body_SetAwake(b[l->c].id, true); }
     }
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i];

@@ -65,6 +65,7 @@ void grain_wake(int i);
 void grain_rest(int i);
 void grains_wake_near(float x, float y, float r);
 void grains_cell_freed(int c, float vy);
+int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy);
 int grain_shove(int i, float nx, float ny, float vx, float vy);
 void grains_step(void);
 void grains_clear(void);
@@ -91,6 +92,7 @@ typedef struct {
     b2ShapeId shape;
     float hw, hh;                  // half size, px
     float x, y, c, s, vx, vy, w;   // where it is, px
+    float dx, dy, dc, ds;          // where it's drawn: in line with the rest of its log
     float jx, jy, jt;              // impulse from grains and water this step (Box2D units)
     float load;                    // mass of grains lying on it
     int group;                     // pieces joined into one log

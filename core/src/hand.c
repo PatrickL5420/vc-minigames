@@ -1,14 +1,18 @@
 // The hand: the pointer as something that is really there. Tools are small functions, so more
 // can be added to the table at the bottom.
 #include "silt.h"
+#include <stdlib.h>
 enum { T_HAND, T_POUR, T_REMOVE };
 static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
-enum { MAX_HELD = 900 };
-static struct { int i; float dx, dy; } held_g[MAX_HELD], held_d[MAX_HELD];
-static int ng, nd;
+// What you hold is one rigid handful: every grain and drop keeps its place in it.
+enum { MAX_HELD = 5200 };
+static int held_g[MAX_HELD], held_d[MAX_HELD], ng, nd;
+static int at_x, at_y;       // the cell the handful was taken by, wherever it is now
+static float held_vx, held_vy;
 
 EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0, W); h.y = clampf(y, 0, H); h.down = down; h.inside = inside; }
-EXPORT void hand_tool(int tool, int m, float size, int upright) { h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 3, 24); }
+static void let_go(void);
+EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 40); }
 EXPORT int hand_holding(void) { return grabbed >= 0 ? 2 : ng + nd > 0; }
 /** What the pointer is over: 1 loose matter, 2 a solid. */
 EXPORT int hand_over(void) {
@@ -20,32 +24,50 @@ EXPORT int hand_over(void) {
 }
 
 static void let_go(void) {
-    for (int k = 0; k < ng; k++) if (held_g[k].i < g.n) g.fl[held_g[k].i] &= ~G_HELD;
-    for (int k = 0; k < nd; k++) if (held_d[k].i < d.n) d.fl[held_d[k].i] &= ~G_HELD;
-    ng = nd = 0;
+    float vx = clampf(held_vx, -300, 300), vy = clampf(held_vy, -300, 300);
+    for (int k = 0; k < ng; k++) { int i = held_g[k]; if (i < g.n) { g.fl[i] &= ~G_HELD; g.vx[i] = vx; g.vy[i] = vy; g.ox[i] = g.oy[i] = 0; } }
+    for (int k = 0; k < nd; k++) { int i = held_d[k]; if (i < d.n) { d.fl[i] &= ~G_HELD; d.vx[i] = vx; d.vy[i] = vy; } }
+    ng = nd = 0; held_vx = held_vy = 0;
     body_release();
 }
-void hand_clear(void) { ng = nd = 0; h.was = h.down = 0; h.px = h.x; h.py = h.y; }
+void hand_clear(void) { ng = nd = 0; held_vx = held_vy = 0; h.was = h.down = 0; h.px = h.x; h.py = h.y; }
 
 static void scoop(void) {
     float r2 = h.size * h.size;
-    for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; if (dx * dx + dy * dy < r2) { grains_wake_near(g.x[i], g.y[i], 1.2f); grain_wake(i); g.fl[i] |= G_HELD; held_g[ng].i = i; held_g[ng].dx = dx; held_g[ng++].dy = dy; } }
-    for (int i = 0; i < d.n && nd < MAX_HELD; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y; if (dx * dx + dy * dy < r2) { d.fl[i] |= G_HELD; held_d[nd].i = i; held_d[nd].dx = dx * .92f; held_d[nd++].dy = dy * .92f; } }
+    at_x = h.x; at_y = h.y; held_vx = held_vy = 0;
+    for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; if (dx * dx + dy * dy < r2) { grain_wake(i); g.fl[i] |= G_HELD; g.vx[i] = g.vy[i] = 0; held_g[ng++] = i; } }
+    for (int i = 0; i < d.n && nd < MAX_HELD; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y; if (dx * dx + dy * dy < r2) { d.fl[i] |= G_HELD; held_d[nd++] = i; } }
 }
-/** Pulls held matter along with limited strength; what gets caught on something slips out. */
-static int follow(float x, float y, float dx, float dy, float* vx, float* vy) {
-    float tx = h.x + dx - x, ty = h.y + dy - y;
-    if (tx * tx + ty * ty > (h.size * 2 + 26) * (h.size * 2 + 26)) return 0;
-    float wx = tx * 16, wy = ty * 16, s = sqrtf(wx * wx + wy * wy); if (s > 400) { wx *= 400 / s; wy *= 400 / s; }
-    *vx += (wx - *vx) * .45f; *vy += (wy - *vy) * .45f;
+static int carry(int dx, int dy) {
+    if (!grains_carry(held_g, ng, dx, dy, held_vx, held_vy)) return 0;
+    for (int k = 0; k < nd;) {
+        int i = held_d[k], x = floorf(d.x[i]) + dx, y = floorf(d.y[i]) + dy;
+        // Water caught on something runs out of your hand.
+        if (solid_at(x, y) || body_at[y * W + x]) { d.fl[i] &= ~G_HELD; held_d[k] = held_d[--nd]; } else { d.x[i] += dx; d.y[i] += dy; k++; }
+    }
+    at_x += dx; at_y += dy;
     return 1;
+}
+/** Brings the handful towards the pointer, whole cells at a time, stopping at what's solid. */
+static void follow(void) {
+    int x0 = at_x, y0 = at_y, tx = (int)h.x - at_x, ty = (int)h.y - at_y, far = abs(tx) + abs(ty), steps = clampi((far + 1) / 2, 0, 12);
+    for (int k = 0; k < steps; k++) {
+        tx = clampi(h.x, 0, W - 1) - at_x; ty = clampi(h.y, 0, H - 1) - at_y;
+        int sx = tx > 0 ? 1 : tx < 0 ? -1 : 0, sy = ty > 0 ? 1 : ty < 0 ? -1 : 0, wide = abs(tx) > abs(ty);
+        if (!sx && !sy) break;
+        if (wide ? carry(sx, 0) || (sy && carry(0, sy)) : carry(0, sy) || (sx && carry(sx, 0))) continue;
+        break;
+    }
+    held_vx += ((at_x - x0) / DT - held_vx) * .4f; held_vy += ((at_y - y0) / DT - held_vy) * .4f;
+    for (int k = 0; k < nd; k++) { d.vx[held_d[k]] = held_vx; d.vy[held_d[k]] = held_vy; }
+    // It pushes the water it's dragged through.
+    if (ng) for (int i = 0; i < d.n; i++) if (!(d.fl[i] & G_HELD)) { int j = g_head[clampi(d.y[i], 0, H - 1) * W + clampi(d.x[i], 0, W - 1)]; if (j >= 0 && (g.fl[j] & G_HELD)) { d.vx[i] += (held_vx - d.vx[i]) * .4f; d.vy[i] += (held_vy - d.vy[i]) * .4f; } }
 }
 
 static void tool_hand(void) {
     if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i >= 0) body_grab(i, h.x, h.y); else scoop(); }
     if (grabbed >= 0) body_drag(h.x, h.y);
-    for (int k = 0; k < ng;) { int i = held_g[k].i; if (follow(g.x[i], g.y[i], held_g[k].dx, held_g[k].dy, &g.vx[i], &g.vy[i])) k++; else { g.fl[i] &= ~G_HELD; held_g[k] = held_g[--ng]; } }
-    for (int k = 0; k < nd;) { int i = held_d[k].i; if (follow(d.x[i], d.y[i], held_d[k].dx, held_d[k].dy, &d.vx[i], &d.vy[i])) k++; else { d.fl[i] &= ~G_HELD; held_d[k] = held_d[--nd]; } }
+    if (ng + nd) follow();
 }
 
 static void tool_pour(void) {
@@ -58,7 +80,7 @@ static void tool_pour(void) {
                 int i = body_pick(h.x, h.y, 0);
                 if (i >= 0) body_grab(i, h.x, h.y);
                 else {
-                    float len = h.size < 7 ? 22 : h.size < 12 ? 44 : 66, e = len / 2 + 2, hx = h.upright ? clampf(h.x, 5, W - 5) : clampf(h.x, e, W - e), hy = h.upright ? clampf(h.y, e, H - e) : clampf(h.y, 5, H - 5);
+                    float len = clampf(roundf(h.size * 4.9f), 12, 150), e = len / 2 + 2, hx = h.upright ? clampf(h.x, 5, W - 5) : clampf(h.x, e, W - e), hy = h.upright ? clampf(h.y, e, H - e) : clampf(h.y, 5, H - 5);
                     i = log_add(hx, hy, h.upright ? -B2_PI / 2 : 0, len, h.mat);
                     if (i >= 0) body_grab(i, hx, hy);
                 }
