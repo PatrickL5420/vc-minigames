@@ -24,7 +24,7 @@ static const float DT = 1.f / 60;
 // Materials are numbered here and described by numbers sent from materials.ts.
 enum { MAX_MATS = 32 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_SEEP, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_COUNT = 20 };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_SEEP, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_COUNT = 25 };
 extern float mat[MAX_MATS][P_COUNT];
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
@@ -35,6 +35,7 @@ float rndf(void); // 0..1
 
 // ledger.c: the only place matter is made or destroyed.
 extern double poured[MAX_MATS], removed[MAX_MATS];
+enum { LIFE_NONE, LIFE_GRASS_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS }; // the parts plants need, by material
 extern int water, soil; // the material that soaks in, and the one that clouds water
 void world_clear(void);
 
@@ -132,6 +133,11 @@ typedef struct {
     int slow;                      // steps it has been nearly still
     uint8_t mat, used, seed, awake, held, shown, drawn, wedged, level, lined;
     float damp[LN][LN];            // how damp each pixel of it is
+    float moss[LN][LN];
+    uint8_t rooted;                // the foot of a tree: the ground is around it, not under it
+    uint8_t toned, tone[LN][LN];   // the shade each pixel had when it was part of something fixed
+    int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still
+    int leaves; uint8_t leaf[LN][LN], leaf_tone[LN][LN], leaf_dry[LN][LN];
 } Body;
 extern Body b[MAX_BODIES];
 extern int body_top;
@@ -168,6 +174,33 @@ void body_grab(int i, float x, float y);
 void body_drag(float x, float y);
 void body_release(void);
 extern int grabbed;
+
+void body_drop(int i);
+void body_reweigh(int i);
+void body_borne(int i, int on); // whether its weight is already held by how it grew
+void body_turn(float angle);
+int group_new(void);
+int limb_link(int a, int c, float x, float y, float thick);
+int limb_root(int i, float x, float y, float strength, float thick);
+int limbs(int i, int* out, int* ground); // everything that's still one tree with a piece
+
+// plants.c
+extern int timber, leafy, straw, grass_seed, tree_seed, mossy;
+extern uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS]; // leaves and grass: they're in the way of light, but not of matter
+extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
+extern float rock_moss[CELLS];
+extern double carbon;
+void plants_step(void);
+void plants_clear(void);
+void plants_pick(float x, float y, float r);
+void plants_remove(float x, float y, float r, int most);
+double plants_hold(int m);
+uint32_t plant_shade(int m, int tone, float dry);
+void leaves_drop(int i, int all);
+int tree_take(float x, float y);
+int tree_near(float x, float y);
+void tree_knock(int c, float x, float y, float nx, float ny, float e);
+void tree_cut(int c);
 
 // hand.c
 void hand_step(void);

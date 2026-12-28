@@ -32,7 +32,9 @@ const parts = {
         const pick = name => p.getByRole("button", { name, exact: true }).click();
         await pick("Water"); await p.mouse.move(...at(150, 40)); await p.mouse.down(); await wait(900); await p.mouse.up();
         await pick("Beam"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
-        await p.screenshot({ path: shots + "play.png" }); await p.mouse.up();
+        await p.screenshot({ path: shots + "play.png" });
+        // While you carry something solid, the wheel turns it and leaves the size alone.
+        await p.mouse.wheel(0, 100); await wait(150); assert.equal(await p.locator(".mgames-choice[aria-label=Size] [aria-pressed=true]").count(), 1, "turning a beam changed the size"); await p.mouse.up(); await wait(100);
         // The wheel changes the size, away from the three buttons' sizes.
         const chosen = () => p.locator(".mgames-choice[aria-label=Size] [aria-pressed=true]").count();
         assert.equal(await chosen(), 1); await p.mouse.wheel(0, -300); await wait(100); assert.equal(await chosen(), 0, "scrolling didn't change the size");

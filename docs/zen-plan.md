@@ -27,6 +27,8 @@ What that means in practice:
 **Where this has limits:**
 - Time is sped up: grass takes seconds, rivers take minutes.
 - Growth follows rules about light, water and space, not simulated cells.
+- Leaves and grass shade the ground and weigh something, but loose matter passes through them.
+- Roots and moss are finer than a pixel: they drink, hold and spread, but aren't weighed.
 - Chemistry is limited to what the materials list describes.
 - Glow, shading and sound are not matter, but they are always worked out from the matter's real state.
 
@@ -100,7 +102,7 @@ The hand is part of the physics: something loose is carried as one rigid piece, 
 
 ## Matter and change
 
-You pour from a few: **water, sand, dirt, stone** now; **gravel, seeds, clay and moss** later. Everything else grows, or is made by what you do.
+You pour from a few: **water, sand, dirt, gravel, stone, grass seed and tree seed** now; **clay** later. Moss comes by itself where wood and stone stay damp. Everything else grows, or is made by what you do.
 
 | What you see | What is really happening |
 |---|---|
@@ -112,12 +114,16 @@ You pour from a few: **water, sand, dirt, stone** now; **gravel, seeds, clay and
 | Cloudy water clearing | The soil sinks where water is slow, and is ground again |
 | Puddles drying, dew forming | Moisture moves between surfaces and the air until they balance |
 | Rain and mist | Vapour rises, cools, forms droplets, and they get heavy enough to fall |
-| Raked sand | Real grains, pushed into ridges (to come) |
+| Raked sand | Real grains, moved one pixel over into ridges |
+| A plant growing | Water from the soil and carbon from the air become wood and leaf, one pixel at a time |
+| Grass turning to straw | Its roots can't draw any more water from the soil |
+| Leaf litter disappearing | It rots where it's damp: water and carbon go back, and a little stays as soil |
 
 ## Trees and building
 
-- **A tree is a real structure:** wooden segments joined by springy joints, thicker at the base. Swaying, drooping under rain and bending to your hand all come from that.
-- **No two are alike.** A tree is generated from parameters (branching angles, how strongly it reaches for light, taper, stiffness, leafiness) and a seed, and then grows by rules from where it stands. New kinds are new parameters, not new code.
+- **A tree is a real structure.** Standing still, it's fixed wood on the pixel grid, which costs nothing and can't flicker. Pull it, knock it or dig it out and it wakes into wooden segments joined by springy joints, thicker at the base. Bending, snapping and falling all come from that. If it settles back where it was, it's the same pixels again.
+- **It holds its own weight.** It grew carrying it, so only what's extra strains a branch.
+- **No two are alike.** A tree is generated from parameters (branching angles, how strongly it reaches for light, taper, stiffness, leafiness) and a seed, and then grows by rules from where it stands. New kinds are new parameters in `life/index.ts`, not new code.
 - **It grows** segment by segment from water in the soil and carbon in the air, towards light and space. Roots hold soil together.
 - **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet or dry.
 - **Cut or undermined trees** fall because nothing holds them up.
@@ -180,7 +186,7 @@ What keeps that safe over time:
 
 ```
 core/                      C source, compiled by the new repo's CI
-  ledger  grains  liquid  soak  damp  solids  hand; later: air  plants
+  ledger  grains  liquid  soak  damp  solids  crack  plants  hand; later: air
   box2d/                   unmodified Box2D 3, plus a small platform file
 plugin/minigames/          the only folder VoiceCaptions copies
   index.tsx  styles.css    plugin definition; CSS prefix mgames-
@@ -228,15 +234,19 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Damp or worn wood is weaker; stone weathers along its cracks (with the slow world)
 
 ### 3. Growing and tending
-- [ ] Seeds that need damp soil to sprout
-- [ ] Grass and moss that spread where it's damp, drink from the soil and wilt without it
-- [ ] Trees generated from parameters, growing segment by segment, no two alike
-- [ ] Roots that drink and hold soil together
-- [ ] Harvesting by click and drag; pruning
-- [ ] Rake: draw patterns in sand
-- [ ] Gravel as a material to pour
-- [ ] Turning a piece of wood in your hand, now that it keeps its angle
-- [ ] Fallen leaves that rot back into soil
+- [x] Seeds that need damp soil and light to sprout
+- [x] Grass and moss that spread where it's damp, drink from the soil and wilt without it
+- [x] Trees generated from parameters, growing segment by segment, no two alike: maple, pine and willow so far
+- [x] Roots that drink and hold soil together
+- [x] Harvesting by click and drag; pruning, after which a tree buds again
+- [x] Trees bend, snap and fall, and spring back to exactly where they were if nothing broke
+- [x] Rake: draw patterns in sand, and gather fallen leaves
+- [x] Gravel as a material to pour
+- [x] Turning a piece in your hand: scroll while you carry it, 15 degrees a notch
+- [x] Fallen leaves that rot back into soil and air, with the total mass unchanged
+- [ ] Trees make their own seeds
+- [ ] Flowers, ferns and water plants
+- [ ] A leaning or loaded tree keeps growing in its new shape; for now it waits until it can stand straight
 
 ### 4. Air and weather
 - [ ] Moving air, stirred by the hand, that sways plants

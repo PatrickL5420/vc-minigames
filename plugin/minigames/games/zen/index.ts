@@ -37,7 +37,7 @@ export type Zen = ReturnType<typeof createZen>;
 export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     const doc = host.ownerDocument, view = doc.defaultView!;
     let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
-    let running = false, dead = false, down = false, scale = 0, pixels = 2;
+    let running = false, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 2;
     let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
 
     function hear(m: FromEngine) {
@@ -45,7 +45,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         switch (m.type) {
             case "ready": options.onReady?.(); break;
             case "failed": if (threaded) begin(false); else options.onFail?.(m.why); break;
-            case "cursor": canvas.style.cursor = m.holding ? "grabbing" : m.over && tool.tool === "hand" ? "grab" : "crosshair"; break;
+            case "cursor": carrying = m.holding === 2; canvas.style.cursor = m.holding ? "grabbing" : m.over && tool.tool === "hand" ? "grab" : "crosshair"; break;
             case "stats": options.onStats?.(m.stats); break;
         }
     }
@@ -57,7 +57,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         canvas = doc.createElement("canvas");
         canvas.className = "mgames-zen-canvas";
         canvas.setAttribute("role", "img");
-        canvas.setAttribute("aria-label", "Zen, a small garden of sand, soil, water, wood and stone to tend using the mouse");
+        canvas.setAttribute("aria-label", "Zen, a small garden of soil, water, stone and plants to tend using the mouse");
         host.append(canvas);
         listen(canvas);
         threaded = inThread;
@@ -103,7 +103,15 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         c.onpointerup = c.onpointercancel = e => { if (e.button <= 0 && down) { down = false; tell(e, true); } };
         c.addEventListener("wheel", e => {
             e.preventDefault(); // nothing behind the window scrolls
-            if (running) options.onResize?.(Math.exp(-Math.max(-150, Math.min(150, e.deltaY * (e.deltaMode ? 33 : 1))) * .0015));
+            if (!running) return;
+            // While you carry something solid, the wheel turns it: 15 degrees a notch, so it can come out level.
+            if (carrying && down) {
+                wheel += e.deltaY * (e.deltaMode ? 33 : 1);
+                const notches = Math.trunc(wheel / 100); wheel -= notches * 100;
+                if (notches) send({ type: "turn", angle: notches * Math.PI / 12 });
+                return;
+            }
+            options.onResize?.(Math.exp(-Math.max(-150, Math.min(150, e.deltaY * (e.deltaMode ? 33 : 1))) * .0015));
         }, { passive: false });
         c.onpointerleave = e => { if (!down) tell(e, false); };
     }

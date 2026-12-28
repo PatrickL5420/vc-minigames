@@ -8,7 +8,7 @@ int grabbed = -1;
 // What the hand has: a joint to something fixed, or where each piece of a loose thing was when taken.
 static b2JointId hold;
 static int holding;
-static struct { int on; float hx, hy, x0[MAX_BODIES], y0[MAX_BODIES], dx0[MAX_BODIES], dy0[MAX_BODIES], a0[MAX_BODIES]; } lift;
+static struct { int on, turning; float turn; float hx, hy, x0[MAX_BODIES], y0[MAX_BODIES], dx0[MAX_BODIES], dy0[MAX_BODIES], a0[MAX_BODIES]; } lift;
 
 static b2WorldId world;
 static int alive;
@@ -18,7 +18,7 @@ static struct { float x, y, vx, vy; int m; } chips[8192];
 static int nchips;
 
 typedef struct { b2JointId id; int a, c; float force, torque, damage; float ax, ay; float hz, face; uint8_t used, kind; } Link;
-enum { L_GRAIN, L_WOOD, L_GROUND }; // inside a log; wood to wood; wood to ground
+enum { L_GRAIN, L_WOOD, L_GROUND, L_LIMB }; // inside a log; wood to wood; wood to ground; within a tree
 static Link links[MAX_JOINTS];
 static int link_top;
 
@@ -99,7 +99,7 @@ static void reshape(int i) {
     b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = mat[o->mat][P_FRICTION]; sd.material.restitution = .05f; sd.enableHitEvents = true;
     // Pieces of the same log overlap as it bends, so they don't collide with each other.
     if (o->group) sd.filter.groupIndex = -o->group;
-    if (o->wedged) sd.filter.maskBits = ~(uint64_t)GROUND;
+    if (o->wedged || o->rooted) sd.filter.maskBits = ~(uint64_t)GROUND;
     b2Vec2 pts[8]; int np = 0; for (int q = 0; q < 8; q++) { int dup = 0; for (int z = 0; z < np; z++) dup |= fabsf(pts[z].x - far_[q].x) + fabsf(pts[z].y - far_[q].y) < .01f; if (!dup) pts[np++] = far_[q]; }
     b2Hull hull = { 0 }; if (np >= 3) hull = b2ComputeHull(pts, np);
     float area = 0; for (int q = 0; q < hull.count; q++) { b2Vec2 a = hull.points[q], c = hull.points[(q + 1) % hull.count]; area += (a.x * c.y - a.y * c.x) * .5f; }
@@ -119,6 +119,8 @@ static void reshape(int i) {
         }
     }
     b2Body_UpdateMassFromShapes(o->id);
+    // Leaves weigh something too.
+    if (o->leaves && o->n) { b2MassData w = b2Body_GetMassData(o->id); float k = 1 + o->leaves * mat[leafy][P_DENSITY] / (o->n * mat[o->mat][P_DENSITY]); w.mass *= k; w.rotationalInertia *= k; b2Body_SetMassData(o->id, w); }
     b2Body_SetAwake(o->id, true); o->awake = 1;
     pose(i);
 }
@@ -152,6 +154,8 @@ int body_add(float x, float y, float angle, float hw, float hh, int m, int group
     return i;
 }
 
+void body_reweigh(int i) { reshape(i); }
+void body_borne(int i, int on) { b2Body_SetGravityScale(b[i].id, on ? 0 : 1); b2Body_SetAwake(b[i].id, true); }
 void body_wedged(int i) { b[i].wedged = 1; reshape(i); }
 /** Once it's clear of the rock it came from, it bumps into it like anything else. */
 static void unwedge(int i) {
@@ -242,9 +246,22 @@ int log_add(float x, float y, float angle, float len, int m) {
     return mid;
 }
 
+int group_new(void) { return next_group++; }
+int limb_link(int a, int c, float x, float y, float thick) { int k = link_add(a, c, x, y, L_LIMB, 12 + 24 * thick, 1); if (k >= 0) links[k].face = thick; return k; }
+int limb_root(int i, float x, float y, float strength, float thick) { int k = link_add(-1, i, x, y, L_GROUND, 12 + 24 * thick, strength); if (k >= 0) links[k].face = thick; return k; }
+int limbs(int i, int* out, int* ground) {
+    static uint8_t seen[MAX_BODIES]; int n = 0; memset(seen, 0, sizeof seen); out[n++] = i; seen[i] = 1; *ground = 0;
+    for (int q = 0; q < n; q++) for (int k = 0; k < link_top; k++) if (links[k].used && (links[k].a == out[q] || links[k].c == out[q])) {
+        if (links[k].a < 0) { *ground = 1; continue; }
+        int o = links[k].a == out[q] ? links[k].c : links[k].a; if (links[k].kind == L_LIMB && !seen[o]) { seen[o] = 1; out[n++] = o; }
+    }
+    return n;
+}
+
 /** Takes a body out of the world without touching the books. */
-static void body_drop(int i) {
+void body_drop(int i) {
     if (!b[i].used) return;
+    leaves_drop(i, 1);
     if (grabbed == i) body_release();
     for (int k = 0; k < link_top; k++) if (links[k].used && (links[k].a == i || links[k].c == i)) link_break(k);
     b2DestroyBody(b[i].id); b[i].used = 0;
@@ -275,7 +292,12 @@ static void come_apart(int i) {
         for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
         if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
         if (to[k] >= 0) {
-            Body* z = &b[to[k]]; z->seed = o->seed; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp);
+            Body* z = &b[to[k]]; z->seed = o->seed; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned;
+            if (o->leaves) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (o->leaf[y][x]) { // leaves go with the nearest wood
+                int in = 0; float bd = 1e9f; for (int j = 0; j < LN; j++) for (int q = 0; q < LN; q++) if (part[j][q]) { float e = (q - x) * (q - x) + (j - y) * (j - y); if (e < bd) { bd = e; in = part[j][q]; } }
+                if (in == k) { z->leaf[y][x] = 1; z->leaf_tone[y][x] = o->leaf_tone[y][x]; z->leaf_dry[y][x] = o->leaf_dry[y][x]; z->leaves++; o->leaf[y][x] = 0; o->leaves--; }
+            }
+           
             b2Vec2 c = b2Body_GetWorldCenter(z->id); b2Body_SetLinearVelocity(z->id, (b2Vec2){ v.x - w * (c.y - at.y), v.y + w * (c.x - at.x) }); b2Body_SetAngularVelocity(z->id, w); pose(to[k]);
         } else for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (off.px[y][x]) {
             float lx = x + .5f - LN / 2, ly = y + .5f - LN / 2, X = (shown ? dx : ox) + lx * dc - ly * ds, Y = (shown ? dy : oy) + lx * ds + ly * dc;
@@ -498,13 +520,13 @@ void body_grab(int i, float x, float y) {
         b2Vec2 p = { x * M_PER_PX, y * M_PER_PX };
         md.base.bodyIdA = anchor_body; md.base.bodyIdB = b[i].id;
         md.base.localFrameA.p = p; md.base.localFrameB.p = b2Body_GetLocalPoint(b[i].id, p);
-        md.linearHertz = 12; md.linearDampingRatio = 1; md.maxSpringForce = 1500;
+        const int tree = b[i].tree; md.linearHertz = tree ? 5 : 12; md.linearDampingRatio = 1; md.maxSpringForce = tree ? 900 : 1500;
         md.maxVelocityForce = 0; md.maxVelocityTorque = 2;
         md.base.collideConnected = true;
         hold = b2CreateMotorJoint(world, &md);
         return;
     }
-    lift.on = 1; lift.hx = x; lift.hy = y;
+    lift.on = 1; lift.turning = 0; lift.turn = 0; lift.hx = x; lift.hy = y;
     for (int q = 0; q < parts; q++) {
         int k = joined[q]; Body* o = &b[k];
         lift.x0[k] = o->ox; lift.y0[k] = o->oy; lift.dx0[k] = o->dx; lift.dy0[k] = o->dy;
@@ -514,7 +536,7 @@ void body_grab(int i, float x, float y) {
 }
 /** What you carry is drawn exactly as it was when you took it, moved by whole pixels. */
 static int carried_pose(int i) {
-    if (!lift.on) return 0;
+    if (!lift.on || lift.turning) return 0;
     Body* o = &b[i]; const Body* r = &b[grabbed];
     float mx = roundf(r->ox - lift.x0[grabbed]), my = roundf(r->oy - lift.y0[grabbed]);
     if (fabsf(lift.x0[i] + mx - o->ox) > 2.5f || fabsf(lift.y0[i] + my - o->oy) > 2.5f) return 0; // pushed out of place
@@ -544,20 +566,28 @@ static void carry(float x, float y) {
 }
 void body_drag(float x, float y) {
     if (!holding) return;
-    if (lift.on) { carry(x, y); return; }
+    if (lift.on) {
+        // Turning it in your hand, a little each step, around where you hold it.
+        if (fabsf(lift.turn) > 1e-4f) {
+            float a = clampf(lift.turn, -.06f, .06f), c = cosf(a), s = sinf(a); lift.turn -= a; lift.turning = 24;
+            for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { float dx = lift.x0[k] - lift.hx, dy = lift.y0[k] - lift.hy; lift.x0[k] = lift.hx + dx * c - dy * s; lift.y0[k] = lift.hy + dx * s + dy * c; lift.a0[k] += a; }
+        } else if (lift.turning && !--lift.turning) { body_grab(grabbed, x, y); return; }
+        carry(x, y); return;
+    }
     if (!b2Joint_IsValid(hold)) { holding = 0; grabbed = -1; return; }
     b2Transform t = b2Joint_GetLocalFrameA(hold); t.p = (b2Vec2){ x * M_PER_PX, y * M_PER_PX };
     b2Joint_SetLocalFrameA(hold, t);
     b2Body_SetAwake(b[grabbed].id, true);
 }
+void body_turn(float angle) { if (lift.on) lift.turn = clampf(lift.turn + angle, -B2_PI, B2_PI); }
 void body_release(void) {
     if (holding && !lift.on && b2Joint_IsValid(hold)) b2DestroyJoint(hold);
     if (grabbed >= 0 && b[grabbed].used) {
         // Everything joined to what you put down can stick to what it lands on.
         int fixed, parts = find_joined(grabbed, &fixed);
-        for (int k = 0; k < parts; k++) { b[joined[k]].sticky = 12; b[joined[k]].slow = 0; }
+        for (int k = 0; k < parts; k++) if (!b[joined[k]].tree) { b[joined[k]].sticky = 12; b[joined[k]].slow = 0; }
     }
-    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b[k].held = 0; b2Body_SetGravityScale(b[k].id, 1); }
+    for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b[k].held = 0; b2Body_SetGravityScale(b[k].id, b[k].tree ? 0 : 1); }
     holding = 0; grabbed = -1; lift.on = 0;
 }
 

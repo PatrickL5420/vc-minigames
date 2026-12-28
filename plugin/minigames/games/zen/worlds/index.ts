@@ -15,6 +15,8 @@ export interface Painter {
     random(): number;
     /** Fills a pixel. */
     set(x: number, y: number, material: string | null): void;
+    /** Lays a seed on the ground. */
+    sow(x: number, seed: string): void;
     log(x: number, y: number, angle: number, length: number): void;
     stone(x: number, y: number, angle: number, halfWidth: number, halfHeight: number): void;
 }
@@ -39,8 +41,12 @@ function valley(p: Painter) {
             else if (y >= level && d < 1.7) p.set(x, y, "Water");
         }
     }
+    // Something to start with: seeds, which grow while you watch.
+    for (let x = 4; x < WIDTH - 4; x++) if (Math.abs(x - middle) / wide > 1.3 && p.random() < .3) p.sow(x, "Grass seed");
+    p.sow(Math.max(58, Math.round(middle - wide * 1.42)), "Tree seed"); // clear of the log
+    p.sow(Math.round(middle + wide * 1.75), "Tree seed");
     p.log(middle - 10, level - 8, .05, 44);
-    p.log(40, 92, -.1, 44);
+    p.log(28, 92, -.1, 44);
     p.stone(middle + wide + 26, 96, .4, 6, 5);
     p.stone(middle + wide + 38, 88, 1.1, 5, 4);
 }
@@ -63,6 +69,7 @@ export function paintWorld(name: string, seed: number, map: Uint8Array, load: ()
     (worlds[name] ?? worlds.valley).paint({
         random,
         set: (x, y, m) => { map[y * WIDTH + x] = m ? byName(m).id : 0; },
+        sow: (x, seed) => { if (x < 0 || x >= WIDTH) return; let y = 0; while (y < HEIGHT && !map[y * WIDTH + x]) y++; if (y > 0 && y < HEIGHT) map[(y - 1) * WIDTH + x] = byName(seed).id; },
         log: (...a) => later.push(() => solids.log(...a)),
         stone: (...a) => later.push(() => solids.stone(...a))
     });

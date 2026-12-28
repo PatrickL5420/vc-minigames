@@ -121,7 +121,7 @@ int lump_crack(Lump* l, uint32_t seed, int hx, int hy, float x, float y, float n
 static Lump win; static int wx, wy;
 static void window(float x, float y) {
     wx = (int)x - LN / 2; wy = (int)y - LN / 2; memset(&win, 0, sizeof win); win.fixed = 1;
-    for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) { int X = wx + u, Y = wy + v; if (!in_world(X, Y)) { win.px[v][u] = 1; continue; } int c = Y * W + X; win.px[v][u] = rock[c]; win.r[v][u] = rock_r[c]; win.d[v][u] = rock_d[c]; }
+    for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) { int X = wx + u, Y = wy + v; if (!in_world(X, Y)) { win.px[v][u] = 1; continue; } int c = Y * W + X; win.px[v][u] = rock[c] && !own_tree[c]; win.r[v][u] = rock_r[c]; win.d[v][u] = rock_d[c]; }
 }
 /** Puts the window's damage back, and sets free whatever no longer hangs on. Returns the piece
  * that holds (x, y), or -1. */
@@ -134,7 +134,8 @@ static int settle_window(float x, float y) {
             int c = (wy + v) * W + wx + u; m = rock[c]; off.px[v][u] = 1; off.r[v][u] = win.r[v][u]; off.d[v][u] = win.d[v][u];
             rock[c] = 0; rock_r[c] = rock_d[c] = 0; ground_changed(c % W, c / W); if (c % W == (int)x && c / W == (int)y) mine = 1;
         }
-        int i = size[k] >= CHIP ? body_new(wx + LN / 2, wy + LN / 2, 0, &off, m, 0) : -1; if (i >= 0 && mine) body_wedged(i);
+        static uint8_t tone[LN][LN]; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) tone[v][u] = rock_shade[(wy + v) * W + wx + u];
+        int i = size[k] >= CHIP ? body_new(wx + LN / 2, wy + LN / 2, 0, &off, m, 0) : -1; if (i >= 0) { memcpy(b[i].tone, tone, sizeof tone); b[i].toned = 1; } if (i >= 0 && mine) body_wedged(i);
         if (i < 0) for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) chip(wx + u + .5f, wy + v + .5f, 0, 0, m);
         if (mine) got = i;
         for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) grains_cell_freed((wy + v) * W + wx + u, 0);
@@ -145,6 +146,7 @@ void rock_hit(float x, float y, float nx, float ny, float energy) {
     window(x, y); int c = -1;
     float bd = 65; for (int j = -8; j <= 8; j++) for (int i = -8; i <= 8; i++) if (in_world((int)x + i, (int)y + j) && rock[((int)y + j) * W + (int)x + i] && i * i + j * j < bd) { bd = i * i + j * j; c = ((int)y + j) * W + (int)x + i; }
     if (c < 0) return;
+    if (own_tree[c]) { tree_knock(c, x, y, nx, ny, energy); return; }
     if (lump_crack(&win, 77, wx, wy, x - wx, y - wy, nx, ny, energy, mat[rock[c]][P_TOUGH], 1)) settle_window(-1, -1);
 }
 

@@ -102,6 +102,7 @@ export function createEngine(send: (m: FromEngine) => void) {
                 tool = m;
                 core?.tool(m.tool, m.material, m.size, m.upright);
                 break;
+            case "turn": core?.x.hand_turn(m.angle); break;
             case "scale": setScale(m.scale); break;
             case "calm": calm = m.calm; redraw = true; break;
             case "run":

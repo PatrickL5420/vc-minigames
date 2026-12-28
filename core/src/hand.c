@@ -2,7 +2,7 @@
 // can be added to the table at the bottom.
 #include "zen.h"
 #include <stdlib.h>
-enum { T_HAND, T_POUR, T_REMOVE };
+enum { T_HAND, T_POUR, T_REMOVE, T_RAKE };
 static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
 // What you hold is one rigid handful: every grain and drop keeps its place in it.
 enum { MAX_HELD = 5200 };
@@ -14,11 +14,13 @@ EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0
 static void let_go(void);
 EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 40); }
 EXPORT int hand_holding(void) { return grabbed >= 0 || rock_held() ? 2 : ng + nd > 0; }
+/** Turns what you're carrying. */
+EXPORT void hand_turn(float angle) { body_turn(angle); }
 /** What the pointer is over: 1 loose matter, 2 a solid. */
 EXPORT int hand_over(void) {
     if (body_pick(h.x, h.y, 2) >= 0) return 2;
     int cx = h.x, cy = h.y;
-    if (in_world(cx, cy) && rock[cy * W + cx]) return 2;
+    if ((in_world(cx, cy) && rock[cy * W + cx]) || tree_near(h.x, h.y)) return 2;
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) if (in_world(cx + x, cy + y) && g_head[(cy + y) * W + cx + x] >= 0) return 1;
     float u, v, f; liquid_sample(h.x, h.y, &u, &v, &f);
     return f > .3f;
@@ -36,6 +38,7 @@ static void let_go(void) {
 void hand_clear(void) { ng = nd = 0; held_vx = held_vy = 0; h.was = h.down = 0; h.px = h.x; h.py = h.y; }
 
 static void scoop(void) {
+    plants_pick(h.x, h.y, h.size);
     float r2 = h.size * h.size;
     at_x = h.x; at_y = h.y; held_vx = held_vy = 0;
     for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; if (dx * dx + dy * dy < r2) { grain_wake(i); g.fl[i] |= G_HELD; g.vx[i] = g.vy[i] = 0; held_g[ng++] = i; } }
@@ -75,7 +78,7 @@ static void follow(void) {
 }
 
 static void tool_hand(void) {
-    if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i >= 0) body_grab(i, h.x, h.y); else if (!in_world(h.x, h.y) || !rock[(int)h.y * W + (int)h.x] || !rock_grab(h.x, h.y, h.size)) scoop(); }
+    if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i < 0 && tree_take(h.x, h.y)) i = body_pick(h.x, h.y, 7); if (i >= 0) body_grab(i, h.x, h.y); else if (!in_world(h.x, h.y) || !rock[(int)h.y * W + (int)h.x] || !rock_grab(h.x, h.y, h.size)) scoop(); }
     if (rock_held()) { int i = rock_drag(h.x, h.y); if (i >= 0) { float x, y; rock_point(&x, &y); body_grab(i, x, y); } }
     if (grabbed >= 0) body_drag(h.x, h.y);
     if (ng + nd) follow();
@@ -103,7 +106,9 @@ static void tool_pour(void) {
         }
         return;
     }
-    int n = 2 + (int)(h.size * .8f);
+    int n = 2 + (int)(h.size * .8f), life = (int)mat[h.mat][P_LIFE];
+    // Seeds are sown, not heaped.
+    if (life == LIFE_GRASS_SEED || life == LIFE_TREE_SEED) { if ((h.t -= DT) > 0 && h.was) return; h.t = life == LIFE_TREE_SEED ? .6f : .5f / h.size; n = 1; if (life == LIFE_TREE_SEED) r = 0; }
     for (int q = 0; q < n; q++) {
         float a = rndf() * 6.283f, e = sqrtf(rndf()) * r, x = h.x + cosf(a) * e, y = h.y + sinf(a) * e; int cx = floorf(x), cy = floorf(y);
         if (solid_at(cx, cy) || body_at[cy * W + cx] || g_head[cy * W + cx] >= 0) continue;
@@ -119,8 +124,26 @@ static void tool_remove(void) {
     for (int i = g.n - 1; i >= 0; i--) { float dx = h.x - g.x[i], dy = h.y - g.y[i], q = dx * dx + dy * dy; if (q > r2) continue; grain_wake(i); float l = sqrtf(q) + .1f; g.vx[i] += dx / l * 26; g.vy[i] += dy / l * 26 - 4; if (q < 9 && left > 0) { grain_remove(i); left--; } }
     left = 8 + (int)r;
     for (int i = d.n - 1; i >= 0; i--) { float dx = h.x - d.x[i], dy = h.y - d.y[i], q = dx * dx + dy * dy; if (q > r2) continue; float l = sqrtf(q) + .1f; d.vx[i] += dx / l * 30; d.vy[i] += dy / l * 30 - 4; if (q < 12 && left > 0) { drop_remove(i); left--; } }
+    plants_remove(h.x, h.y, r * .7f, 1 + (int)(r * .25f));
     int o = body_pick(h.x, h.y, 0); if (o < 0) o = body_pick(h.x, h.y, r * .5f); if (o >= 0) body_gnaw(o, h.x, h.y, r * .6f + 1, 2 + (int)(r * .3f));
-    for (int q = 0; q < 5; q++) { float a = rndf() * 6.283f, e = rndf() * r * .6f; int x = floorf(h.x + cosf(a) * e), y = floorf(h.y + sinf(a) * e); if (in_world(x, y) && rock[y * W + x]) { removed[rock[y * W + x]]++; rock[y * W + x] = 0; ground_changed(x, y); grains_wake_near(x + .5f, y + .5f, 1.6f); } }
+    for (int q = 0; q < 5; q++) { float a = rndf() * 6.283f, e = rndf() * r * .6f; int x = floorf(h.x + cosf(a) * e), y = floorf(h.y + sinf(a) * e); if (in_world(x, y) && rock[y * W + x]) { tree_cut(y * W + x); removed[rock[y * W + x]]++; rock[y * W + x] = 0; ground_changed(x, y); grains_wake_near(x + .5f, y + .5f, 1.6f); } }
+}
+
+/** Tines every few pixels push grains out of the furrow and up on to the ridge beside it. They're
+ * the same grains, moved one pixel over, so the lines last exactly as long as the ground lets them. */
+static int top_at(int x) { int from = clampi(h.y - 12 - h.size * .3f, 1, H - 1), to = clampi(h.y + 12 + h.size * .3f, 0, H - 1); for (int y = from; y <= to; y++) { int c = y * W + x; if (rock[c] || body_at[c]) return -1; if (g_head[c] >= 0) return y == from || !resting[c] ? -1 : y; } return -1; }
+static void tool_rake(void) {
+    if (!h.down) return; float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 12) return;
+    enum { GAP = 8 }; static const signed char want[GAP] = { -1, -1, 0, 1, 2, 1, 0, -1 }; // pixels above the average, near enough
+    int x0 = clampi(h.x - h.size, 3, W - 4), x1 = clampi(h.x + h.size, 3, W - 4);
+    for (int i = 0; i < g.n; i++) if (mat[g.mat[i]][P_AIR] > 0 && fabsf(g.x[i] - h.x) < h.size && fabsf(g.y[i] - h.y) < 8) { grain_wake(i); g.vx[i] += (clampf(h.vx, -120, 120) - g.vx[i]) * .5f; g.vy[i] = -12; }
+    for (int x = x0; x <= x1; x++) {
+        int p = x % GAP, dx = p < 4 ? 1 : -1, y = top_at(x), z = top_at(x + dx); if (y < 0 || z < 0 || p == 4) continue;
+        // It moves one over while this side stands further above its line than the other does.
+        if ((z - y) - (want[p] - want[p + dx]) < 1 || z < y - 1) continue;
+        int i = g_head[y * W + x]; if (mat[g.mat[i]][P_LIFE] > 0 || root_at[y * W + x]) continue;
+        grain_wake(i); g.vx[i] = g.vy[i] = 0; if (z <= y && !grains_carry(&i, 1, 0, -1, 0, 0)) continue; if (z < y && !grains_carry(&i, 1, 0, -1, 0, 0)) continue; grains_carry(&i, 1, dx, 0, 0, 0);
+    }
 }
 
 static void stir(void) {
@@ -131,10 +154,10 @@ static void stir(void) {
     for (int i = 0; i < g.n; i++) if (g.fl[i] & G_AWAKE) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { g.vx[i] += (vx - g.vx[i]) * k * q * .4f; g.vy[i] += (vy - g.vy[i]) * k * q * .4f; } }
 }
 
-static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove };
+static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake };
 void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
-    if (h.inside || h.down) { tools[clampi(h.tool, 0, 2)](); if (!h.down) stir(); }
+    if (h.inside || h.down) { tools[clampi(h.tool, 0, 3)](); if (!h.down) stir(); }
     h.was = h.down;
 }

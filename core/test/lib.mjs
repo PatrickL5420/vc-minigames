@@ -1,6 +1,7 @@
 // Runs the compiled core in Node, for tests.
 import { readFileSync, writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
+import { kindNumbers, trees } from "../../plugin/minigames/games/zen/life/index.ts";
 import { byName, materials, numbers } from "../../plugin/minigames/games/zen/materials/index.ts";
 
 const wasm = new WebAssembly.Module(readFileSync(new URL("../zen.wasm", import.meta.url)));
@@ -12,6 +13,7 @@ export function load(seed = 7) {
     const c = new WebAssembly.Instance(wasm, imports).exports;
     c._initialize?.();
     for (const m of materials) numbers(m).forEach((v, p) => c.set_mat(m.id, p, v));
+    trees.forEach((k, i) => kindNumbers(k).forEach((v, p) => c.set_kind(i, p, v)));
     c.set_seed(seed);
     return c;
 }

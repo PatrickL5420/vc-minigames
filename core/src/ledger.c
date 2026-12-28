@@ -9,13 +9,14 @@ uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; 
 float rndf(void) { return (rnd() & 0xffffff) / 16777216.f; }
 
 EXPORT void set_seed(uint32_t s) { seed = s ? s : 1; }
-EXPORT void set_mat(int m, int p, float v) { if (m > 0 && m < MAX_MATS && p >= 0 && p < P_COUNT) mat[m][p] = v; if (p == P_KIND && v == KIND_LIQUID) water = m; if (p == P_SILT && v > 0) soil = m; }
+EXPORT void set_mat(int m, int p, float v) { if (m > 0 && m < MAX_MATS && p >= 0 && p < P_COUNT) mat[m][p] = v; if (p == P_KIND && v == KIND_LIQUID) water = m; if (p == P_SILT && v > 0) soil = m; if (p == P_BEND_HZ && v > 0) timber = m;
+    if (p == P_LIFE) switch ((int)v) { case LIFE_GRASS_SEED: grass_seed = m; break; case LIFE_TREE_SEED: tree_seed = m; break; case LIFE_LEAF: leafy = m; break; case LIFE_GRASS: straw = m; break; case LIFE_MOSS: mossy = m; } }
 
 static uint8_t map[CELLS];
 EXPORT uint8_t* map_ptr(void) { return map; }
 
 void world_clear(void) {
-    grains_clear(); liquid_clear(); solids_clear(); hand_clear();
+    grains_clear(); liquid_clear(); solids_clear(); hand_clear(); plants_clear();
     memset(rock, 0, sizeof rock); memset(rock_r, 0, sizeof rock_r); memset(rock_d, 0, sizeof rock_d); memset(resting, 0, sizeof resting);
     memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed);
 }
@@ -51,9 +52,11 @@ EXPORT double amount(int m) {
     if (m == water) { t += vapour; for (int i = 0; i < g.n; i++) t += g.wet[i]; }
     if (m == soil) { for (int i = 0; i < d.n; i++) t += d.silt[i]; for (int i = 0; i < g.n; i++) t += g.silt[i]; }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].mat == m) t += b[i].n;
-    t += chips_waiting(m);
+    t += chips_waiting(m) + plants_hold(m);
     return t;
 }
+/** Everything's mass together, the carbon in the air included: growing and rotting don't change it. */
+EXPORT double mass(void) { double t = carbon; for (int m = 1; m < MAX_MATS; m++) if (mat[m][P_DENSITY] > 0) t += amount(m) * mat[m][P_DENSITY]; return t; }
 EXPORT double count_poured(int m) { return poured[m]; }
 EXPORT double count_removed(int m) { return removed[m]; }
 

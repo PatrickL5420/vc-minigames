@@ -17,17 +17,21 @@ static inline float vary(int m, int s) { return 1 + (s / 255.f - .5f) * mat[m][P
 /** A crack is dark where the bond beside a pixel has gone. */
 static inline float cracked(int a, int b2, int c, int e) { int m = a > b2 ? a : b2; if (c > m) m = c; if (e > m) m = e; return 1 - .5f * m / 255.f; }
 
+static inline uint32_t mix(uint32_t a, uint32_t c, float k) { uint32_t o = 0xff000000u; for (int s = 0; s < 24; s += 8) o |= (uint32_t)(((a >> s) & 255) * (1 - k) + ((c >> s) & 255) * k) << s; return o; }
+static inline uint32_t mossed(uint32_t c, float m, int s, float lit) { return m > .02f ? mix(c, shade(mossy, vary(mossy, s) * lit), clampf(m * 1.1f, 0, .92f)) : c; }
+
 EXPORT void render(void) {
     memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     // Rock, lighter where it meets the open.
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         int c = y * W + x; if (!rock[c]) continue;
         float k = vary(rock[c], rock_shade[c]);
-        if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f;
+        // Bark has no lit edge: a tree is the same to look at whether it's standing or in pieces.
+        if (rock[c] != timber) { if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f; }
         if (x && x < W - 1 && y && y < H - 1) k *= cracked(rock[c + 1] ? rock_r[c] : 0, rock[c + W] ? rock_d[c] : 0, rock[c - 1] ? rock_r[c - 1] : 0, rock[c - W] ? rock_d[c - W] : 0);
-        img[c] = shade(rock[c], k); damp[c] = rock_damp[c];
+        img[c] = mossed(shade(rock[c], k), rock_moss[c], rock_shade[c], 1.1f); damp[c] = rock_damp[c];
     }
-    for (int i = 0; i < g.n; i++) { img[g.cell[i]] = shade(g.mat[i], vary(g.mat[i], g.shade[i])); damp[g.cell[i]] = clampf(grain_full(i) * 1.15f, 0, 1); }
+    for (int i = 0; i < g.n; i++) { int c = g.cell[i], m = g.mat[i]; img[c] = m == leafy || m == straw ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i])); if (root_at[c] && root_at[c] != 255) img[c] = mix(img[c], shade(timber, .8f), .38f); damp[g.cell[i]] = clampf(grain_full(i) * 1.15f, 0, 1); }
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i]; const Lump* l = &o->k; float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0, u, v;
@@ -41,9 +45,21 @@ EXPORT void render(void) {
             float k, up = wood ? (T - B) * o->dc : (T - B) * o->dc + (L - R) * o->ds;
             if (wood) { uint32_t row = (v * 2654435761u) ^ (o->mat * 40503u); k = .86f + ((row >> 12) & 63) / 200.f + ((hsh >> 5) & 31) / 260.f; if (T || B) k *= .66f; if (dmg > .05f && fabsf(fabsf(lx - o->bx) - o->hw) < 1.5f && (hsh & 3) < 2) k *= 1 - dmg * .8f; }
             else k = .84f + ((hsh >> 5) & 63) / 190.f;
-            k *= 1 + .28f * clampf(up, -1, 1);
+            if (o->toned) { // cut from something fixed: it keeps the look it had there
+                float top = wood ? 0 : clampf(T * o->dc + L * o->ds, 0, 1); int T2 = v > 1 && !T && !l->px[v - 2][u];
+                k = vary(o->mat, o->tone[v][u]) * (1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
+            } else k *= 1 + .28f * clampf(up, -1, 1);
             k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
-            img[y * W + x] = shade(o->mat, k); damp[y * W + x] = o->damp[v][u];
+            img[y * W + x] = mossed(shade(o->mat, k), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f); damp[y * W + x] = o->damp[v][u];
+        }
+    }
+    // Leaves and grass, behind anything solid.
+    for (int c = 0; c < CELLS; c++) if (veg[c] && !img[c]) img[c] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f);
+    for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) {
+        const Body* o = &b[i]; int e = 24, u, v;
+        for (int y = clampi(o->dy - e, 0, H - 1); y <= clampi(o->dy + e, 0, H - 1); y++) for (int x = clampi(o->dx - e, 0, W - 1); x <= clampi(o->dx + e, 0, W - 1); x++) {
+            if (img[y * W + x]) continue; float dx = x + .5f - o->dx, dy = y + .5f - o->dy; u = floorf(dx * o->dc + dy * o->ds + LN / 2 + .002f); v = floorf(-dx * o->ds + dy * o->dc + LN / 2 + .002f);
+            if (u >= 0 && v >= 0 && u < LN && v < LN && o->leaf[v][u]) img[y * W + x] = plant_shade(leafy, o->leaf_tone[v][u], o->leaf_dry[v][u] / 255.f);
         }
     }
     // The liquid's thickness and how rough it is.

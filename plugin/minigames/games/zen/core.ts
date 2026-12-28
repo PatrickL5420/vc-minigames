@@ -5,6 +5,7 @@
 
 // Loads the compiled physics core and gives its calls names and types.
 
+import { kindNumbers, trees } from "./life";
 import { byName, materials, numbers } from "./materials";
 import type { Tool } from "./protocol";
 import { HEIGHT, paintWorld, WIDTH } from "./worlds";
@@ -26,6 +27,9 @@ interface Exports {
     liquid_ptr(): number;
     hand_set(x: number, y: number, down: number, inside: number): void;
     hand_tool(tool: number, m: number, size: number, upright: number): void;
+    hand_turn(angle: number): void;
+    set_kind(k: number, p: number, v: number): void;
+    plant_stat(k: number): number;
     hand_holding(): number;
     hand_over(): number;
     liquid_speed(): number;
@@ -40,7 +44,7 @@ export async function unpack(packed: string) {
     return WebAssembly.compile(wasm);
 }
 
-const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2 };
+const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3 };
 
 export class Core {
     readonly x: Exports;
@@ -53,6 +57,7 @@ export class Core {
         this.x = new WebAssembly.Instance(module, imports).exports as unknown as Exports;
         this.x._initialize?.();
         for (const m of materials) numbers(m).forEach((v, p) => this.x.set_mat(m.id, p, v));
+        trees.forEach((k, i) => kindNumbers(k).forEach((v, p) => this.x.set_kind(i, p, v)));
     }
 
     newWorld(name: string, seed: number) {
@@ -84,5 +89,5 @@ export class Core {
     }
 
     /** Whether anything is moving, or could be. */
-    get busy() { return this.x.world_stat(1) + this.x.world_stat(4) > 0 || this.x.world_stat(2) > 0; }
+    get busy() { return this.x.plant_stat(0) + this.x.plant_stat(1) > 0 || this.x.world_stat(1) + this.x.world_stat(4) > 0 || this.x.world_stat(2) > 0; }
 }

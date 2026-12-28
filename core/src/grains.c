@@ -23,6 +23,8 @@ static inline void place(int i, int c) { g.cell[i] = c; g_head[c] = i; g.x[i] = 
 static inline float bond(int i) { float s = grain_full(i); return s <= .06f || s >= 1 ? 0 : s < .3f ? (s - .06f) / .24f : s < .6f ? 1 : (1 - s) / .4f; }
 static inline float mud(int i) { return clampf((grain_full(i) - .7f) / .28f, 0, 1) * mat[g.mat[i]][P_SOFT]; }
 static inline float friction(int i) { return mat[g.mat[i]][P_FRICTION] * (1 + bond(i)) * (1 - mud(i)); }
+/** Roots hold on to the ground they've grown through. */
+static inline int rooted(int i) { return root_at[g.cell[i]] != 0; }
 
 enum { RUN = 8 };
 /** Whether friction fails to hold it: the ground drops away more steeply than tan(angle) = friction.
@@ -33,11 +35,11 @@ static int slips(int i, int x, int y, int d) {
     uint32_t spot = (x * 73856093u) ^ (y * 19349663u) ^ (g.shade[i] * 83492791u); spot ^= spot >> 13;
     // What's already moving is held less well than what's still.
     float hold = (fabsf(g.vx[i]) > 6 || fabsf(g.vy[i]) > 30 ? .85f : 1) * (.9f + (spot & 255) * (.25f / 255));
-    return drop > RUN * friction(i) * hold;
+    return drop > RUN * friction(i) * hold * (rooted(i) ? 2 : 1);
 }
 /** Damp ground can stand as a small cliff, up to a height set by how well it holds together. */
 static int stands(int i, int x, int y, int d) {
-    int tall = bond(i) * (4 + mat[g.mat[i]][P_COHESION] * .16f), n = 1;
+    int tall = bond(i) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i), n = 1;
     if (tall < 2 || fabsf(g.vx[i]) > 20 || empty(x, y + 1)) return 0;
     // A thin sliver has nothing behind it to lean on.
     int thick = 1; while (thick < 8 && !empty(x - thick * d, y)) thick++;
@@ -169,7 +171,7 @@ static float hit(int i, int x, int y, float v, int vertical) {
 }
 
 /** What's left of a speed once it has broken the material's hold on a grain. */
-static float break_away(int i, float speed) { float c = mat[g.mat[i]][P_COHESION] + 50 * bond(i) + 30 * mud(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
+static float break_away(int i, float speed) { float c = mat[g.mat[i]][P_COHESION] + 50 * bond(i) + 30 * mud(i) + 60 * rooted(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
 
 /** A grain landing on other grains at speed v. Two round things meet at an angle that depends on
  * how far off centre they are, and on a bed of grains that's down to chance. Along the line
@@ -203,6 +205,9 @@ static void move(int i) {
         g.vx[i] += ax; g.vy[i] += ay;
         liquid_push(g.x[i], g.y[i], -ax * rho, -ay * rho);
     }
+    // Light, flat things are held up by the air, which tips them this way and that.
+    float air = mat[g.mat[i]][P_AIR];
+    if (air > 0 && f < .05f && empty(x, y + 1)) { float q = expf(-air * DT); g.vx[i] = g.vx[i] * q + (rndf() - .5f) * air * 5; g.vy[i] *= q; }
     int supported = !empty(x, y + 1);
     g.vy[i] += GRAVITY * DT * weight;
     if (supported) { // friction with what it lies on
