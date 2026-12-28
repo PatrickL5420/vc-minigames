@@ -21,12 +21,16 @@ Copy `plugin/minigames` into Vencord's `src/userplugins/`, run `pnpm build`, and
 | `plugin/minigames/games/silt/generated/` | The compiled core and the background thread's code. Made by `npm run pack`; CI checks that it matches the source |
 | `core/` | Silt's physics in C, with [Box2D 3](https://box2d.org) |
 | `mockup/` | The plugin's window in an ordinary web page |
+| `web/` | The page Vercel publishes on every push, to try things in a browser. `?stats` shows timings |
 
 ```bash
 npm install
 ```
 ```bash
 npm run mockup
+```
+```bash
+npm run web
 ```
 ```bash
 npm test

@@ -1,6 +1,6 @@
 // Uses the mock-up like a person would, in a real browser, and checks that it behaves:
 // it pauses, cleans up after itself, leaves the keyboard alone, and keeps up.
-// Usage: node mockup/check.mjs [behaviour|speed|fallback]   (all of them without a name)
+// Usage: node mockup/check.mjs [behaviour|web|speed|fallback]   (all of them without a name)
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -70,6 +70,23 @@ const parts = {
         await p.screenshot({ path: shots + "busy.png" });
         assert.equal(busy.lost + calm.lost, 0);
         assert.ok(busy.step < 16, "a step takes longer than a frame");
+    },
+
+    async web(open) {
+        // What Vercel publishes, on a desktop and a phone.
+        for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 780 }]]) {
+            const p = await open("/web/?stats", viewport);
+            await p.waitForFunction(() => /fps/.test(document.getElementById("stats").textContent), null, { timeout: 20000 });
+            const r = await p.locator(".mgames-window").boundingBox();
+            assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= viewport.width && r.y + r.height <= viewport.height, `it doesn't fit on a ${name}: ${JSON.stringify(r)}`);
+            const cut = await p.locator(".mgames-window button").evaluateAll((all, right) => all.filter(b => b.getBoundingClientRect().right > right).map(b => b.textContent), r.x + r.width);
+            assert.deepEqual(cut, [], `buttons cut off on a ${name}`);
+            await p.screenshot({ path: shots + `web-${name}.png` });
+            await p.locator(".mgames-close").click();
+            await p.locator("#open").click();
+            assert.equal(await p.locator("canvas").count(), 1);
+        }
+        console.log("web: it fits, runs and opens again");
     },
 
     async fallback(open) {

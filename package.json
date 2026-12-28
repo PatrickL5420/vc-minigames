@@ -7,6 +7,7 @@
     "pack": "node scripts/pack.mjs",
     "check": "node scripts/pack.mjs --check",
     "test": "node --test core/test/*.test.mjs",
+    "web": "node web/build.mjs",
     "mockup": "node mockup/serve.mjs"
   },
   "devDependencies": { "esbuild": "0.25.9" }

@@ -21,6 +21,9 @@
 
 .mgames-header {
     display: flex;
+    width: 0; /* like the toolbar: never wider than the stage */
+    min-width: 100%;
+    box-sizing: border-box;
     align-items: center;
     padding: 6px 6px 6px 14px;
     cursor: move;
@@ -100,6 +103,7 @@
 
 .mgames-choice {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
 }
 
@@ -114,6 +118,7 @@
     background: none;
     color: var(--interactive-text-default, var(--text-default, #dfe0e2));
     font: inherit;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -159,4 +164,19 @@
 .mgames-launch:hover {
     background: var(--background-mod-strong, rgb(255 255 255 / 14%));
     color: var(--text-strong, #fff);
+}
+
+/* On a phone-sized page the header needs the room. */
+@media (max-width: 480px) {
+    .mgames-header {
+        padding-left: 10px;
+    }
+
+    .mgames-header .mgames-button {
+        padding: 0 5px;
+    }
+
+    .mgames-divider {
+        margin: 0 2px;
+    }
 }

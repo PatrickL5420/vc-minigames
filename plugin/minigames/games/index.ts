@@ -16,10 +16,16 @@ export interface Mounted {
     destroy(): void;
 }
 
+export interface MountOptions {
+    calm: boolean;
+    /** Asks the game to report how it's running, once a second. */
+    onStats?(stats: object): void;
+}
+
 export interface Game {
     id: string;
     name: string;
-    mount(stage: HTMLElement, toolbar: HTMLElement, header: HTMLElement, options: { calm: boolean; }): Mounted;
+    mount(stage: HTMLElement, toolbar: HTMLElement, header: HTMLElement, options: MountOptions): Mounted;
 }
 
 export const games: Game[] = [

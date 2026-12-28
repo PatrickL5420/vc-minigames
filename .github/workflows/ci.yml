@@ -44,6 +44,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci && npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: node mockup/check.mjs behaviour
+      - run: node mockup/check.mjs web
       - run: node mockup/check.mjs fallback
       # Timings on a shared machine without a graphics card: for comparing, not a limit.
       - run: node mockup/check.mjs speed

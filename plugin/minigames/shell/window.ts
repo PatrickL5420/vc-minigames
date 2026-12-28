@@ -6,7 +6,7 @@
 // The floating window. It decides when the game may run: only while it can be seen and
 // Discord is the window in use. Everything it adds to the page is undone by close().
 
-import { games, type Mounted } from "../games";
+import { games, type Mounted, type MountOptions } from "../games";
 import { el, icon } from "./dom";
 
 let current: { close(): void; } | undefined;
@@ -16,7 +16,7 @@ export const isOpen = () => !!current;
 export const closeWindow = () => current?.close();
 export const toggleWindow = () => current ? current.close() : void openWindow();
 
-export function openWindow(host: HTMLElement = document.body) {
+export function openWindow(host: HTMLElement = document.body, options: Omit<MountOptions, "calm"> = {}) {
     if (current) return;
     const gone = new AbortController(), { signal } = gone, game = games[0];
     const toolbar = el("div", { className: "mgames-toolbar" }), stage = el("div", { className: "mgames-stage" }), extra = el("div", { className: "mgames-choice" }), note = el("div", { className: "mgames-paused", hidden: true }, "Paused. Click to carry on.");
@@ -28,7 +28,7 @@ export function openWindow(host: HTMLElement = document.body) {
     host.append(root);
 
     const less = matchMedia("(prefers-reduced-motion: reduce)");
-    let mounted: Mounted | undefined = game.mount(stage, toolbar, extra, { calm: less.matches });
+    let mounted: Mounted | undefined = game.mount(stage, toolbar, extra, { ...options, calm: less.matches });
     less.addEventListener("change", () => mounted?.calm(less.matches), { signal });
 
     // Running or not.
