@@ -1,0 +1,104 @@
+name: CI
+
+# The physics tests, the window in a real browser, and the plugin built into Vencord together
+# with VoiceCaptions and checked against live Discord.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Weekly against the latest Vencord and Discord, to catch changes that break the plugin.
+  schedule:
+    - cron: "41 5 * * 2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Physics
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Install the compiler
+        run: sudo apt-get update -q && sudo apt-get install -qy clang-18 lld-18 wasi-libc libclang-rt-18-dev-wasm32
+      - name: Check the generated files match the source
+        run: CC=clang-18 npm run check
+      - name: Test
+        run: CC=clang-18 core/build.sh && npm test
+
+  window:
+    name: Window (browser)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: node mockup/check.mjs behaviour
+      - run: node mockup/check.mjs fallback
+      # Timings on a shared machine without a graphics card: for comparing, not a limit.
+      - run: node mockup/check.mjs speed
+        continue-on-error: true
+      - uses: actions/upload-artifact@v7
+        with: { name: screenshots, path: mockup/shots }
+
+  plugin:
+    name: Plugin with VoiceCaptions (live Discord)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: vc-minigames }
+      - uses: actions/checkout@v7
+        with: { repository: PatrickL5420/vc-captions, path: vc-captions }
+      - uses: actions/checkout@v7
+        with: { repository: Vendicated/Vencord, ref: main, path: vencord }
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: vencord/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: vencord/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: vencord
+
+      - name: Build on its own
+        working-directory: vencord
+        run: |
+          mkdir -p src/userplugins && cp -r ../vc-minigames/plugin/minigames src/userplugins/
+          pnpm exec tsc --noEmit
+          pnpm build
+          grep -q 'name:"Minigames"' dist/vencordDesktopRenderer.js
+
+      - name: Build with VoiceCaptions
+        working-directory: vencord
+        run: |
+          cp -r ../vc-captions/plugin/voiceCaptions src/userplugins/
+          pnpm exec tsc --noEmit
+          pnpm build
+          for p in Minigames VoiceCaptions; do grep -q "name:\"$p\"" dist/vencordDesktopRenderer.js || { echo "$p is missing"; exit 1; }; done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vencord-with-both-plugins
+          path: |
+            vencord/dist/*
+            !vencord/dist/*.map
+
+      # Vencord's own tester: loads Discord's web app and starts every plugin.
+      - name: Check against live Discord
+        working-directory: vencord
+        run: |
+          pnpm buildReporter
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          esbuild scripts/generateReport.ts > dist/report.mjs
+          CHROMIUM_BIN=/usr/bin/google-chrome node dist/report.mjs > report.md || true
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          grep -q "^## Bad Patches" report.md || { echo "the tester didn't finish"; cat report.md; exit 1; }
+          if grep -E "^- (Minigames|ServerListAPI)" report.md; then exit 1; fi

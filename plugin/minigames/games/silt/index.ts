@@ -1,0 +1,130 @@
+/*
+ * Minigames, a Vencord plugin
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Silt: a small living world. This file is what the window around it uses.
+
+import { createEngine } from "./engine";
+import { core } from "./generated/core";
+import { workerSource } from "./generated/worker";
+import { byName } from "./materials";
+import type { FromEngine, Stats, ToEngine, Tool } from "./protocol";
+import { HEIGHT, WIDTH } from "./worlds";
+
+export { materials } from "./materials";
+export type { Stats, Tool } from "./protocol";
+export { HEIGHT, WIDTH, worlds } from "./worlds";
+
+export interface SiltOptions {
+    world?: string;
+    seed?: number;
+    /** Fewer decorative effects, for people who ask their system for less motion. */
+    calm?: boolean;
+    /** Called when it can't run at all. */
+    onFail?(why: string): void;
+    onReady?(): void;
+    onStats?(s: Stats): void;
+    /** Run on the page instead of a background thread. Only for testing. */
+    onPage?: boolean;
+}
+
+export type Silt = ReturnType<typeof createSilt>;
+
+/** Puts a world into `host`. Nothing runs until run(true). */
+export function createSilt(host: HTMLElement, options: SiltOptions = {}) {
+    const doc = host.ownerDocument, view = doc.defaultView!;
+    let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
+    let running = false, dead = false, down = false, scale = 0, pixels = 2;
+    let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9 };
+
+    function hear(m: FromEngine) {
+        if (dead) return;
+        switch (m.type) {
+            case "ready": options.onReady?.(); break;
+            case "failed": if (threaded) begin(false); else options.onFail?.(m.why); break;
+            case "cursor": canvas.style.cursor = m.holding ? "grabbing" : m.over && tool.tool === "hand" ? "grab" : "crosshair"; break;
+            case "stats": options.onStats?.(m.stats); break;
+        }
+    }
+
+    let threaded = false;
+    function begin(inThread: boolean) {
+        end();
+        canvas?.remove();
+        canvas = doc.createElement("canvas");
+        canvas.className = "mgames-silt-canvas";
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", "Silt, a small world of sand, water, wood and stone to play with using the mouse");
+        host.append(canvas);
+        listen(canvas);
+        threaded = inThread;
+        if (inThread) {
+            const worker = new Worker(url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" })));
+            worker.onmessage = e => hear(e.data);
+            worker.onerror = e => { e.preventDefault(); hear({ type: "failed", why: e.message }); };
+            send = (m, t) => worker.postMessage(m, t ?? []);
+            end = () => { worker.terminate(); URL.revokeObjectURL(url); };
+        } else {
+            const engine = createEngine(hear);
+            send = m => void engine(m);
+            end = () => void engine({ type: "stop" });
+        }
+        const surface = inThread ? canvas.transferControlToOffscreen() : canvas;
+        fit(true);
+        send({ type: "start", canvas: surface, core, scale, seed: options.seed ?? Math.floor(Math.random() * 2 ** 31), world: options.world ?? "valley", calm: !!options.calm }, inThread ? [surface as OffscreenCanvas] : undefined);
+        send(tool);
+        if (options.onStats) send({ type: "stats", on: true });
+        send({ type: "run", running });
+    }
+
+    /** Whole screen dots per pixel, so nothing is blurred whatever the display's scaling. */
+    function fit(quiet = false) {
+        const ratio = view.devicePixelRatio || 1, s = Math.max(1, Math.round(pixels * ratio));
+        canvas.style.width = `${WIDTH * s / ratio}px`;
+        canvas.style.height = `${HEIGHT * s / ratio}px`;
+        if (s !== scale) { scale = s; if (!quiet) send({ type: "scale", scale }); }
+    }
+
+    function listen(c: HTMLCanvasElement) {
+        const tell = (e: PointerEvent, inside: boolean) => {
+            const r = c.getBoundingClientRect();
+            send({ type: "pointer", x: (e.clientX - r.left) / r.width * WIDTH, y: (e.clientY - r.top) / r.height * HEIGHT, down, inside });
+        };
+        c.onpointerdown = e => {
+            if (e.button || !running) return;
+            down = true;
+            c.setPointerCapture(e.pointerId);
+            tell(e, true);
+        };
+        c.onpointermove = e => { if (running) tell(e, true); };
+        c.onpointerup = c.onpointercancel = e => { if (e.button <= 0 && down) { down = false; tell(e, true); } };
+        c.onpointerleave = e => { if (!down) tell(e, false); };
+    }
+
+    try { begin(!options.onPage && typeof OffscreenCanvas !== "undefined"); } catch { begin(false); }
+    const resized = () => fit();
+    view.addEventListener("resize", resized);
+
+    return {
+        run(on: boolean) {
+            if (running === on || dead) return;
+            running = on;
+            if (!on && down) { down = false; send({ type: "pointer", x: 0, y: 0, down: false, inside: false }); }
+            send({ type: "run", running });
+        },
+        tool(kind: Tool, material: string | null, size: number) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size }); },
+        /** Screen pixels per world pixel. */
+        size(n: number) { pixels = n; fit(); },
+        newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) { send({ type: "world", world, seed }); },
+        calm(on: boolean) { send({ type: "calm", calm: on }); },
+        get threaded() { return threaded; },
+        destroy() {
+            if (dead) return;
+            dead = true;
+            view.removeEventListener("resize", resized);
+            end();
+            canvas.remove();
+        }
+    };
+}

@@ -1,0 +1,120 @@
+// The physics, checked without a screen. Each test is a small experiment.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { id, run, world, xy } from "./lib.mjs";
+
+const floor = put => put(0, 190, 320, 200, "Bedrock");
+const wood = id("Wood");
+const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone"];
+const kept = c => { for (const m of all) assert.equal(c.amount(id(m)), c.count_poured(id(m)) - c.count_removed(id(m)), `${m} was made or lost`); assert.equal(c.count_bad(), 0); };
+const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1); run(c, 1); } };
+const drop = (c, x, y) => { c.hand_tool(1, wood, 9); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, y, 50); run(c, 20); c.hand_set(x, y, 0, 1); run(c, 90); };
+const post = (c, x, ground) => {
+    c.hand_tool(1, wood, 9); c.hand_set(x, 60, 1, 1); run(c, 20); c.hand_set(x, 60, 0, 1); run(c, 1);
+    c.hand_tool(0, 0, 9); c.hand_set(x + 20, 60, 1, 1); run(c, 1);
+    drag(c, x + 20, 60, x, ground - 60, 40); run(c, 120); drag(c, x, ground - 60, x, ground - 42, 60); c.hand_set(x, ground - 42, 0, 1); run(c, 90);
+};
+
+for (const [m, low, high] of [["Sand", 20, 36], ["Dirt", 24, 42]]) test(`${m.toLowerCase()} makes a pile of a believable slope, then rests`, () => {
+    const c = world(floor);
+    c.hand_tool(1, id(m), 4);
+    for (let i = 0; i < 900; i++) { c.hand_set(160, 60, i < 700 ? 1 : 0, 1); run(c, 1); }
+    const n = c.world_stat(0), [x, y] = xy(c, "grains", n), top = new Float32Array(320).fill(190);
+    for (let i = 0; i < n; i++) top[x[i] | 0] = Math.min(top[x[i] | 0], y[i]);
+    const peak = Math.min(...top.slice(150, 170)), at = (part, l = 160) => { while (l > 0 && top[l] < 190 - (190 - peak) * part) l--; return l; };
+    const slope = Math.atan((top[at(.2)] - top[at(.8)]) / (at(.8) - at(.2))) * 180 / Math.PI;
+    assert.ok(slope > low && slope < high, `slope ${slope.toFixed(0)}°`);
+    assert.equal(c.world_stat(1), 0, "still awake");
+    kept(c);
+});
+
+test("a resting pile wakes when it's dug into, and only near the hole", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Sand"); });
+    run(c, 120);
+    assert.ok(c.world_stat(1) < 200, `${c.world_stat(1)} awake before`);
+    c.hand_tool(2, 0, 9);
+    for (let i = 0; i < 40; i++) { c.hand_set(160, 155, 1, 1); run(c, 1); }
+    const awake = c.world_stat(1);
+    assert.ok(awake > 50 && awake < 4000, `${awake} awake`);
+    c.hand_set(160, 155, 0, 0); run(c, 300);
+    assert.ok(c.world_stat(1) < 100, `${c.world_stat(1)} awake after`);
+    kept(c);
+});
+
+test("water finds its level through a tunnel", () => {
+    const c = world(put => { put(0, 0, 320, 200, "Bedrock"); put(40, 20, 100, 180, null); put(220, 20, 280, 180, null); put(40, 165, 280, 180, null); put(40, 60, 100, 180, "Water"); put(100, 165, 280, 180, "Water"); });
+    run(c, 600);
+    // It sloshes, so take the average over a while.
+    let left = 0, right = 0;
+    for (let k = 0; k < 90; k++) { run(c, 10); const [x] = xy(c, "drops", c.world_stat(2)); for (const v of x) if (v < 100) left++; else if (v > 220) right++; }
+    assert.ok(Math.abs(left - right) / (left + right) < .12, `${left} against ${right}`);
+    kept(c);
+});
+
+test("still water stays still", () => {
+    const c = world(put => { floor(put); put(0, 120, 20, 190, "Bedrock"); put(300, 120, 320, 190, "Bedrock"); put(20, 140, 300, 190, "Water"); });
+    run(c, 900);
+    assert.ok(c.liquid_speed() < 12, `${c.liquid_speed().toFixed(1)} px/s`);
+});
+
+test("wood floats, stone sinks, and nothing is lost in a dam break", () => {
+    const c = world(put => { floor(put); put(0, 90, 120, 190, "Water"); });
+    const log = c.place_log(200, 180, 0, 44, wood), stone = c.place_block(260, 180, 0, 6, 5, id("Stone"));
+    run(c, 1200);
+    assert.ok(c.body_get(log, 1) < 168, `log at ${c.body_get(log, 1).toFixed(0)}`);
+    assert.ok(c.body_get(stone, 1) > 180, `stone at ${c.body_get(stone, 1).toFixed(0)}`);
+    kept(c);
+});
+
+test("a plank bridge bends under sand, then snaps", () => {
+    const c = world(put => { floor(put); put(0, 120, 110, 190, "Bedrock"); put(200, 120, 320, 190, "Bedrock"); });
+    c.place_log(155, 115, 0, 120, wood);
+    run(c, 100);
+    const level = c.body_get(5, 1), whole = c.link_count(0);
+    c.hand_tool(1, id("Sand"), 8);
+    let sag = 0, broke = 0;
+    for (let i = 0; i < 900 && !broke; i++) { c.hand_set(155, 40, 1, 1); run(c, 1); if (c.link_count(0) < whole) broke = c.world_stat(0); else sag = c.body_get(5, 1) - level; }
+    assert.ok(sag > 5, `sagged ${sag.toFixed(1)} px`);
+    assert.ok(broke > 400, `broke under ${broke} grains`);
+    kept(c);
+});
+
+for (const ground of ["Bedrock", "Sand", "Dirt"]) test(`wood dropped on ${ground.toLowerCase()} sticks, and builds into one object`, () => {
+    const c = world(put => { floor(put); put(0, 170, 320, 190, ground); });
+    run(c, 60);
+    post(c, 120, 170); post(c, 156, 170);
+    assert.ok(c.link_count(2) >= 2, "posts aren't fixed to the ground");
+    drop(c, 138, 118);
+    assert.ok(c.link_count(1) >= 2, "the roof isn't joined to both posts");
+    const top = c.body_get(9, 1);
+    run(c, 1200);
+    assert.ok(top < 140 && Math.abs(c.body_get(9, 1) - top) < 6, `roof moved from ${top.toFixed(0)} to ${c.body_get(9, 1).toFixed(0)}`);
+    // Pulled hard, it tears loose.
+    c.hand_tool(0, 0, 9);
+    const x = c.body_get(9, 0), y = c.body_get(9, 1), fixed = c.link_count(2);
+    c.hand_set(x, y, 1, 1); run(c, 2); drag(c, x, y, 280, 40, 50); run(c, 60);
+    assert.ok(c.link_count(2) < fixed, "nothing tore loose");
+    kept(c);
+});
+
+test("wood nobody put down doesn't stick", () => {
+    const c = world(floor);
+    c.place_log(160, 150, .2, 44, wood);
+    run(c, 300);
+    assert.equal(c.link_count(2), 0);
+});
+
+test("random use for two minutes: nothing lost, nothing out of place", () => {
+    const c = world(put => { floor(put); put(0, 150, 140, 190, "Dirt"); put(140, 160, 260, 190, "Water"); put(260, 140, 320, 190, "Sand"); });
+    let s = 99; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone"].map(id);
+    for (let k = 0; k < 240; k++) {
+        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .8 ? 1 : 2, pour[Math.floor(r() * 5)], 4 + r() * 14);
+        const dx = (r() - .5) * 200, dy = (r() - .5) * 200, n = 5 + Math.floor(r() * 20); drag(c, x, y, x + dx, y + dy, n); c.hand_set(x + dx, y + dy, 0, r() < .8 ? 1 : 0); run(c, 30 - n);
+    }
+    kept(c);
+});
+
+test("the same seed and the same use give the same world", () => {
+    const go = () => { const c = world(put => { floor(put); put(40, 60, 120, 120, "Sand"); put(150, 100, 250, 190, "Water"); }, 3); c.place_log(200, 60, .3, 44, wood); run(c, 200); return [c.body_get(0, 0), c.liquid_speed(), ...xy(c, "grains", 50)[0]]; };
+    assert.deepEqual(go(), go());
+});

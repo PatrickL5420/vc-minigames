@@ -1,0 +1,122 @@
+/*
+ * Minigames, a Vencord plugin
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Runs the world: steps the core 60 times a second and draws it. The same code runs in a
+// background thread, or on the page if a thread can't be started.
+
+import { Core, unpack } from "./core";
+import type { FromEngine, Stats, ToEngine, Tool } from "./protocol";
+import { createRenderer } from "./render/gl";
+import { HEIGHT, WIDTH } from "./worlds";
+
+const STEP = 1000 / 60;
+
+export function createEngine(send: (m: FromEngine) => void) {
+    let core: Core | undefined, renderer: ReturnType<typeof createRenderer> | undefined, canvas: OffscreenCanvas | HTMLCanvasElement | undefined;
+    let running = false, stopped = false, calm = false, frame = 0, last = 0, owed = 0, quiet = 0, redraw = true;
+    let tool: { tool: Tool; material: number; size: number; } = { tool: "hand", material: 0, size: 9 };
+    const hand = { x: WIDTH / 2, y: HEIGHT / 2, down: false, inside: false };
+    let cursor = "";
+    // Presses and releases that come within one step must both be seen.
+    const presses: boolean[] = [];
+
+    let statsOn = false, statsAt = 0;
+    const steps: number[] = [], draws: number[] = [];
+    const at = (list: number[], q: number) => list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length * q)] : 0;
+
+    function setScale(scale: number) {
+        if (!canvas) return;
+        canvas.width = WIDTH * scale;
+        canvas.height = HEIGHT * scale;
+        redraw = true;
+    }
+
+    function tick(now: number) {
+        frame = 0;
+        if (!running || stopped || !core || !renderer) return;
+        frame = requestAnimationFrame(tick);
+        let passed = last ? now - last : STEP;
+        last = now;
+        // Screens that refresh "about" 60 times a second get exactly one step per frame.
+        if (Math.abs(passed - STEP) < 2.5) passed = STEP;
+        // If the computer can't keep up, the world slows down instead of skipping.
+        owed = Math.min(owed + passed, STEP * 2);
+
+        let stepped = false;
+        while (owed >= STEP - .01) {
+            owed -= STEP;
+            const down = presses.length ? presses.shift()! : hand.down;
+            // A world where nothing moves and nobody is touching it costs nothing.
+            quiet = core.busy || down || hand.inside ? 0 : quiet + 1;
+            if (quiet > 30) continue;
+            const from = performance.now();
+            core.x.hand_set(hand.x, hand.y, down ? 1 : 0, hand.inside ? 1 : 0);
+            core.x.world_step();
+            if (statsOn) steps.push(performance.now() - from);
+            stepped = true;
+        }
+        if (stepped || redraw) {
+            const from = performance.now(), { image, liquid } = core.draw();
+            renderer.draw(image, liquid, { x: hand.x, y: hand.y, radius: hand.inside || hand.down ? tool.size * (tool.tool === "pour" ? .55 : 1) : 0, down: hand.down }, calm);
+            if (statsOn) draws.push(performance.now() - from);
+            redraw = false;
+        }
+        const over = hand.inside ? core.x.hand_over() : 0, holding = core.x.hand_holding();
+        if (cursor !== (cursor = `${over}${holding}`)) send({ type: "cursor", over, holding });
+        if (statsOn && now - statsAt > 1000) {
+            const s = (k: number) => core!.x.world_stat(k);
+            const stats: Stats = { step: at(steps, .5), step95: at(steps, .95), draw: at(draws, .5), fps: Math.round(draws.length * 1000 / (now - statsAt)), grains: s(0), awake: s(1), drops: s(2), solids: s(3), lost: core.lost() };
+            if (statsAt) send({ type: "stats", stats });
+            statsAt = now; steps.length = draws.length = 0;
+        }
+    }
+
+    const wake = () => { if (running && !stopped && !frame && core) { last = 0; owed = 0; frame = requestAnimationFrame(tick); } };
+
+    return async function receive(m: ToEngine) {
+        switch (m.type) {
+            case "start":
+                try {
+                    canvas = m.canvas;
+                    calm = m.calm;
+                    setScale(m.scale);
+                    renderer = createRenderer(canvas);
+                    const made = new Core(await unpack(m.core));
+                    if (stopped) return;
+                    made.newWorld(m.world, m.seed);
+                    made.tool(tool.tool, tool.material, tool.size);
+                    core = made;
+                    send({ type: "ready" });
+                    wake();
+                } catch (e) {
+                    send({ type: "failed", why: String(e) });
+                }
+                break;
+            case "pointer":
+                hand.x = m.x; hand.y = m.y; hand.inside = m.inside;
+                if (m.down !== hand.down) { hand.down = m.down; presses.push(m.down); }
+                break;
+            case "tool":
+                tool = m;
+                core?.tool(m.tool, m.material, m.size);
+                break;
+            case "scale": setScale(m.scale); break;
+            case "calm": calm = m.calm; redraw = true; break;
+            case "run":
+                running = m.running;
+                if (running) wake();
+                else { cancelAnimationFrame(frame); frame = 0; }
+                break;
+            case "world": core?.newWorld(m.world, m.seed); quiet = 0; redraw = true; break;
+            case "stats": statsOn = m.on; statsAt = 0; break;
+            case "stop":
+                stopped = true;
+                cancelAnimationFrame(frame);
+                renderer?.destroy();
+                core = renderer = canvas = undefined;
+                break;
+        }
+    };
+}

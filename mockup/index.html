@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Minigames mock-up</title>
+<!-- A stand-in for Discord: same colours and layout, none of its code. -->
+<style>
+:root { --background-base-lower:#1a1a1e; --background-base-low:#202024; --background-surface-high:#242429; --border-subtle:rgb(151 151 159/12%); --text-default:#dfe0e2; --text-strong:#fbfbfb; --text-muted:#94959c; --interactive-text-default:#aaabb1; --interactive-text-hover:#fbfbfb; --interactive-text-active:#fbfbfb; --interactive-background-hover:rgb(151 151 159/8%); --interactive-background-selected:rgb(151 151 159/20%); --control-primary-background-default:#5865f2; --font-primary:"gg sans","Noto Sans","Helvetica Neue",Arial,sans-serif; --radius-sm:8px; --radius-md:12px; }
+:root.light { --background-base-lower:#fbfbfb; --background-base-low:#f3f3f4; --background-surface-high:#fff; --border-subtle:rgb(151 151 159/28%); --text-default:#2f3035; --text-strong:#070709; --text-muted:#6a6b73; --interactive-text-default:#5c5d64; --interactive-text-hover:#070709; --interactive-text-active:#070709; }
+body { margin:0; height:100vh; display:grid; grid-template-columns:72px 260px 1fr; background:var(--background-base-lower); color:var(--text-default); font:15px var(--font-primary); }
+nav { padding-top:12px; } nav i { display:block; width:40px; height:40px; margin:0 auto 8px; border-radius:12px; background:rgb(151 151 159/18%); }
+aside { background:var(--background-base-low); padding:16px; border-right:1px solid var(--border-subtle); } aside p { color:var(--text-muted); margin:10px 4px; }
+main { padding:20px; } main p { margin:0 0 16px; color:var(--text-muted); max-width:60ch; }
+</style>
+<link rel="stylesheet" href="/styles.css">
+<nav><button class="mgames-launch" id="launch" aria-label="Minigames">≈</button><i></i><i></i><i></i></nav>
+<aside><b>Voice channels</b><p>General</p><p>Late night</p><p>Music</p></aside>
+<main><p>Mock-up: this isn't Discord. Only the window and the world inside it are the real thing.</p><p id="stats"></p></main>
+<script type="module" src="/mockup.js"></script></html>

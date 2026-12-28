@@ -1,0 +1,88 @@
+/*
+ * Minigames, a Vencord plugin
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Loads the compiled physics core and gives its calls names and types.
+
+import { byName, materials, numbers } from "./materials";
+import type { Tool } from "./protocol";
+import { HEIGHT, paintWorld, WIDTH } from "./worlds";
+
+interface Exports {
+    memory: WebAssembly.Memory;
+    _initialize?(): void;
+    set_seed(seed: number): void;
+    set_mat(m: number, p: number, v: number): void;
+    map_ptr(): number;
+    world_load(): void;
+    world_step(): void;
+    world_stat(k: number): number;
+    amount(m: number): number;
+    count_poured(m: number): number;
+    count_removed(m: number): number;
+    render(): void;
+    image_ptr(): number;
+    liquid_ptr(): number;
+    hand_set(x: number, y: number, down: number, inside: number): void;
+    hand_tool(tool: number, m: number, size: number): void;
+    hand_holding(): number;
+    hand_over(): number;
+    liquid_speed(): number;
+    place_log(x: number, y: number, a: number, len: number, m: number): number;
+    place_block(x: number, y: number, a: number, hw: number, hh: number, m: number): number;
+}
+
+/** Unpacks the core from the generated file: base64 of gzip. */
+export async function unpack(packed: string) {
+    const bytes = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
+    const wasm = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    return WebAssembly.compile(wasm);
+}
+
+const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2 };
+
+export class Core {
+    readonly x: Exports;
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; };
+
+    constructor(module: WebAssembly.Module) {
+        // Box2D's library code mentions files and never uses them.
+        const imports: Record<string, Record<string, () => number>> = {};
+        for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ??= {})[i.name] = () => 0;
+        this.x = new WebAssembly.Instance(module, imports).exports as unknown as Exports;
+        this.x._initialize?.();
+        for (const m of materials) numbers(m).forEach((v, p) => this.x.set_mat(m.id, p, v));
+    }
+
+    newWorld(name: string, seed: number) {
+        const { x } = this;
+        x.set_seed(seed);
+        paintWorld(name, seed, new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT), () => x.world_load(), {
+            log: (px, py, a, len) => void x.place_log(px, py, a, len, byName("Wood").id),
+            stone: (px, py, a, hw, hh) => void x.place_block(px, py, a, hw, hh, byName("Stone").id)
+        });
+    }
+
+    tool(tool: Tool, material: number, size: number) { this.x.hand_tool(TOOLS[tool], material, size); }
+
+    /** Draws the world and returns the picture (two dots per pixel) and the liquid map (one). */
+    draw() {
+        const { x } = this;
+        x.render();
+        if (this.views?.buffer !== x.memory.buffer) this.views = {
+            buffer: x.memory.buffer,
+            image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 16),
+            liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4)
+        };
+        return this.views;
+    }
+
+    /** Matter that is neither in the world nor accounted for. */
+    lost() {
+        return materials.reduce((t, m) => t + Math.abs(this.x.count_poured(m.id) - this.x.count_removed(m.id) - this.x.amount(m.id)), 0);
+    }
+
+    /** Whether anything is moving, or could be. */
+    get busy() { return this.x.world_stat(1) + this.x.world_stat(4) > 0 || this.x.world_stat(2) > 0; }
+}

@@ -1,0 +1,14 @@
+// One step of the world. The order is: your hand, water, grains, solids.
+#include "silt.h"
+EXPORT void world_step(void) { hand_step(); liquid_step(); grains_step(); solids_step(); }
+EXPORT int world_stat(int k) { switch (k) { case 0: return g.n; case 1: return awake_grains; case 2: return d.n; case 3: { int n = 0; for (int i = 0; i < body_top; i++) n += b[i].used; return n; } case 4: { int n = 0; for (int i = 0; i < body_top; i++) n += b[i].used && b[i].awake; return n; } } return 0; }
+// Putting solids into a new world, and looking at what is there.
+EXPORT int place_log(float x, float y, float a, float len, int m) { int i = log_add(x, y, a, len, m); solids_raster(); return i; }
+EXPORT int place_block(float x, float y, float a, float hw, float hh, int m) { int i = body_add(x, y, a, hw, hh, m, 0); solids_raster(); return i; }
+EXPORT float body_get(int i, int k) { const Body* o = &b[i]; if (!o->used) return NAN; switch (k) { case 0: return o->x; case 1: return o->y; case 2: return atan2f(o->s, o->c); case 3: return o->vx; case 4: return o->vy; } return 0; }
+EXPORT float* grains_x(void) { return g.x; }
+EXPORT float* grains_y(void) { return g.y; }
+EXPORT float* drops_x(void) { return d.x; }
+EXPORT float* drops_y(void) { return d.y; }
+/** Average speed of the liquid, px/s. */
+EXPORT float liquid_speed(void) { float e = 0; for (int i = 0; i < d.n; i++) e += d.vx[i] * d.vx[i] + d.vy[i] * d.vy[i]; return d.n ? sqrtf(e / d.n) : 0; }

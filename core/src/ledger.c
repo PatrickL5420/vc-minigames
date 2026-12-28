@@ -1,0 +1,60 @@
+// The world's books: everything that enters or leaves is counted, so it can be checked.
+#include "silt.h"
+float mat[MAX_MATS][P_COUNT];
+int poured[MAX_MATS], removed[MAX_MATS];
+uint8_t rock[CELLS], rock_shade[CELLS], resting[CELLS];
+static uint32_t seed = 1;
+uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+float rndf(void) { return (rnd() & 0xffffff) / 16777216.f; }
+
+EXPORT void set_seed(uint32_t s) { seed = s ? s : 1; }
+EXPORT void set_mat(int m, int p, float v) { if (m > 0 && m < MAX_MATS && p >= 0 && p < P_COUNT) mat[m][p] = v; }
+
+static uint8_t map[CELLS];
+EXPORT uint8_t* map_ptr(void) { return map; }
+
+void world_clear(void) {
+    grains_clear(); liquid_clear(); solids_clear(); hand_clear();
+    memset(rock, 0, sizeof rock); memset(resting, 0, sizeof resting);
+    memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed);
+}
+
+static int filled(int x, int y) { if (x < 0 || x >= W || y >= H) return 1; int k = (int)mat[map[y * W + x]][P_KIND]; return k == KIND_ROCK || k == KIND_GRAIN; }
+
+/** Starts a world from a picture of materials (map_ptr), one per pixel. */
+EXPORT void world_load(void) {
+    world_clear();
+    for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
+        int c = y * W + x, m = map[c], k = (int)mat[m][P_KIND];
+        if (!m) continue;
+        if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rnd() & 255; poured[m]++; ground_changed(x, y); }
+        else if (k == KIND_GRAIN) {
+            int i = grain_add(x + .5f + (rndf() - .5f) * .3f, y + .5f + (rndf() - .5f) * .3f, m);
+            // Ground that is well supported is already at rest; the rest finds its own slope.
+            if (i >= 0 && filled(x - 1, y + 1) && filled(x, y + 1) && filled(x + 1, y + 1)) grain_rest(i);
+        }
+        else if (k == KIND_LIQUID) drop_add(x + .5f + (rndf() - .5f) * .2f, y + .5f + (rndf() - .5f) * .2f, m);
+    }
+}
+
+/** How much of a material is in the world now, in px. */
+EXPORT float amount(int m) {
+    float t = 0;
+    int k = (int)mat[m][P_KIND];
+    if (k == KIND_ROCK) for (int i = 0; i < CELLS; i++) t += rock[i] == m;
+    if (k == KIND_GRAIN) for (int i = 0; i < g.n; i++) t += g.mat[i] == m;
+    if (k == KIND_LIQUID) for (int i = 0; i < d.n; i++) if (d.mat[i] == m) t += d.mass[i];
+    if (k == KIND_BODY) for (int i = 0; i < body_top; i++) if (b[i].used && b[i].mat == m) t++;
+    return t;
+}
+EXPORT int count_poured(int m) { return poured[m]; }
+EXPORT int count_removed(int m) { return removed[m]; }
+
+/** Anything that isn't a number, outside the world or inside rock: should always be 0. */
+EXPORT int count_bad(void) {
+    int bad = 0;
+    for (int i = 0; i < g.n; i++) { float x = g.x[i], y = g.y[i]; if (!(x >= 0 && x <= W && y >= 0 && y <= H)) bad++; else if (rock[clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1)]) bad++; }
+    for (int i = 0; i < d.n; i++) { float x = d.x[i], y = d.y[i]; if (!(x >= 0 && x <= W && y >= 0 && y <= H)) bad++; else if (rock[clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1)]) bad++; }
+    for (int i = 0; i < body_top; i++) if (b[i].used && !(b[i].x > -5 && b[i].x < W + 5 && b[i].y > -5 && b[i].y < H + 5)) bad++;
+    return bad;
+}

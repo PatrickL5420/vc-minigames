@@ -1,1 +1,37 @@
 # vc-minigames
+
+A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics toys to play with inside Discord while you're in voice. No scores, no goals, no accounts, no network. Everything works with the left mouse button or by just moving the mouse.
+
+**Silt** is the first: a small world of sand, dirt, water, wood and stone where every pixel is physically simulated. It's built in stages, described in [docs/silt-plan.md](docs/silt-plan.md). Stage 1, matter in motion, is done.
+
+- **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs water.
+- **Wood** you put down sticks to the ground or wood it lands on, as one object. Hold a log by its end to stand it up, or by its middle to lay it flat. Pull hard enough and it breaks.
+- **Sand, Dirt, Water, Wood, Stone:** hold to pour. **Remove** takes matter away.
+- It stops completely while hidden, closed or when Discord isn't the window in use.
+
+## Use it
+
+Copy `plugin/minigames` into Vencord's `src/userplugins/`, run `pnpm build`, and turn on **Minigames** in Vencord's plugin settings. It is off by default and needs nothing installed. It opens from the button above the server list, or from the Vencord toolbox.
+
+## Work on it
+
+| | |
+|---|---|
+| `plugin/minigames/` | The whole plugin: `shell/` is the window, `games/` has one folder per game |
+| `plugin/minigames/games/silt/generated/` | The compiled core and the background thread's code. Made by `npm run pack`; CI checks that it matches the source |
+| `core/` | Silt's physics in C, with [Box2D 3](https://box2d.org) |
+| `mockup/` | The plugin's window in an ordinary web page |
+
+```bash
+npm install
+```
+```bash
+npm run mockup
+```
+```bash
+npm test
+```
+
+After changing `core/`, or anything the thread uses, run `npm run pack`. That needs clang and lld with wasm support; on Ubuntu 24.04: `apt install clang lld wasi-libc libclang-rt-18-dev-wasm32`. Changes to materials or worlds only need `npm run pack -- --worker`, which needs no compiler.
+
+GPL-3.0-or-later. Box2D is MIT: see [LICENSES.md](plugin/minigames/games/silt/LICENSES.md).

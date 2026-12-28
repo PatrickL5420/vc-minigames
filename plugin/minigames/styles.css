@@ -1,0 +1,158 @@
+/* Minigames. Colours are Discord's own theme variables, so it follows the theme; the values
+   after the commas are only used if Discord renames one. */
+.mgames-window {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 998; /* over the app; under VoiceCaptions' panel (1000), pop-ups and menus */
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    max-width: 100vw;
+    border: 1px solid var(--border-subtle, rgb(255 255 255 / 10%));
+    border-radius: var(--radius-md, 12px);
+    overflow: clip;
+    background: var(--background-surface-high, #242429);
+    box-shadow: var(--shadow-high, 0 12px 36px rgb(0 0 0 / 45%));
+    color: var(--text-default, #dfe0e2);
+    font: 500 14px/18px var(--font-primary, sans-serif);
+    user-select: none;
+    -webkit-app-region: no-drag;
+}
+
+.mgames-header {
+    display: flex;
+    align-items: center;
+    padding: 6px 6px 6px 14px;
+    cursor: move;
+    touch-action: none;
+}
+
+.mgames-title {
+    flex: 1;
+    color: var(--text-strong, #fbfbfb);
+    font-weight: 600;
+}
+
+.mgames-frame {
+    position: relative;
+    line-height: 0;
+}
+
+.mgames-stage {
+    min-width: 320px;
+    min-height: 200px;
+    background: #0e1019;
+}
+
+.mgames-silt-canvas {
+    display: block;
+    image-rendering: pixelated;
+    touch-action: none;
+}
+
+.mgames-paused {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(8 9 16 / 45%);
+    color: #fff;
+    line-height: 18px;
+    pointer-events: none;
+}
+
+.mgames-paused[hidden],
+.mgames-choice[hidden] {
+    display: none;
+}
+
+.mgames-message,
+.mgames-detail {
+    max-width: 420px;
+    margin: 24px;
+    line-height: 20px;
+    color: #dfe0e2;
+}
+
+.mgames-detail {
+    opacity: .6;
+    font-size: 12px;
+}
+
+.mgames-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 4px;
+    width: 0; /* as wide as the stage, wrapping instead of stretching the window */
+    min-width: 100%;
+    box-sizing: border-box;
+    padding: 8px;
+}
+
+.mgames-gap {
+    flex: 1;
+}
+
+.mgames-choice {
+    display: flex;
+    gap: 2px;
+}
+
+.mgames-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    background: none;
+    color: var(--interactive-text-default, var(--text-default, #dfe0e2));
+    font: inherit;
+    cursor: pointer;
+}
+
+.mgames-button:hover {
+    background: var(--interactive-background-hover, rgb(255 255 255 / 6%));
+    color: var(--interactive-text-hover, #fff);
+}
+
+.mgames-button[aria-pressed="true"] {
+    background: var(--interactive-background-selected, rgb(255 255 255 / 12%));
+    color: var(--interactive-text-active, #fff);
+}
+
+.mgames-button:focus-visible,
+.mgames-launch:focus-visible {
+    outline: 2px solid var(--control-primary-background-default, #5865f2);
+    outline-offset: -2px;
+}
+
+.mgames-close {
+    padding: 0 7px;
+}
+
+.mgames-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+}
+
+.mgames-launch {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin: 0 auto 8px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--background-mod-subtle, rgb(255 255 255 / 6%));
+    color: var(--icon-default, #c4c5c9);
+    cursor: pointer;
+}
+
+.mgames-launch:hover {
+    background: var(--background-mod-strong, rgb(255 255 255 / 14%));
+    color: var(--text-strong, #fff);
+}

@@ -1,0 +1,128 @@
+/*
+ * Minigames, a Vencord plugin
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Draws the core's picture with WebGL2: solids as they are, the liquid as one smooth surface.
+
+import { byName } from "../materials";
+import { HEIGHT, WIDTH } from "../worlds";
+
+const VERTEX = `#version 300 es
+out vec2 uv;
+void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; uv = p; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0, 1); }`;
+
+const FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 color;
+uniform sampler2D image, liquid;
+uniform vec3 water, hand;   // hand: x, y, radius (px), 0 = hidden
+uniform float down, shimmer;
+const float edge = .23; // how thick the liquid is at its surface
+const vec2 size = vec2(${WIDTH}, ${HEIGHT});
+
+// The liquid's thickness here. Ground and solids hold no liquid, so they are left out of the
+// average; without that, water would look thin along every wall.
+vec2 depth(vec2 p) {
+    vec2 t = vec2(0); float open = 0.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec4 s = texture(liquid, (p + vec2(i, j) * .9) / size); float w = (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.);
+        t += s.rg * w; open += w * (1. - s.b * .85);
+    }
+    return t / max(open, 3.);
+}
+
+// The same, quicker and rougher: enough to tell which way the surface faces.
+float rough(vec2 p) {
+    vec4 a = texture(liquid, (p + vec2(.7, .7)) / size), b = texture(liquid, (p + vec2(-.7, .7)) / size), c = texture(liquid, (p + vec2(.7, -.7)) / size), d = texture(liquid, (p + vec2(-.7, -.7)) / size);
+    return (a.r + b.r + c.r + d.r) / max(4. - (a.b + b.b + c.b + d.b) * .85, .8);
+}
+
+void main() {
+    vec2 p = uv * size;
+    float up = 1. - uv.y;
+    // Dusk behind the world, dithered so it doesn't band.
+    float grain = fract(sin(dot(floor(p * 2.), vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 back = mix(vec3(.105, .098, .155), vec3(.052, .06, .105), smoothstep(0., .9, up)) + (grain - .5) * .008;
+    vec4 s = texture(image, uv);
+    // Most of the picture is dry, and is done here.
+    vec2 d = depth(p);
+    float wet = smoothstep(edge - .05, edge + .05, d.x);
+    vec2 slope = vec2(0);
+    if (wet > 0.) {
+        slope = vec2(rough(p + vec2(1.5, 0)) - rough(p - vec2(1.5, 0)), rough(p + vec2(0, 1.5)) - rough(p - vec2(0, 1.5)));
+        // What's behind the water is bent by its surface.
+        if (s.a < .5) s = texture(image, clamp((p + slope * wet * 1.2 * shimmer) / size, 0., 1.));
+    }
+    vec3 c = mix(back, s.rgb, s.a);
+    if (wet > 0.) {
+        // Deeper water is darker: look up through it.
+        float deep = 0.;
+        for (int k = 0; k < 12; k++) { vec4 q = texture(liquid, (p - vec2(0, (float(k) + .3 + grain) * 4.)) / size); deep += step(edge, q.r + q.b * .3); }
+        deep /= 12.;
+        vec3 body = mix(water * 1.12, water * .42, deep);
+        float foam = smoothstep(.35, .95, d.y) * (1. - deep);
+        body = mix(body, vec3(.78, .9, .96), foam * .45);
+        // Light catches the top of the surface.
+        float lit = smoothstep(.16, .5, slope.y) * (1. - smoothstep(edge, edge + .22, rough(p - vec2(0, 1.6))));
+        body += vec3(.34, .42, .44) * lit;
+        // Things under water are darker and bluer, but keep their own colour.
+        c = mix(c, mix(body, c * mix(vec3(.7, .84, .95), vec3(.4, .56, .72), deep) + water * .07, s.a), wet * mix(.88, 1., s.a));
+    }
+    if (hand.z > 0.) {
+        float r = abs(length(p - hand.xy) - hand.z);
+        c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .7, down));
+    }
+    color = vec4(c, 1);
+}`;
+
+export interface HandLook { x: number; y: number; radius: number; down: boolean; }
+
+export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "low-power" }) as WebGL2RenderingContext | null;
+    if (!gl) throw new Error("WebGL2 isn't available");
+
+    const program = gl.createProgram()!;
+    for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+        const shader = gl.createShader(kind)!;
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.bindVertexArray(gl.createVertexArray());
+
+    const at = (name: string) => gl.getUniformLocation(program, name);
+    const texture = (unit: number, w: number, h: number, filter: number) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+        for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, filter);
+        for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    };
+    texture(0, WIDTH * 2, HEIGHT * 2, gl.NEAREST);
+    texture(1, WIDTH, HEIGHT, gl.LINEAR);
+    gl.uniform1i(at("image"), 0);
+    gl.uniform1i(at("liquid"), 1);
+    const [r, g, b] = byName("Water").color;
+    gl.uniform3f(at("water"), r / 255, g / 255, b / 255);
+    const hand = at("hand"), down = at("down"), shimmer = at("shimmer");
+
+    return {
+        draw(image: Uint8Array, liquid: Uint8Array, look: HandLook, calm: boolean) {
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH * 2, HEIGHT * 2, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
+            gl.uniform3f(hand, look.x, look.y, look.radius);
+            gl.uniform1f(down, look.down ? 1 : 0);
+            gl.uniform1f(shimmer, calm ? 0 : 1);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        },
+        destroy() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }
+    };
+}

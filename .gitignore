@@ -1,0 +1,4 @@
+node_modules/
+core/silt.wasm
+mockup/shots/
+dist/

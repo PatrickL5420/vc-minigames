@@ -1,0 +1,273 @@
+// Liquid: drops carry the matter and its momentum; a pressure grid keeps them from being
+// squeezed (FLIP). Levelling, waves, jets and swirls all come out of that pressure.
+#include "silt.h"
+enum { ITERS = 45 };
+#define VMAX 420.f
+
+Drops d;
+float liq_u[GN], liq_v[GN], liq_fill[GN], liq_fx[GN], liq_fy[GN];
+static float pu[GN], pv[GN], wu[GN], wv[GN], cnt[GN], extra[GN], open_[GN], press[GN], rhs[GN];
+static uint8_t wall[GN], wet[GN];
+static int cells[GN], ncell;
+static uint8_t open_sides[GN]; // which neighbours aren't walls: left, right, up, down
+static const float inv[16] = { 0, 1, 1, .5f, 1, .5f, .5f, 1 / 3.f, 1, .5f, .5f, 1 / 3.f, .5f, 1 / 3.f, 1 / 3.f, .25f };
+static int first[CELLS + 1], ids[MAX_DROPS];
+
+void liquid_clear(void) { d.n = 0; memset(press, 0, sizeof press); memset(liq_u, 0, sizeof liq_u); memset(liq_v, 0, sizeof liq_v); memset(liq_fill, 0, sizeof liq_fill); memset(liq_fx, 0, sizeof liq_fx); memset(liq_fy, 0, sizeof liq_fy); }
+int drop_add(float x, float y, int m) {
+    if (d.n >= MAX_DROPS) return -1;
+    int i = d.n++;
+    d.x[i] = x; d.y[i] = y; d.vx[i] = d.vy[i] = 0; d.mass[i] = 1; d.temp[i] = 15; d.spare[i] = 0; d.mat[i] = m; d.fl[i] = 0;
+    poured[m]++;
+    return i;
+}
+void drop_remove(int i) {
+    removed[d.mat[i]]++;
+    int e = --d.n;
+    d.x[i] = d.x[e]; d.y[i] = d.y[e]; d.vx[i] = d.vx[e]; d.vy[i] = d.vy[e]; d.mass[i] = d.mass[e]; d.temp[i] = d.temp[e]; d.spare[i] = d.spare[e]; d.mat[i] = d.mat[e]; d.fl[i] = d.fl[e];
+}
+static inline float lerp4(const float* f, float gx, float gy) {
+    gx = clampf(gx, 0, GW - 1.001f); gy = clampf(gy, 0, GH - 1.001f);
+    int i = gx, j = gy; float a = gx - i, q = gy - j; const float* p = f + j * GW + i;
+    return (p[0] * (1 - a) + p[1] * a) * (1 - q) + (p[GW] * (1 - a) + p[GW + 1] * a) * q;
+}
+void liquid_sample(float x, float y, float* u, float* v, float* fill) {
+    float gx = x / HC, gy = y / HC;
+    *fill = lerp4(liq_fill, gx - .5f, gy - .5f);
+    if (*fill < .02f) { *u = *v = 0; return; }
+    *u = lerp4(liq_u, gx, gy - .5f); *v = lerp4(liq_v, gx - .5f, gy);
+}
+void liquid_push(float x, float y, float du, float dv) {
+    int c = clampi(y / HC, 0, GH - 1) * GW + clampi(x / HC, 0, GW - 1);
+    float m = cnt[c] > 1 ? cnt[c] : 1;
+    liq_fx[c] += du / m; liq_fy[c] += dv / m;
+}
+
+static void separate(void) {
+    // Keeps drops from bunching up inside a cell.
+    memset(first, 0, sizeof first);
+#define CELL(k) (clampi((int)d.y[k], 0, H - 1) * W + clampi((int)d.x[k], 0, W - 1))
+    for (int k = 0; k < d.n; k++) first[CELL(k)]++;
+    int acc = 0;
+    for (int i = 0; i < CELLS; i++) { acc += first[i]; first[i] = acc; }
+    first[CELLS] = acc;
+    for (int k = 0; k < d.n; k++) ids[--first[CELL(k)]] = k;
+    const float md = .92f;
+    for (int k = 0; k < d.n; k++) {
+        int cx = clampi((int)d.x[k], 0, W - 1), cy = clampi((int)d.y[k], 0, H - 1), a = cx ? cx - 1 : 0, z = cx < W - 1 ? cx + 1 : cx;
+        for (int j = cy ? cy - 1 : 0; j <= (cy < H - 1 ? cy + 1 : cy); j++) for (int m = first[j * W + a], e = first[j * W + z + 1]; m < e; m++) {
+            int o = ids[m]; if (o <= k) continue;
+            float dx = d.x[o] - d.x[k], dy = d.y[o] - d.y[k], d2 = dx * dx + dy * dy;
+            if (d2 >= md * md) continue;
+            if (d2 < 1e-8f) { dx = .01f; dy = (k & 1) ? .01f : -.01f; d2 = 2e-4f; }
+            float l = sqrtf(d2), f = .4f * (md - l) / l; dx *= f; dy *= f;
+            float ax = d.x[k] - dx, ay = d.y[k] - dy, bx = d.x[o] + dx, by = d.y[o] + dy;
+            if (!solid_at((int)floorf(ax), (int)floorf(ay))) { d.x[k] = ax; d.y[k] = ay; }
+            if (!solid_at((int)floorf(bx), (int)floorf(by))) { d.x[o] = bx; d.y[o] = by; }
+        }
+    }
+}
+
+static void unstick(int k) {
+    // The ground settled around it: move to the nearest gap, upwards first.
+    int cx = d.x[k], cy = d.y[k];
+    for (int r = 1; r < 14; r++) for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) {
+        if (dx > -r && dx < r && dy > -r && dy < r) continue;
+        if (!solid_at(cx + dx, cy + dy)) { d.x[k] = cx + dx + .5f; d.y[k] = cy + dy + .5f; d.vx[k] = d.vy[k] = 0; return; }
+    }
+}
+
+static void advect(void) {
+    for (int k = 0; k < d.n; k++) {
+        if (!(d.fl[k] & G_HELD)) d.vy[k] += GRAVITY * DT;
+        float sp = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]);
+        if (sp > VMAX) { d.vx[k] *= VMAX / sp; d.vy[k] *= VMAX / sp; sp = VMAX; }
+        if (solid_at((int)floorf(d.x[k]), (int)floorf(d.y[k]))) unstick(k);
+        int steps = 1 + (int)(sp * DT);
+        float dt = DT / steps;
+        for (int s = 0; s < steps; s++) {
+            float nx = d.x[k] + d.vx[k] * dt, ny = d.y[k] + d.vy[k] * dt;
+            int ix = floorf(d.x[k]), iy = floorf(d.y[k]), jx = floorf(nx), jy = floorf(ny);
+            if (solid_at(jx, jy)) {
+                if (!solid_at(jx, iy)) { d.x[k] = nx; d.vy[k] *= -.05f; }
+                else if (!solid_at(ix, jy)) { d.y[k] = ny; d.vx[k] *= -.05f; }
+                else { d.vx[k] *= -.05f; d.vy[k] *= -.05f; break; }
+            } else { d.x[k] = nx; d.y[k] = ny; }
+            int c = clampi((int)d.y[k], 0, H - 1) * W + clampi((int)d.x[k], 0, W - 1);
+            if (body_at[c]) {
+                int o = body_at[c] - 1; float x = d.x[k], y = d.y[k], bx, by;
+                if (body_push_out(o, &x, &y, .1f, &bx, &by) && !solid_at((int)floorf(x), (int)floorf(y))) {
+                    float u, v; body_vel(&b[o], x, y, &u, &v);
+                    d.x[k] = x; d.y[k] = y;
+                    float vn = (d.vx[k] - u) * bx + (d.vy[k] - v) * by;
+                    if (vn < 0) { d.vx[k] -= vn * bx; d.vy[k] -= vn * by; }
+                }
+            }
+        }
+    }
+}
+
+static void to_grid(const float* q, float* f, float* w, float ox, float oy) {
+    for (int k = 0; k < d.n; k++) {
+        float gx = clampf(d.x[k] / HC - ox, 0, GW - 1.001f), gy = clampf(d.y[k] / HC - oy, 0, GH - 1.001f);
+        int i = gx, j = gy, a = j * GW + i; float fx = gx - i, fy = gy - j, p = q[k];
+        float w0 = (1 - fx) * (1 - fy), w1 = fx * (1 - fy), w2 = (1 - fx) * fy, w3 = fx * fy;
+        f[a] += p * w0; f[a + 1] += p * w1; f[a + GW] += p * w2; f[a + GW + 1] += p * w3;
+        w[a] += w0; w[a + 1] += w1; w[a + GW] += w2; w[a + GW + 1] += w3;
+    }
+}
+static void from_grid(float* q, const float* f, const float* old, const float* w, float ox, float oy) {
+    for (int k = 0; k < d.n; k++) {
+        float gx = clampf(d.x[k] / HC - ox, 0, GW - 1.001f), gy = clampf(d.y[k] / HC - oy, 0, GH - 1.001f);
+        int i = gx, j = gy, a = j * GW + i; float fx = gx - i, fy = gy - j;
+        float w0 = w[a] > 0 ? (1 - fx) * (1 - fy) : 0, w1 = w[a + 1] > 0 ? fx * (1 - fy) : 0, w2 = w[a + GW] > 0 ? (1 - fx) * fy : 0, w3 = w[a + GW + 1] > 0 ? fx * fy : 0, s = w0 + w1 + w2 + w3;
+        if (s <= 0) continue;
+        float n = (f[a] * w0 + f[a + 1] * w1 + f[a + GW] * w2 + f[a + GW + 1] * w3) / s, o = (old[a] * w0 + old[a + 1] * w1 + old[a + GW] * w2 + old[a + GW + 1] * w3) / s;
+        // Slow water loses its last ripples sooner; fast water keeps its swirls.
+        float keep = fabsf(d.vx[k]) + fabsf(d.vy[k]) > 25 ? .965f : .9f;
+        q[k] = (1 - keep) * n + keep * (q[k] + n - o);
+    }
+}
+
+static uint16_t solid_in[GN]; // the solid taking up most of this cell (index + 1), if any
+static float share[GN];       // how much of the cell it takes up
+static void walls(void) {
+    // Cells mostly taken by ground are walls. Cells taken by solids are not: they're part of the
+    // flow, moving as the solid does, so water and solids push on each other in one calculation.
+    memset(extra, 0, sizeof extra);
+    for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
+        int c = j * GW + i, p = j * HC * W + i * HC, s = 0, bn = 0, who = 0;
+        const int o[4] = { p, p + 1, p + W, p + W + 1 };
+        for (int k = 0; k < 4; k++) { if (rock[o[k]] || resting[o[k]]) s++; else if (body_at[o[k]]) { bn++; who = body_at[o[k]]; } }
+        open_[c] = (4 - s - bn) * .25f; wall[c] = s >= 3;
+        solid_in[c] = !wall[c] && bn >= 2 ? who : 0; share[c] = bn * .25f;
+    }
+    for (int i = 0; i < g.n; i++) if (g.fl[i] & G_AWAKE) extra[clampi(g.y[i] / HC, 0, GH - 1) * GW + clampi(g.x[i] / HC, 0, GW - 1)]++;
+}
+static void apply_walls(void) {
+    for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
+        int c = j * GW + i, o; float a, q;
+        if (i == 0 || wall[c] || wall[c - 1]) liq_u[c] = 0;
+        else if ((o = solid_in[c] ? solid_in[c] : solid_in[c - 1])) { body_vel(&b[o - 1], i * HC, (j + .5f) * HC, &a, &q); liq_u[c] = a; }
+        if (j == 0 || wall[c] || wall[c - GW]) liq_v[c] = 0;
+        else if ((o = solid_in[c] ? solid_in[c] : solid_in[c - GW])) { body_vel(&b[o - 1], (i + .5f) * HC, j * HC, &a, &q); liq_v[c] = q + GRAVITY * DT; }
+    }
+}
+/** What the pressure did to the flow inside a solid, it did to the solid. */
+static void push_solids(void) {
+    for (int q = 0; q < ncell; q++) {
+        int c = cells[q], i = c % GW, j = c / GW; if (!solid_in[c]) continue;
+        float l = i > 0 && !wall[c - 1] ? press[c - 1] : press[c], r = i < GW - 1 && !wall[c + 1] ? press[c + 1] : press[c], up = j > 0 && !wall[c - GW] ? press[c - GW] : press[c], dn = j < GH - 1 && !wall[c + GW] ? press[c + GW] : press[c];
+        float m = HC * HC * share[c];
+        body_impulse(solid_in[c] - 1, (i + .5f) * HC, (j + .5f) * HC, (l - r) * .5f * m, (up - dn) * .5f * m);
+    }
+}
+
+/** Solves for the pressure that makes the flow in and out of every wet cell add up to rhs. */
+static void pressure(float* p, int iters) {
+    const float om = 1.85f;
+    for (int it = 0; it < iters; it++) for (int z = 0; z < ncell; z++) {
+        int c = cells[it & 1 ? ncell - 1 - z : z]; const uint8_t nb = open_sides[c]; float s = 0;
+        if (nb & 1) s += p[c - 1];
+        if (nb & 2) s += p[c + 1];
+        if (nb & 4) s += p[c - GW];
+        if (nb & 8) s += p[c + GW];
+        if (!nb) { p[c] = 0; continue; }
+        float q = p[c] + om * ((s + rhs[c]) * inv[nb] - p[c]);
+        p[c] = q > 0 ? q : 0; // it can push but not pull, so drops can break away
+    }
+}
+static void sides(int solids) {
+    for (int q = 0; q < ncell; q++) {
+        int c = cells[q], i = c % GW, j = c / GW;
+#define SHUT(n) (wall[n] || (solids && solid_in[n]))
+        open_sides[c] = (i > 0 && !SHUT(c - 1)) | (i < GW - 1 && !SHUT(c + 1)) << 1 | (j > 0 && !SHUT(c - GW)) << 2 | (j < GH - 1 && !SHUT(c + GW)) << 3;
+    }
+}
+static void solve(void) {
+    sides(0);
+    for (int q = 0; q < ncell; q++) {
+        int c = cells[q], i = c % GW, j = c / GW;
+        float r = i < GW - 1 ? liq_u[c + 1] : 0, dn = j < GH - 1 ? liq_v[c + GW] : 0;
+        rhs[c] = -(r - liq_u[c] + dn - liq_v[c]);
+    }
+    // Pressure from last step is the starting guess, so deep, still water stays supported.
+    pressure(press, ITERS);
+    for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
+        int c = j * GW + i;
+        if (wall[c]) continue;
+        if (i > 0 && !wall[c - 1] && (wet[c] || wet[c - 1])) liq_u[c] -= press[c] - press[c - 1];
+        if (j > 0 && !wall[c - GW] && (wet[c] || wet[c - GW])) liq_v[c] -= press[c] - press[c - GW];
+    }
+}
+
+/** Spreads out cells holding more than fits. Only moves drops: giving them speed for it would
+ * add energy from nothing. */
+static void spread(void) {
+    const int solids = 1;
+    static float p[GN], mu[GN], mv[GN]; float most = 0;
+    memset(p, 0, sizeof p); memset(mu, 0, sizeof mu); memset(mv, 0, sizeof mv);
+    for (int q = 0; q < ncell; q++) {
+        int c = cells[q]; float o = open_[c] > .25f ? open_[c] : .25f, over = (cnt[c] + extra[c]) / (4 * o) - 1.f;
+        rhs[c] = over > .02f && !solid_in[c] ? (over > 1 ? 1 : over) * HC * .3f : 0; if (rhs[c] > most) most = rhs[c];
+    }
+    if (most <= 0) return;
+    sides(1);
+    pressure(p, 24);
+    for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
+        int c = j * GW + i;
+        if (wall[c]) continue;
+        if (solid_in[c]) continue;
+        if (i > 0 && !SHUT(c - 1)) mu[c] = p[c - 1] - p[c];
+        if (j > 0 && !SHUT(c - GW)) mv[c] = p[c - GW] - p[c];
+    }
+    for (int k = 0; k < d.n; k++) {
+        float gx = d.x[k] / HC, gy = d.y[k] / HC, x = d.x[k] + clampf(lerp4(mu, gx, gy - .5f), -.8f, .8f), y = d.y[k] + clampf(lerp4(mv, gx - .5f, gy), -.8f, .8f);
+        int ix = (int)floorf(x), iy = (int)floorf(y);
+        if (!solid_at(ix, iy) && !body_at[iy * W + ix]) { d.x[k] = x; d.y[k] = y; }
+    }
+}
+
+void liquid_step(void) {
+    if (!d.n) { memset(liq_fill, 0, sizeof liq_fill); memset(cnt, 0, sizeof cnt); return; }
+    advect();
+    separate();
+    walls();
+    memset(liq_u, 0, sizeof liq_u); memset(liq_v, 0, sizeof liq_v); memset(wu, 0, sizeof wu); memset(wv, 0, sizeof wv); memset(cnt, 0, sizeof cnt);
+    for (int k = 0; k < d.n; k++) cnt[clampi(d.y[k] / HC, 0, GH - 1) * GW + clampi(d.x[k] / HC, 0, GW - 1)] += d.mass[k];
+    ncell = 0;
+    for (int c = 0; c < GN; c++) { wet[c] = (cnt[c] > 0 || (solid_in[c] && liq_fill[c] > .45f)) && !wall[c]; if (wet[c]) cells[ncell++] = c; else press[c] = 0; }
+    to_grid(d.vx, liq_u, wu, 0, .5f); to_grid(d.vy, liq_v, wv, .5f, 0);
+    for (int c = 0; c < GN; c++) { if (wu[c] > 0) liq_u[c] /= wu[c]; if (wv[c] > 0) liq_v[c] /= wv[c]; }
+    memcpy(pu, liq_u, sizeof pu); memcpy(pv, liq_v, sizeof pv);
+    // Pushes from grains, solids and the hand since the last step.
+    for (int c = 0; c < GN; c++) if (liq_fx[c] != 0 || liq_fy[c] != 0) {
+        float x = clampf(liq_fx[c], -60, 60) * .5f, y = clampf(liq_fy[c], -60, 60) * .5f; int i = c % GW, j = c / GW;
+        liq_u[c] += x; if (i < GW - 1) liq_u[c + 1] += x; liq_v[c] += y; if (j < GH - 1) liq_v[c + GW] += y;
+        liq_fx[c] = liq_fy[c] = 0;
+    }
+    apply_walls();
+    solve();
+    push_solids();
+    from_grid(d.vx, liq_u, pu, wu, 0, .5f); from_grid(d.vy, liq_v, pv, wv, .5f, 0);
+    // How full each cell is. Inside solids and ground it's taken from what's around them, so
+    // a floating log knows how deep it sits.
+    for (int c = 0; c < GN; c++) { float f = cnt[c] / (4 * (open_[c] > .25f ? open_[c] : .25f)); liq_fill[c] = wall[c] || solid_in[c] ? -1 : f > 1 ? 1 : f; }
+    for (int q = 0; q < 4; q++) {
+        static float was[GN]; memcpy(was, liq_fill, sizeof was);
+        for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
+            int c = j * GW + i; if (!(wall[c] || solid_in[c]) || (q > 1 && !solid_in[c])) continue;
+            float t = 0, n = 0;
+            if (i > 0 && was[c - 1] >= 0) { t += was[c - 1]; n++; } if (i < GW - 1 && was[c + 1] >= 0) { t += was[c + 1]; n++; }
+            if (j > 0 && was[c - GW] >= 0) { t += was[c - GW]; n++; } if (j < GH - 1 && was[c + GW] >= 0) { t += was[c + GW]; n++; }
+            if (n > 0) liq_fill[c] = t / n;
+        }
+    }
+    for (int c = 0; c < GN; c++) if (liq_fill[c] < 0) liq_fill[c] = 0;
+    spread();
+    // Fast water loosens resting grains it runs over.
+    for (int q = 0; q < ncell; q++) {
+        int c = cells[q]; float s = fabsf(liq_u[c]) + .5f * fabsf(liq_v[c]);
+        if (s > 45 && (rnd() & 31) < (uint32_t)(s * .06f)) grains_wake_near((c % GW + .5f) * HC, (c / GW + 1.2f) * HC, 1.4f);
+    }
+}

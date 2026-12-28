@@ -1,0 +1,13 @@
+{
+  "name": "vc-minigames",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "pack": "node scripts/pack.mjs",
+    "check": "node scripts/pack.mjs --check",
+    "test": "node --test core/test/*.test.mjs",
+    "mockup": "node mockup/serve.mjs"
+  },
+  "devDependencies": { "esbuild": "0.25.9" }
+}
