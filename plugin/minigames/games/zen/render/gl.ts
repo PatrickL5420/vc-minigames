@@ -89,11 +89,13 @@ void main() {
     float white = 0., dark = 0.;
     for (int k = 0; k < 5; k++) if (marks[k].z > 0.) {
         float r = length(p - floor(marks[k].xy) - .5);
-        white = max(white, step(abs(r - 2.2), .5) * .5 * marks[k].z); dark = max(dark, step(abs(r - 3.2), .5) * .22 * marks[k].z);
+        // The one the shears have caught on turns solid.
+        float on = caught * (1. - smoothstep(1.5, 4., length(marks[k].xy - hand.xy)));
+        white = max(white, step(abs(r - 2.2), .5) * mix(.5, .95, on) * marks[k].z); dark = max(dark, step(abs(r - 3.2), .5) * .22 * marks[k].z);
     }
     if (hand.z > 0. && shears > .5) {
         float r = length(p - floor(hand.xy) - .5);
-        white = max(white, max(step(r, .5) * .85, step(abs(r - floor(hand.z + .5)), .5) * mix(.28, .6, max(caught, down))));
+        white = max(white, max(step(r, .5) * .85, step(abs(r - floor(hand.z + .5)), .5) * mix(.28, .6, down)));
     }
     c = mix(c, vec3(.03, .03, .06), dark * (1. - step(.01, white)));
     c = mix(c, vec3(1), white);

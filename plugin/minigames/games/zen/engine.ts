@@ -32,7 +32,7 @@ export function createEngine(send: (m: FromEngine) => void) {
         if (tool.tool !== "prune" || !shown) return look;
         // The shears are where the world says: it draws them on to a suggested cut and holds them there.
         const { shears_at, tip_at } = core.x, caught = shears_at(2);
-        Object.assign(look, { x: shears_at(0), y: shears_at(1), caught, radius: (1.5 + tool.size * .12) * (1 - caught) + 4.6 * caught });
+        Object.assign(look, { x: shears_at(0), y: shears_at(1), caught, radius: 1.5 + tool.size * .12 });
         for (let q = 0; q < TIPS; q++) if (tip_at(q, 2) > 0) look.marks.push([tip_at(q, 0), tip_at(q, 1), tip_at(q, 2)]);
         return look;
     }

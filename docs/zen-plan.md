@@ -251,7 +251,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Small, refined trees and flowers, in the proportions of bonsai
 - [x] Shears: click to cut, drag to trim. Pruning works as it does for bonsai: a cut wakes the buds behind it, growth goes to what's left, new wood starts thin, repeated trimming gives finer twigs and smaller leaves, and more than a third off sets a tree back. Pines and junipers don't bud on bare wood
 - [x] Suggested cuts that the shears snap to, worked out from the usual bonsai guidelines
-- [x] Suggested cuts are see-through white circles on the pixel grid, and the shears glide on to them and hold
+- [x] Suggested cuts are see-through white circles on the pixel grid, and the shears glide on to them and hold; the one they catch on turns solid white
 - [x] What falls on a tree goes past its branches to the ground: water, leaves, petals and cuttings no longer lodge in the crown
 - [x] Roots show only as a soft tint in the soil
 - [ ] Wiring: bend a young branch and it sets in its new shape
