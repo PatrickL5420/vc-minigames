@@ -217,6 +217,11 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Water and floating things come to rest without flickering
 - [x] Web page that updates with every push
 - [ ] Tried in Vesktop itself: smoothness, a real call, the button
+  - [x] Test build made (29 December 2026: this plugin at `c476f96`, Vencord 1.15.23)
+  - [x] Starts in Vesktop 1.7.3 on Linux, on the login page with software drawing: the background thread and compiled core run, water pours, Discord's own thread stays at 60 fps, and closing leaves nothing behind
+  - [ ] Smoothness on a real PC
+  - [ ] In a real voice call: sound, and processor use
+  - [ ] The button above the servers opens and closes it
 
 ### 2. Soaking
 - [x] Ground holds water in its pores; it drains, wicks and finds a water table
