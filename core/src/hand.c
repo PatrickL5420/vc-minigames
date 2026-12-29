@@ -153,6 +153,11 @@ static void tool_rake(void) {
     }
 }
 
+/** The hand moves the air it passes through. Shears are held steady, so branches stay still to be cut. */
+static void fan(void) {
+    float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 15 || h.tool == T_PRUNE) return;
+    air_push(h.x, h.y, h.size * .8f + 8, clampf(h.vx * .6f, -200, 200), clampf(h.vy * .6f, -200, 200), h.down ? .18f : .35f);
+}
 static void stir(void) {
     // Just moving: the hand pushes water and loose grains along with it.
     float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 15) return;
@@ -175,6 +180,6 @@ void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
     shears_away(); if (h.tool != T_PRUNE || !(h.inside || h.down)) shears_down();
-    if (h.inside || h.down) { tools[clampi(h.tool, 0, 4)](); if (!h.down) stir(); }
+    if (h.inside || h.down) { tools[clampi(h.tool, 0, 4)](); fan(); if (!h.down) stir(); }
     h.was = h.down;
 }

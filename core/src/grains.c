@@ -234,7 +234,7 @@ static void move(int i) {
     }
     // Light, flat things are held up by the air, which tips them this way and that.
     float air = mat[g.mat[i]][P_AIR];
-    if (air > 0 && f < .05f && empty(x, y + 1)) { float q = expf(-air * DT); g.vx[i] = g.vx[i] * q + (rndf() - .5f) * air * 5; g.vy[i] *= q; }
+    if (air > 0 && f < .05f) { float a, e; air_sample(g.x[i], g.y[i], &a, &e); const int falling = empty(x, y + 1); if (falling || fabsf(a) > 15) { float q = expf(-air * (falling ? 1 : .6f) * DT); g.vx[i] = a + (g.vx[i] - a) * q + (falling ? (rndf() - .5f) * air * 5 : 0); if (falling) g.vy[i] = e + (g.vy[i] - e) * q; } }
     int supported = !empty(x, y + 1);
     g.vy[i] += GRAVITY * DT * weight;
     const float cling = grain_cling(i), wetmud = mud(i);

@@ -36,6 +36,23 @@ static void rootiness(void) {
     for (int c = 0; c < CELLS; c++) rooty[c] += (t[c] - rooty[c]) * .25f; // it comes and goes slowly
 }
 
+/** Draws standing trees where the wind has bent them to. How far they've moved is evened out over a
+ * few pixels and looked up backwards, so that no gaps open as they stretch. */
+static void sway_trees(void) {
+    enum { Q = 4, QW = W / Q + 1, QH = H / Q + 1 }; static float mx[QH][QW], my[QH][QW], mn[QH][QW]; static uint32_t was[CELLS]; static float wet[CELLS];
+    memset(mx, 0, sizeof mx); memset(my, 0, sizeof my); memset(mn, 0, sizeof mn); int x0 = W, x1 = -1, y0 = H, y1 = -1;
+#define TREE(c) ((own_tree[c] && rock[c]) || (veg[c] == leafy && veg[c]))
+    for (int c = 0; c < CELLS; c++) { was[c] = 0; if (!TREE(c)) continue; const int x = c % W, y = c / W; was[c] = img[c]; wet[c] = damp[c]; img[c] = 0; damp[c] = 0; float a, e; tree_bend(c, &a, &e); mx[y / Q][x / Q] += a; my[y / Q][x / Q] += e; mn[y / Q][x / Q]++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    static float ax[QH][QW], ay[QH][QW];
+    for (int j = 0; j < QH; j++) for (int i = 0; i < QW; i++) { float a = 0, e = 0, n = 0; for (int q = -1; q <= 1; q++) for (int r = -1; r <= 1; r++) { int J = j + q, I = i + r; if (J < 0 || I < 0 || J >= QH || I >= QW) continue; const float k = q || r ? .35f : 1; a += mx[J][I] * k; e += my[J][I] * k; n += mn[J][I] * k; } ax[j][i] = n > 0 ? a / n : 0; ay[j][i] = n > 0 ? e / n : 0; }
+    for (int y = clampi(y0 - 6, 0, H - 1); y <= clampi(y1 + 6, 0, H - 1); y++) for (int x = clampi(x0 - 12, 0, W - 1); x <= clampi(x1 + 12, 0, W - 1); x++) {
+        if (img[y * W + x]) continue; float sx = x, sy = y;
+        for (int n = 0; n < 3; n++) { float qx = clampf(sx / Q - .4f, 0, QW - 1.01f), qy = clampf(sy / Q - .4f, 0, QH - 1.01f); int i = qx, j = qy; float a = qx - i, e = qy - j;
+            sx = x - ((ax[j][i] * (1 - a) + ax[j][i + 1] * a) * (1 - e) + (ax[j + 1][i] * (1 - a) + ax[j + 1][i + 1] * a) * e); sy = y - ((ay[j][i] * (1 - a) + ay[j][i + 1] * a) * (1 - e) + (ay[j + 1][i] * (1 - a) + ay[j + 1][i + 1] * a) * e); }
+        const int X = (int)floorf(sx + .5f), Y = (int)floorf(sy + .5f); if (in_world(X, Y) && was[Y * W + X]) { img[y * W + x] = was[Y * W + X]; damp[y * W + x] = wet[Y * W + X]; }
+    }
+}
+
 EXPORT void render(void) {
     memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     // Rock, lighter where it meets the open.
@@ -71,7 +88,8 @@ EXPORT void render(void) {
         }
     }
     // Leaves and grass, behind anything solid.
-    for (int c = 0; c < CELLS; c++) if (veg[c] && (!img[c] || (veg[c] != leafy && g_head[c] >= 0 && g.mat[g_head[c]] != soil) || (own_tree[c] && rock[c]))) img[c] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f);
+    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] == leafy && (!img[c] || (own_tree[c] && rock[c]))) img[c] = plant_shade(leafy, veg_tone[c], veg_dry[c] / 255.f);
+    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] != leafy) { int x, y; blown(c, &x, &y); if (!in_world(x, y)) continue; const int e = y * W + x; if (!img[e] || (g_head[e] >= 0 && g.mat[g_head[e]] != soil && !body_at[e]) || (own_tree[e] && rock[e])) img[e] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f); }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) {
         const Body* o = &b[i]; int e = 24, u, v;
         for (int y = clampi(o->dy - e, 0, H - 1); y <= clampi(o->dy + e, 0, H - 1); y++) for (int x = clampi(o->dx - e, 0, W - 1); x <= clampi(o->dx + e, 0, W - 1); x++) {
@@ -80,6 +98,7 @@ EXPORT void render(void) {
         }
     }
     shears_show(img);
+    if (trees_swaying()) sway_trees();
     // The liquid's thickness and how rough it is.
     memset(thick, 0, sizeof thick); memset(rough, 0, sizeof rough); memset(silt, 0, sizeof silt);
     for (int k = 0; k < d.n; k++) {

@@ -268,8 +268,10 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] A leaning or loaded tree keeps growing in its new shape; for now it waits until it can stand straight
 
 ### 4. Air and weather
-- [ ] Moving air, stirred by the hand, that sways plants
-- [ ] Leaves and petals fly along with the wind: carried off as they fall, and lifted, tumbled and swept from the ground by gusts
+- [x] Moving air, stirred by the hand: it flows round the ground, water and solids, is slowed by leaves, and dies away. It sways trees, grass and flowers and ripples water
+- [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
+- [ ] Wind of its own: soft breezes and the odd gust that come and go, using the same air
+- [ ] Air pushed by falling and moving solids
 - [ ] Moisture carried by the air instead of one shared amount
 - [ ] Warmth from the sun, mist, gentle rain, dew
 - [ ] Falling things slowed by the air
