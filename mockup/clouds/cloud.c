@@ -12,7 +12,7 @@ enum { A=2, NX=400, VIS=320, NY=200 };
 #define COOLS (.0098f*6.67f)
 #define LATENT 50.f
 static float u[NY][NX],v[NY+1][NX],th[NY][NX],q[NY][NX],c[NY][NX],r[NY][NX],p_[NY][NX]; static int gy[NX];
-static float P_t0,P_dew,P_mix,P_lid,P_above,P_flux,P_wind,P_shear,P_conf,P_qtop,P_relax,P_jump,P_sun,P_cool,P_stir=1,P_deep=36,P_wide=1,P_mixc=.25f; static int P_rain,P_valley;
+static float P_t0,P_dew,P_mix,P_lid,P_above,P_flux,P_wind,P_shear,P_conf,P_qtop,P_relax,P_jump,P_sun,P_cool,P_stir=1,P_deep=36,P_wide=1,P_mixc=.25f,P_side=.1f,P_one=0,P_onew=120,P_lift=0,P_taper=60,P_low=.88f,P_reach=24,P_clump=0,P_feed=.02f,P_min=.1f,P_rows=0; static int P_rain,P_valley;
 #define W(i) (((i)+NX)%NX)
 #define OP(i,j) ((j)>=0&&(j)<gy[i])
 static float cl(float x,float a,float b){return x<a?a:x>b?b:x;}
@@ -21,8 +21,9 @@ static float rn(void){return rand()/(float)RAND_MAX;}
 enum { GR=280 }; // px, ground
 static float hgt(int j){return GR-(j*A+1);}
 static float T(int i,int j){return th[j][i]-COOLS*hgt(j);}
-static float env_th(float z){ return P_t0+(z>P_mix?fminf(z-P_mix,1e9f)*P_above:0)+cl((z-P_lid)/16,0,1)*P_jump; }
-static float env_q(float z){ float qm=steam(P_dew); float k=cl((z-P_mix)/(P_lid-P_mix+1),0,1); float a=qm*(1-k*(1-P_qtop)); if(z>P_lid)a=qm*P_qtop*(1-.6f*cl((z-P_lid)/20,0,1)); return a; }
+static float P_cap=0; static float env_th(float z){ return P_t0+cl(z-P_mix,0,45)*P_cap+(z>P_mix?fminf(z-P_mix,1e9f)*P_above:0)+cl((z-P_lid)/16,0,1)*P_jump; }
+static float env_q(float z){ // well mixed below the clouds; above, as damp as RH says: P_low at cloud level, down to P_qtop at the lid, and dry beyond
+  float qm=steam(P_dew); if(z<=P_mix)return qm; float k=cl((z-P_mix)/(P_lid-P_mix+1),0,1),rh=P_low+(P_qtop-P_low)*k; if(z>P_lid)rh=P_qtop*(1-.5f*cl((z-P_lid)/20,0,1)); return fminf(qm,rh*steam(env_th(z)-COOLS*z)); }
 static float mixf(float a,float b,float k){return a+(b-a)*k;}
 static float su(float x,float y){y=cl(y-.5f,0,NY-1.001f);float f=floorf(x);int i=W((int)f),k=W(i+1),j=y;float a=x-f,e=y-j;return mixf(mixf(u[j][i],u[j][k],a),mixf(u[j+1][i],u[j+1][k],a),e);}
 static float sv(float x,float y){x-=.5f;y=cl(y,0,NY-.001f);float f=floorf(x);int i=W((int)f+0),k=W(i+1),j=y;float a=x-f,e=y-j;return mixf(mixf(v[j][i],v[j][k],a),mixf(v[j+1][i],v[j+1][k],a),e);}
@@ -33,6 +34,7 @@ static void step(float dt){
   static float warm[NX]; static float phase; phase+=dt; float d=dt/A;
   // ground: sunlit patches of different warmth, as wide as the layer under the clouds is deep
   for(int i=0;i<NX;i++){int j=gy[i]-1; float x=i*2*3.14159f/NX; float pat=.9f+P_wide*(.8f*sinf(3*x+phase*.05f+1)+.5f*sinf(5*x-phase*.07f+1)+.3f*sinf(9*x+phase*.1f+2)); pat=fmaxf(pat,0);
+    if(P_one>0){float g=(i*A-300)/P_onew;pat=pat*.35f+P_one*expf(-g*g)*(1+P_clump*(sinf(13*x+phase*.35f)+sinf(19*x-phase*.5f+1)));} // ground that stays warmer: a broad, steady updraught
     // eddies too small to see mix the ground's warmth through the lowest part of the air
     if(P_flux>0){int n=P_deep/A;for(int k=0;k<n&&j-k>=0;k++){float w=2*(1-k/(float)n)/n;th[j-k][i]+=P_flux*pat*2*dt*w;q[j-k][i]+=P_flux*pat*.028f*2*dt*w;}}
     if(P_cool>0){ float gt=P_t0-P_cool; float low=1; for(int k=0;k<3;k++)if(j-k>=0){float t=T(i,j-k); if(t>gt){th[j-k][i]-=(t-gt)*.10f*low*dt;} low*=.5f;} } }
@@ -40,6 +42,10 @@ static void step(float dt){
     for(int i=0;i<NX;i++)if(OP(i,j)){th[j][i]+=(et-mt)*k;q[j][i]=fmaxf(q[j][i]+(eq-mq)*k,0);} 
     // clear air out of sight dries what drifts there
   }
+  // Air from in front and behind, which a flat sky hasn't got, mixes into whatever isn't rising: old cloud is eaten away, the core of an updraught is spared.
+  for(int j=0;j<NY;j++){float z=hgt(j);if(z<2)break;float et=env_th(z),eq=env_q(z);for(int i=0;i<NX;i++)if(OP(i,j)){float up=-.5f*(v[j][i]+v[j+1][i]),k=z<P_mix?P_feed*dt:dt*fmaxf(P_side*cl((z-P_mix)/P_taper,P_min,2.2f),.03f)*(1-.85f*cl(up/(5+.22f*fmaxf(z-P_mix,0)),0,1));th[j][i]+=(et-th[j][i])*k;q[j][i]+=(eq-q[j][i])*k;c[j][i]*=1-k;}}
+  // A broad, gentle rise under the cloud, where air flows together: over a warm hill, say.
+  if(P_lift>0)for(int j=1;j<NY;j++){float z=hgt(j);if(z<4||z>P_mix+P_reach)continue;float up=P_lift*fminf(z/30,1)*fminf((P_mix+P_reach-z)/20,1);for(int i=0;i<NX;i++){float g=(i*A-300)/P_onew,w=expf(-g*g);if(P_rows>0){static const float sz[4]={1,.55f,.85f,.4f};float x=P_rows*i/(float)NX-phase*.004f;x-=floorf(x/P_rows)*P_rows;int q=(int)x%4;float y=(x-(int)x-.5f)*2.9f;w=sz[q]*expf(-y*y*y*y);}v[j][i]+=(-up*w-v[j][i])*w*fminf(1,1.2f*dt);}}
   // lift
   static float li[NY][NX]; for(int j=0;j<NY;j++){float m=0;int n=0;for(int i=0;i<NX;i++)if(OP(i,j)){li[j][i]=th[j][i]+3.6f*q[j][i]-6*(c[j][i]+r[j][i]);m+=li[j][i];n++;}if(n)m/=n;for(int i=0;i<NX;i++)li[j][i]-=m;}
   for(int j=1;j<NY;j++)for(int i=0;i<NX;i++)if(OP(i,j))v[j][i]-=.5f*(li[j][i]+li[j-1][i])*LIFT*dt;
@@ -51,7 +57,7 @@ static void step(float dt){
   { static float ps[2][NY/4+3][NX/4+4]; static const int sc[2]={4,8}; float keep=expf(-dt/.35f),ad=sqrtf(1-keep*keep);
     for(int o=0;o<2;o++)for(int j=0;j<NY/4+3;j++)for(int i=0;i<NX/4;i++)ps[o][j][i]=ps[o][j][i]*keep+(rn()+rn()+rn()-1.5f)*1.4f*ad;
     static float P[NY+1][NX],e[NY][NX]; 
-    for(int j=0;j<NY;j++)for(int i=0;i<NX;i++){float x=.5f*(v[j][i]+v[j+1][i]);float g=(c[j][i]>5e-4f?1:0)*fminf(fabsf(x),35);e[j][i]+=(g-e[j][i])*fminf(1,3*dt);}
+    for(int j=0;j<NY;j++)for(int i=0;i<NX;i++){float x=.5f*(v[j][i]+v[j+1][i]);float g=(c[j][i]>5e-4f?1:0)*fminf(fabsf(x),60);e[j][i]+=(g-e[j][i])*fminf(1,3*dt);}
     for(int j=0;j<=NY;j++)for(int i=0;i<NX;i++){float t=0;for(int o=0;o<2;o++){float X=i/(float)sc[o],Y=j/(float)sc[o];int a=X,b=Y,m=NX/sc[o];float fx=X-a,fy=Y-b;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);t+=(o?1.5f:1)*mixf(mixf(ps[o][b][a%m],ps[o][b][(a+1)%m],fx),mixf(ps[o][b+1][a%m],ps[o][b+1][(a+1)%m],fx),fy);}int J=j<NY?j:NY-1;P[j][i]=t*(e[J][i]+e[J][W(i-1)]);}
     float k=P_stir*8*dt; for(int j=0;j<NY;j++)for(int i=0;i<NX;i++){u[j][i]+=k*(P[j+1][i]-P[j][i]);v[j][i]-=k*(P[j][W(i+1)]-P[j][i]);} }
   // carries its own movement (there and back, to keep small curls)
@@ -86,19 +92,35 @@ static void step(float dt){
       if(q[j][i]<most&&r[j][i]>0){float e=fminf(r[j][i],(most-q[j][i])*sqrtf(r[j][i])*.35f*dt);r[j][i]-=e;q[j][i]+=e;th[j][i]-=LATENT*e;} }
   }
 }
+// Puffs: round lumps of cloud that drift with the air. They're born where there's cloud and too few of them, and shrink away where it dries out.
+enum { MAXP=9000 }; static struct { float x,y,r,z,on; int k; } pf[MAXP]; static int np;
+static const float SIZE[3]={24,12,5.5f}, NEED[3]={.0035f,.0025f,.002f};
+static float soft[3][NY][NX];
+static void blur(float (*o)[NX],float (*in)[NX],int rx,int ry){static float t[NY][NX];for(int j=0;j<NY;j++){float m=0;for(int i=-rx;i<=rx;i++)m+=in[j][W(i)];for(int i=0;i<NX;i++){t[j][i]=m/(2*rx+1);m+=in[j][W(i+rx+1)]-in[j][W(i-rx)];}}
+  for(int i=0;i<NX;i++){for(int j=0;j<NY;j++){float m=0;for(int k=-ry;k<=ry;k++)m+=t[(int)cl(j+k,0,NY-1)][i];o[j][i]=m/(2*ry+1);}}}
+static void puffs(float dt){
+  blur(soft[0],c,6,5);blur(soft[1],c,3,2);blur(soft[2],c,1,1);
+  static unsigned short cnt[3][64][160]; memset(cnt,0,sizeof cnt);
+  for(int q=0;q<np;q++){int j=cl(pf[q].y/A,0,NY-1),i=W((int)(pf[q].x/A));int k=pf[q].k;float g=.9f*SIZE[k];int cx=pf[q].x/g,cy=pf[q].y/g;cx=cx<0?0:cx>159?159:cx;cy=cy<0?0:cy>63?63:cy;
+    int want=soft[k][j][i]>NEED[k]; if(want&&cnt[k][cy][cx]>2)want=0; if(pf[q].on>0&&want)cnt[k][cy][cx]++;
+    pf[q].on+=(want?1:-1)*dt/(k==0?1.6f:k==1?1.1f:.8f); if(pf[q].on>1)pf[q].on=1; if(pf[q].on<=0){pf[q--]=pf[--np];continue;}
+    pf[q].x+=su(pf[q].x/A,pf[q].y/A)*dt;pf[q].y+=sv(pf[q].x/A,pf[q].y/A)*dt; if(pf[q].x<0)pf[q].x+=NX*A;if(pf[q].x>=NX*A)pf[q].x-=NX*A;}
+  for(int t=0;t<2600*dt*20;t++){int i=rand()%NX,j=rand()%NY,k=rand()%8;k=k<1?0:k<3?1:2; if(np>=MAXP||soft[k][j][i]<NEED[k]*1.3f)continue;float g=.9f*SIZE[k];int cx=i*A/g,cy=j*A/g;if(cx>159||cy>63||cnt[k][cy][cx]>=1)continue;cnt[k][cy][cx]++;
+    pf[np].x=i*A+rn()*A;pf[np].y=j*A+rn()*A;pf[np].k=k;pf[np].r=SIZE[k]*(.72f+.6f*rn());pf[np].z=rn()*2-1;pf[np].on=.01f;np++;}
+}
 int main(int n,char**a){ // kind seed secs every out
   const char*kind=a[1];srand(atoi(a[2]));float secs=atof(a[3]);float every=atof(a[4]);const char*out=a[5];
   P_t0=20;P_dew=13;P_mix=104;P_lid=165;P_above=.022f;P_flux=.75f;P_wind=2;P_shear=.03f;P_conf=.7f;P_qtop=.88f;P_relax=25;P_jump=4;P_stir=.14f;P_deep=80;P_mixc=.8f;P_sun=1;
   if(!strcmp(kind,"grey")){P_t0=14;P_dew=11.0f;P_mix=104;P_lid=104;P_above=.012f;P_flux=.22f;P_jump=6;P_qtop=.97f;P_deep=40;P_wide=.3f;P_relax=18;P_shear=.02f;}
   if(!strcmp(kind,"rain")){P_t0=23;P_dew=20.2f;P_mix=60;P_lid=205;P_above=.021f;P_flux=.8f;P_qtop=.85f;P_jump=9;P_wide=1.3f;P_deep=50;P_relax=40;P_rain=1;P_shear=.035f;}
   if(!strcmp(kind,"mist")){P_t0=12;P_dew=11.2f;P_mix=30;P_lid=64;P_qtop=.55f;P_above=.02f;P_jump=3;P_flux=0;P_cool=10;P_stir=.05f;P_wind=.6f;P_shear=.02f;P_relax=60;P_valley=1;}
-  if(!strcmp(kind,"fair")){P_stir=.15f;P_dew=13.8f;P_relax=14;P_flux=.9f;P_wide=1.2f;P_conf=.5f;}
-  if(!strcmp(kind,"grey")){P_stir=.08f;P_dew=11.9f;P_relax=7;P_jump=9;P_flux=.25f;}
-  if(!strcmp(kind,"rain"))P_stir=.16f;
+  if(!strcmp(kind,"fair")){P_stir=.13f;P_dew=14;P_relax=14;P_wide=1.2f;P_conf=.5f;P_side=.06f;P_min=.5f;P_feed=.1f;P_low=1;P_qtop=.66f;P_cap=.006f;P_clump=.3f;P_lift=42;P_reach=42;P_rows=4;P_flux=.35f;P_above=.025f;P_lid=175;P_jump=3;}
+  if(!strcmp(kind,"grey")){P_stir=.08f;P_dew=11.9f;P_relax=7;P_jump=9;P_flux=.25f;P_qtop=.6f;P_side=.03f;}
+  if(!strcmp(kind,"rain")){P_wind=1;P_shear=.02f;P_low=1;P_qtop=.7f;P_side=.10f;P_min=.4f;P_taper=100;P_above=.024f;P_cap=.006f;P_lid=250;P_jump=4;P_lift=75;P_reach=80;P_one=.6f;P_onew=230;P_clump=.8f;P_flux=.3f;P_feed=.15f;P_stir=.3f;}
   if(!strcmp(kind,"mist"))P_stir=.2f;
-  for(int k=6;k+1<n;k+=2){struct{const char*n;float*p;}t[]={{"t0",&P_t0},{"dew",&P_dew},{"mix",&P_mix},{"lid",&P_lid},{"above",&P_above},{"flux",&P_flux},{"wind",&P_wind},{"shear",&P_shear},{"conf",&P_conf},{"qtop",&P_qtop},{"relax",&P_relax},{"jump",&P_jump},{"cool",&P_cool},{"stir",&P_stir},{"deep",&P_deep},{"wide",&P_wide},{"mixc",&P_mixc}};for(int i=0;i<17;i++)if(!strcmp(a[k],t[i].n))*t[i].p=atof(a[k+1]);}
+  for(int k=6;k+1<n;k+=2){struct{const char*n;float*p;}t[]={{"t0",&P_t0},{"dew",&P_dew},{"mix",&P_mix},{"lid",&P_lid},{"above",&P_above},{"flux",&P_flux},{"wind",&P_wind},{"shear",&P_shear},{"conf",&P_conf},{"qtop",&P_qtop},{"relax",&P_relax},{"jump",&P_jump},{"cool",&P_cool},{"stir",&P_stir},{"deep",&P_deep},{"wide",&P_wide},{"mixc",&P_mixc},{"side",&P_side},{"one",&P_one},{"onew",&P_onew},{"lift",&P_lift},{"taper",&P_taper},{"low",&P_low},{"cap",&P_cap},{"reach",&P_reach},{"clump",&P_clump},{"feed",&P_feed},{"min",&P_min},{"rows",&P_rows}};for(int i=0;i<29;i++)if(!strcmp(a[k],t[i].n))*t[i].p=atof(a[k+1]);}
   for(int i=0;i<NX;i++){float x=i/(float)NX*6.2832f;gy[i]=GR/A-(P_valley?(int)(7*cosf(x*2+2.6f)+4*cosf(x*3+.5f)-6):0);if(gy[i]>NY)gy[i]=NY;}
   for(int j=0;j<NY;j++)for(int i=0;i<NX;i++)if(OP(i,j)){float z=hgt(j);th[j][i]=env_th(z)+(rn()-.5f)*.2f;q[j][i]=fminf(env_q(z)*(1+.03f*(rn()-.5f)),steam(th[j][i]-COOLS*z));u[j][i]=P_wind+P_shear*z;}
-  FILE*f=fopen(out,"wb");float t=0,next=every;int shots=0;int steps=0;while(t<secs){float dt=fminf(.05f,.7f*A/fmaxf(wmax,1));if(dt<.002f){printf("%s blew up at %.1f\n",kind,t);return 1;}step(dt);steps++;t+=dt;if(t>=next-1e-3f){next+=every;fwrite(c,sizeof c,1,f);fwrite(r,sizeof r,1,f);shots++;}}
+  FILE*f=fopen(out,"wb");float t=0,next=every;int shots=0;int steps=0;while(t<secs){float dt=fminf(.05f,.7f*A/fmaxf(wmax,1));if(dt<.002f){printf("%s blew up at %.1f\n",kind,t);return 1;}step(dt);puffs(dt);steps++;t+=dt;if(t>=next-1e-3f){next+=every;fwrite(c,sizeof c,1,f);fwrite(r,sizeof r,1,f);{static float o[MAXP][6];memset(o,0,sizeof o);for(int q=0;q<np;q++){o[q][0]=pf[q].x;o[q][1]=pf[q].y;o[q][2]=pf[q].r*pf[q].on*(2-pf[q].on);o[q][3]=pf[q].z;o[q][4]=pf[q].k;o[q][5]=1;}fwrite(o,sizeof o,1,f);}shots++;}}
   fwrite(gy,sizeof gy,1,f);fclose(f);float m=0;int cov=0;for(int j=0;j<NY;j++)for(int i=0;i<NX;i++){m=fmaxf(m,c[j][i]);cov+=c[j][i]>.002f;}
-  printf("%d steps, %s %s shots %d thickest %.3f boxes with cloud %d wmax %.0f\n",steps,kind,a[2],shots,m,cov,wmax);return 0;}
+  printf("%d puffs, %s %s shots %d thickest %.3f boxes with cloud %d wmax %.0f\n",np,kind,a[2],shots,m,cov,wmax);return 0;}
