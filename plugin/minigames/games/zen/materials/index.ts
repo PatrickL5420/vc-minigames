@@ -24,8 +24,12 @@ export interface Material {
     bounce?: number;
     /** Room between its grains for water, for each pixel of it. None if water can't get in. */
     pores?: number;
-    /** How easily water runs through it, 0 to 1. The less, the more it holds on to. */
-    seep?: number;
+    /** How fast water sinks through it when it's full, in centimetres an hour. */
+    flow?: number;
+    /** How the pull of its pores fades as they fill: van Genuchten's alpha (for each centimetre) and n.
+     * Coarse, even grains have large ones and let go of water easily. */
+    airEntry?: number;
+    even?: number;
     /** How much friction it loses when it's full of water, 0 to 1. */
     soft?: number;
     /** Whether fast water can take it apart and carry it off as cloudiness. One material can. */
@@ -52,21 +56,23 @@ export interface Material {
     pour?: { name: string; hint: string; upright?: boolean; }[];
 }
 
+// Sand and dirt take water as measured sand and loam do (Carsel and Parrish 1988; `pores` is the
+// water that can move, without the last film that never leaves). Gravel and litter are estimates.
 export const materials: Material[] = [
-    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, cohesion: 4, bounce: 0.3, pores: 0.35, seep: 0.9, soft: 0.1, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
-    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, cohesion: 38, bounce: 0.08, pores: 0.45, seep: 0.35, soft: 0.65, clouds: true, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
+    { id: 1, name: "Sand", kind: "grain", density: 1.6, friction: 0.6, cohesion: 4, bounce: 0.3, pores: 0.385, flow: 29.7, airEntry: 0.145, even: 2.68, soft: 0.1, drag: 6, color: [214, 176, 112], vary: 0.34, pour: [{ name: "Sand", hint: "Hold to pour sand" }] },
+    { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, cohesion: 38, bounce: 0.08, pores: 0.352, flow: 1.04, airEntry: 0.036, even: 1.56, soft: 0.8, clouds: true, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", hint: "Hold to pour dirt" }] },
     { id: 3, name: "Bedrock", kind: "rock", density: 2.6, friction: 0.7, cohesion: 6, bounce: 0.3, drag: 3, tough: 2.2, color: [68, 71, 85], vary: 0.55 },
     { id: 4, name: "Water", kind: "liquid", density: 1, friction: 0, color: [58, 138, 190], vary: 0, pour: [{ name: "Water", hint: "Hold to pour water" }] },
     { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, tough: 1.6, splits: 0.3, bounce: 0.25, drag: 9, color: [156, 108, 66], vary: 0.7, pour: [{ name: "Beam", hint: "Drag out a piece of wood that lies level" }, { name: "Post", hint: "Drag out a piece of wood that stands upright", upright: true }] },
     { id: 6, name: "Stone", kind: "solid", density: 2.4, friction: 0.65, strength: 4, tough: 1.2, bounce: 0.35, drag: 4, color: [128, 132, 146], vary: 0.42, pour: [{ name: "Stone", hint: "Hold to drop stones" }] },
-    { id: 7, name: "Gravel", kind: "grain", density: 1.9, friction: 0.78, cohesion: 6, bounce: 0.25, pores: 0.4, seep: 1, drag: 3, color: [134, 132, 130], vary: 0.6, pour: [{ name: "Gravel", hint: "Hold to pour gravel" }] },
+    { id: 7, name: "Gravel", kind: "grain", density: 1.9, friction: 0.78, cohesion: 6, bounce: 0.25, pores: 0.4, flow: 300, airEntry: 0.3, even: 3, drag: 3, color: [134, 132, 130], vary: 0.6, pour: [{ name: "Gravel", hint: "Hold to pour gravel" }] },
     { id: 8, name: "Grass seed", kind: "grain", density: 0.3, friction: 1.8, cohesion: 30, bounce: 0.1, drag: 9, air: 3, life: "grass seed", color: [178, 164, 108], vary: 0.3, pour: [{ name: "Grass seed", hint: "Sow grass. It needs damp soil and light" }] },
     { id: 9, name: "Tree seed", kind: "grain", density: 0.5, friction: 1.8, cohesion: 30, bounce: 0.15, drag: 8, life: "tree seed", color: [142, 92, 62], vary: 0.2, pour: [{ name: "Tree seed", hint: "Plant a tree. It needs damp soil and light" }] },
-    { id: 10, name: "Leaf", kind: "grain", density: 0.25, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, seep: 0.5, drag: 12, air: 7, life: "leaf", color: [104, 138, 74], dry: [158, 112, 62], vary: 0.85 },
-    { id: 11, name: "Grass", kind: "grain", density: 0.2, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, seep: 0.5, drag: 12, air: 7, life: "grass", color: [112, 142, 72], dry: [182, 164, 104], vary: 0.45 },
+    { id: 10, name: "Leaf", kind: "grain", density: 0.25, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 7, life: "leaf", color: [104, 138, 74], dry: [158, 112, 62], vary: 0.85 },
+    { id: 11, name: "Grass", kind: "grain", density: 0.2, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 7, life: "grass", color: [112, 142, 72], dry: [182, 164, 104], vary: 0.45 },
     { id: 12, name: "Moss", kind: "film", density: 0, friction: 0, life: "moss", color: [92, 122, 58], vary: 0.5 },
     { id: 13, name: "Flower seed", kind: "grain", density: 0.3, friction: 1.8, cohesion: 30, bounce: 0.1, drag: 9, air: 3, life: "flower seed", color: [120, 86, 104], vary: 0.3, pour: [{ name: "Flower seed", hint: "Sow a patch of wild flowers. They need damp soil and light" }] },
-    { id: 14, name: "Petal", kind: "grain", density: 0.15, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, seep: 0.5, drag: 12, air: 9, life: "petal", color: [214, 196, 204], dry: [150, 122, 100], vary: 0.3 },
+    { id: 14, name: "Petal", kind: "grain", density: 0.15, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 9, life: "petal", color: [214, 196, 204], dry: [150, 122, 100], vary: 0.3 },
 ];
 
 export const byName = (name: string) => materials.find(m => m.name === name)!;
@@ -74,5 +80,5 @@ export const byName = (name: string) => materials.find(m => m.name === name)!;
 /** The numbers in the order the core expects (the P_ list in core/src/zen.h). */
 export function numbers(m: Material) {
     const kind = { grain: 1, liquid: 2, rock: 3, solid: 4, film: 0 }[m.kind], life = m.life ? ["grass seed", "tree seed", "leaf", "grass", "moss", "flower seed", "petal"].indexOf(m.life) + 1 : 0;
-    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0, m.pores ?? 0, m.seep ?? 0, m.soft ?? 0, m.clouds ? 1 : 0, m.tough ?? 0, m.splits ?? 1, m.air ?? 0, life, ...(m.dry ?? m.color)];
+    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0, m.pores ?? 0, m.flow ?? 0, m.soft ?? 0, m.clouds ? 1 : 0, m.tough ?? 0, m.splits ?? 1, m.air ?? 0, life, ...(m.dry ?? m.color), m.airEntry ?? 0.1, m.even ?? 1.5];
 }

@@ -52,7 +52,10 @@ void main() {
         // Matter is never covered by the water beside it. It shows how damp it is itself, which
         // only changes gradually: darker, and a little cooler.
         float damp = texture(liquid, p / size).a;
-        c = s.rgb * mix(vec3(1), vec3(.6, .58, .6), damp) + water * .03 * damp;
+        // Wet ground is darker because water passes light deeper into it: measured, about half
+        // as bright, most of it from the first of the water. Full to the brim, its face shines.
+        c = s.rgb * mix(vec3(1), vec3(.43, .4, .42), 1. - pow(1. - damp, 1.35)) + water * .03 * damp;
+        float above = texture(image, (p - vec2(0, 1)) / size).a; c += vec3(.10, .11, .12) * smoothstep(.8, 1., damp) * (1. - step(.5, above));
     } else {
         // Most of the rest is dry, and is done here.
         vec2 d = depth(p);

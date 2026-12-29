@@ -225,6 +225,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Seepage through banks, dripping out of the other side
 - [x] Fast water clouds with soil, and clears as it settles
 - [x] Moisture passes between surfaces and the air until they balance
+- [x] Water moves through ground by Richards' equation with measured numbers for sand and loam: a dark wet edge you can watch sink, slow in dirt and quick in sand
+- [x] Mud holds together: it comes up in blobs, flies in one piece, splats, slumps by its measured strength, drips and leaves smears
+- [ ] Mud dries out with cracks
 - [ ] Wood soaks up water, gets heavier and floats lower
 
 ### 2b. Things that break
@@ -243,8 +246,14 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Grass and moss that spread where it's damp, drink from the soil and wilt without it
 - [x] A close, full layer of turf and moss over the soil, with only a few taller blades
 - [x] Fields of wild flowers that seed themselves: daisy, poppy, lavender, cow parsley, bluebell, buttercup and allium so far
-- [x] Trees generated from parameters, growing segment by segment, no two alike: maple, pine and willow so far
+- [x] Trees generated from parameters, growing segment by segment, no two alike: species really grown as bonsai, so far Japanese maple, Japanese black pine, juniper, Chinese elm and cherry blossom
 - [x] Trees that grow as real ones do: every bud competes for light, shaded branches are shed, and shoots, leaves and trunk all start small and thicken
+- [x] Small, refined trees and flowers, in the proportions of bonsai
+- [x] Shears: click to cut, drag to trim. Pruning works as it does for bonsai: a cut wakes the buds behind it, growth goes to what's left, new wood starts thin, repeated trimming gives finer twigs and smaller leaves, and more than a third off sets a tree back. Pines and junipers don't bud on bare wood
+- [x] Suggested cuts that the shears snap to, worked out from the usual bonsai guidelines
+- [x] Roots show only as a soft tint in the soil
+- [ ] Wiring: bend a young branch and it sets in its new shape
+- [ ] Deadwood: bare, bleached branches (jin) kept on purpose
 - [x] Depth: trees grow in three dimensions, with branches towards you and away from you
 - [x] Roots that drink and hold soil together
 - [x] Harvesting by click and drag; pruning, after which a tree buds again
@@ -330,7 +339,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 
 ## Testing
 
-**Automatic:** mass totals through everything, including saving; no jumps in mass, temperature or look in one step; floating depth, water levels and pile slopes; soaking, seepage and settling; stacks standing and overloaded bridges breaking; an hour of time-lapse; calm, busy and worst-case speed; nothing left behind after `stop()`; type-check, build with both plugins, and live Discord lookups.
+**Automatic:** a handful of quick checks that take seconds: nothing lost or out of place under random use, the same seed gives the same world, soaking, mud, pruning, one browser run, and a build with both plugins. The time goes into the garden instead.
 
 **Only in your Discord:** feel, background threads and compiled code in Vesktop, processor use in a real call with VoiceCaptions running, sloshing while dragging, and speed on your PC.
 
@@ -340,7 +349,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 |---|---|
 | Moving grains cost too much | Done in stage 1: they're cheap on the grid |
 | Joining water, grains and solids causes leaks or jitter | The core of stage 1, with its own tests |
-| Emergent worlds misbehave in odd ways | Mass checks, repeatable runs, long automatic tests |
+| Emergent worlds misbehave in odd ways | Mass checks, repeatable runs, and playing it |
 | Strict realism is dull | Tune strengths and speeds for feel, never the mass rules |
 | Uses too much processor in calls | Sleeping, lower detail, measured on your PC |
 | It's a large project | Every stage is playable, so you can stop at any point |

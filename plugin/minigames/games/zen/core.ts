@@ -45,7 +45,7 @@ export async function unpack(packed: string) {
     return WebAssembly.compile(wasm);
 }
 
-const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3 };
+const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4 };
 
 export class Core {
     readonly x: Exports;

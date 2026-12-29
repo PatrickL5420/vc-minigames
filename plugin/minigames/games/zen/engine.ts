@@ -59,7 +59,7 @@ export function createEngine(send: (m: FromEngine) => void) {
         }
         if (stepped || redraw) {
             const from = performance.now(), { image, liquid } = core.draw();
-            renderer.draw(image, liquid, { x: hand.x, y: hand.y, radius: hand.inside || hand.down ? tool.size * (tool.tool === "pour" ? .55 : 1) : 0, down: hand.down }, calm);
+            renderer.draw(image, liquid, { x: hand.x, y: hand.y, radius: hand.inside || hand.down ? (tool.tool === "prune" ? 1.5 + tool.size * .12 : tool.size * (tool.tool === "pour" ? .55 : 1)) : 0, down: hand.down }, calm);
             if (statsOn) draws.push(performance.now() - from);
             redraw = false;
         }

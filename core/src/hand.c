@@ -2,7 +2,7 @@
 // can be added to the table at the bottom.
 #include "zen.h"
 #include <stdlib.h>
-enum { T_HAND, T_POUR, T_REMOVE, T_RAKE };
+enum { T_HAND, T_POUR, T_REMOVE, T_RAKE, T_PRUNE };
 static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
 // What you hold is one rigid handful: every grain and drop keeps its place in it.
 enum { MAX_HELD = 5200 };
@@ -39,9 +39,9 @@ void hand_clear(void) { ng = nd = 0; held_vx = held_vy = 0; h.was = h.down = 0; 
 
 static void scoop(void) {
     plants_pick(h.x, h.y, h.size);
-    float r2 = h.size * h.size;
+    float r2 = h.size * h.size; const int lumps = rnd() & 255;
     at_x = h.x; at_y = h.y; held_vx = held_vy = 0;
-    for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; if (dx * dx + dy * dy < r2) { grain_wake(i); g.fl[i] |= G_HELD; g.vx[i] = g.vy[i] = 0; held_g[ng++] = i; } }
+    for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; float k = 1; if (h.size > 3 && grain_cling(i) > .2f) { float t = atan2f(dy, dx); k = .92f + .2f * sinf(2 * t + lumps) + .1f * sinf(3 * t + lumps * 2); } /* damp ground comes up in an uneven lump */ if (dx * dx + dy * dy < r2 * k) { grain_wake(i); g.fl[i] |= G_HELD; g.vx[i] = g.vy[i] = 0; held_g[ng++] = i; } }
     for (int i = 0; i < d.n && nd < MAX_HELD; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y; if (dx * dx + dy * dy < r2) { d.fl[i] |= G_HELD; held_d[nd++] = i; } }
 }
 static int carry(int dx, int dy) {
@@ -72,6 +72,13 @@ static void follow(void) {
         break;
     }
     held_vx += ((at_x - x0) / DT - held_vx) * .4f; held_vy += ((at_y - y0) / DT - held_vy) * .4f;
+    // Mud draws out what it's stuck to, and leaves some of itself on what it's dragged across.
+    const float sp = fabsf(held_vx) + fabsf(held_vy);
+    for (int k = 0; k < ng; k++) {
+        int i = held_g[k], c = g.cell[i], x = c % W, y = c / W; g.vx[i] = held_vx * .6f; g.vy[i] = held_vy * .6f; if (sp < 12 || grain_mud(i) < .25f || rndf() > .05f || x < 1 || y < 1 || x > W - 2 || y > H - 2) continue;
+        static const int N[4] = { 1, -1, W, -W }; int on = 0; for (int q = 0; q < 4; q++) on |= rock[c + N[q]] || body_at[c + N[q]] || resting[c + N[q]];
+        if (on) { g.fl[i] &= ~G_HELD; g.vx[i] *= .2f; g.vy[i] = 0; g.ox[i] = g.oy[i] = 0; }
+    }
     for (int k = 0; k < nd; k++) { d.vx[held_d[k]] = held_vx; d.vy[held_d[k]] = held_vy; }
     // It pushes the water it's dragged through.
     if (ng) for (int i = 0; i < d.n; i++) if (!(d.fl[i] & G_HELD)) { int j = g_head[clampi(d.y[i], 0, H - 1) * W + clampi(d.x[i], 0, W - 1)]; if (j >= 0 && (g.fl[j] & G_HELD)) { d.vx[i] += (held_vx - d.vx[i]) * .4f; d.vy[i] += (held_vy - d.vy[i]) * .4f; } }
@@ -154,10 +161,20 @@ static void stir(void) {
     for (int i = 0; i < g.n; i++) if (g.fl[i] & G_AWAKE) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { g.vx[i] += (vx - g.vx[i]) * k * q * .4f; g.vy[i] += (vy - g.vy[i]) * k * q * .4f; } }
 }
 
-static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake };
+/** Shears: a click takes off the branch it's on, however thick. Dragging trims only twigs, so a slip
+ * of the hand never costs a limb. */
+static void tool_prune(void) {
+    static float lx, ly; const float reach = 1.5f + h.size * .12f;
+    if (!h.down) { shears_aim(h.x, h.y, reach); return; }
+    if (!h.was) { shears_cut(h.x, h.y, reach, 99); lx = h.x; ly = h.y; }
+    else if (hypotf(h.x - lx, h.y - ly) > 2.5f) { shears_cut(h.x, h.y, reach, .75f); lx = h.x; ly = h.y; }
+}
+
+static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake, tool_prune };
 void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
-    if (h.inside || h.down) { tools[clampi(h.tool, 0, 3)](); if (!h.down) stir(); }
+    shears_away(); if (h.tool != T_PRUNE || !(h.inside || h.down)) shears_down();
+    if (h.inside || h.down) { tools[clampi(h.tool, 0, 4)](); if (!h.down) stir(); }
     h.was = h.down;
 }

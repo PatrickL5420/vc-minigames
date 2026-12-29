@@ -5,7 +5,7 @@
 
 // What the page and the engine say to each other.
 
-export type Tool = "hand" | "pour" | "remove" | "rake";
+export type Tool = "hand" | "pour" | "remove" | "rake" | "prune";
 
 export type ToEngine =
     | { type: "start"; canvas: OffscreenCanvas | HTMLCanvasElement; core: string; scale: number; seed: number; world: string; calm: boolean; }

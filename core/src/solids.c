@@ -60,7 +60,7 @@ static void build_block(int k) {
     if (block_made[k]) { b2DestroyBody(block[k]); block_made[k] = 0; }
     block_dirty[k] = 0;
     uint8_t s[BL][BL]; int any = 0, X = (k % BW) * BL, Y = (k / BW) * BL;
-    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = in && ((rock[(Y + y) * W + X + x] ? 1 + (own_tree[(Y + y) * W + X + x] != 0) : 0) || (resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x])); any |= s[y][x]; }
+    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = !in ? 0 : rock[(Y + y) * W + X + x] ? 1 + (own_tree[(Y + y) * W + X + x] != 0) : resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x]; any |= s[y][x]; }
     if (!any) return;
     b2BodyDef bd = b2DefaultBodyDef(); block[k] = b2CreateBody(world, &bd); block_made[k] = 1;
     b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = .7f; sd.filter.categoryBits = GROUND;
@@ -294,7 +294,7 @@ static void come_apart(int i) {
         for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
         if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
         if (to[k] >= 0) {
-            Body* z = &b[to[k]]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
+            Body* z = &b[to[k]]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
             if (o->leaves) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (o->leaf[y][x]) { // leaves go with the nearest wood
                 int in = 0; float bd = 1e9f; for (int j = 0; j < LN; j++) for (int q = 0; q < LN; q++) if (part[j][q]) { float e = (q - x) * (q - x) + (j - y) * (j - y); if (e < bd) { bd = e; in = part[j][q]; } }
                 if (in == k) { z->leaf[y][x] = 1; z->leaf_tone[y][x] = o->leaf_tone[y][x]; z->leaf_dry[y][x] = o->leaf_dry[y][x]; z->leaves++; o->leaf[y][x] = 0; o->leaves--; }

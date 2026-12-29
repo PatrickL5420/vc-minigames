@@ -24,7 +24,7 @@ static const float DT = 1.f / 60;
 // Materials are numbered here and described by numbers sent from materials.ts.
 enum { MAX_MATS = 32 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_SEEP, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_COUNT = 25 };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_FLOW, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_AIR_ENTRY, P_EVEN, P_COUNT = 25 };
 extern float mat[MAX_MATS][P_COUNT];
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
@@ -75,6 +75,8 @@ void grains_cell_freed(int c, float vy);
 int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy);
 int grain_shove(int i, float nx, float ny, float vx, float vy);
 void grains_step(void);
+float grain_mud(int i);   // how far it has turned to mud, 0 to 1
+float grain_cling(int i); // how strongly it moves as one with what it touches
 void grains_clear(void);
 static inline float grain_mass(int i) { return mat[g.mat[i]][P_DENSITY] + g.wet[i]; }
 /** How full a grain's pores are: 0 is dry, 1 is all the water it can hold. */
@@ -139,7 +141,7 @@ typedef struct {
     uint8_t bedded, grown;         // cut from bedrock; grew upright
     uint8_t mat, used, awake, held, shown, drawn, wedged, level, lined;
     float damp[LN][LN];            // how damp each pixel of it is
-    float moss[LN][LN];
+    float moss[LN][LN], mud[LN][LN];
     uint8_t rooted;                // the foot of a tree: the ground is around it, not under it
     uint8_t toned, tone[LN][LN];   // the shade each pixel had when it was part of something fixed
     uint8_t lying; float rot;      // fallen wood nobody has picked up, and how far it has rotted
@@ -167,8 +169,8 @@ extern double vapour;
 void soak_step(void);
 void soak_start(int level); // a new world's ground water; level is the row its open water starts at
 
-// damp.c: the film of water on rock and solids.
-extern float rock_damp[CELLS];
+// damp.c: the film of water on rock and solids, and the smears that mud leaves.
+extern float rock_damp[CELLS], rock_mud[CELLS];
 void damp_step(void);
 void damp_clear(void);
 
@@ -209,6 +211,11 @@ int tree_take(float x, float y);
 int tree_near(float x, float y);
 void tree_knock(int c, float x, float y, float nx, float ny, float e);
 void tree_cut(int c);
+void shears_aim(float x, float y, float reach);
+void shears_away(void);
+void shears_down(void); // put away: no more suggestions
+int shears_cut(float x, float y, float reach, float most);
+void shears_show(uint32_t* img);
 
 // hand.c
 void hand_step(void);

@@ -8,29 +8,48 @@ double vapour;
 static int tick;
 
 static inline int open_at(int x, int y) { return in_world(x, y) && g_head[y * W + x] < 0 && !rock[y * W + x] && !body_at[y * W + x]; }
-/** What stays in the pores when the rest has drained away. */
-static inline float keeps(int m) { return .12f + .28f * (1 - mat[m][P_SEEP]); }
+/* How water moves through ground: Richards' equation, with the soil curves of van Genuchten and
+ * Mualem and measured numbers for each material. Fine pores pull water in from every side, and hold on
+ * to what's left when the rest has drained; how much gets through falls steeply as they empty,
+ * which is why a wet patch has an edge you can watch moving down.
+ * One second here is four hours there, for every kind of ground alike. */
+enum { BINS = 256 };
+static const float HOURS = 4, CM = 10; // hours in a second, and centimetres in a pixel
+static float K_[MAX_MATS][BINS + 1], pull_[MAX_MATS][BINS + 1]; // px a second: let through by its weight, and drawn by the pores
+static inline float look(const float* t, float s) { s = clampf(s, 0, 1) * BINS; int k = (int)s; return k >= BINS ? t[BINS] : t[k] + (t[k + 1] - t[k]) * (s - k); }
+/** How hard its pores pull, in px of water, and how full they are at a given pull. */
+static float suction(int m, float s) { const float n = mat[m][P_EVEN], q = 1 - 1 / n; return powf(powf(clampf(s, .01f, 1), -1 / q) - 1, 1 / n) / (mat[m][P_AIR_ENTRY] * CM); }
+static float holds(int m, float pull) { const float n = mat[m][P_EVEN]; return powf(1 + powf(pull * mat[m][P_AIR_ENTRY] * CM, n), 1 / n - 1); }
+static void curves(void) {
+    for (int m = 1; m < MAX_MATS; m++) if (mat[m][P_PORES] > 0) {
+        const float q = 1 - 1 / mat[m][P_EVEN], most = mat[m][P_FLOW] * HOURS / CM; float before = 0;
+        for (int k = 0; k <= BINS; k++) {
+            float s = (float)k / BINS, e = 1 - powf(1 - powf(s, 1 / q), q), here = k ? suction(m, s) : 0; K_[m][k] = most * sqrtf(s) * e * e;
+            pull_[m][k] = k > 1 ? pull_[m][k - 1] + (K_[m][k] + K_[m][k - 1]) * .5f * (before - here) : 0; before = here;
+        }
+    }
+}
 
 void soak_start(int level) {
-    tick = 0; vapour = AIR * .4; poured[water] += vapour;
-    // Ground below open water is already full, and wicks some of it up; the rest is as it drains.
+    curves(); tick = 0; vapour = AIR * .4; poured[water] += vapour;
+    // It starts at rest: ground below open water is full, and above it holds what its pores can lift.
     for (int i = 0; i < g.n; i++) {
-        int m = g.mat[i]; float above = level - g.y[i], fringe = 5 + 14 * (1 - mat[m][P_SEEP]);
-        float s = level >= H ? keeps(m) * .4f : above <= 0 ? 1 : fmaxf(keeps(m), .9f * (1 - above / fringe));
+        int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : level - g.y[i], s = above <= 0 ? 1 : holds(m, above);
         g.wet[i] = s * mat[m][P_PORES]; g.seen[i] = s; poured[water] += g.wet[i];
     }
 }
 
-/** Water passes from pore to pore: down by its weight, and any way from wetter to drier, because
- * fine pores pull it in (Darcy's law, with less and less let through as the pores empty). */
+/** Water passes from pore to pore for one moment. */
 static void pass(int i, int j, int down) {
-    float a = grain_full(i), q = grain_full(j), wetter = a > q ? a : q; if (wetter < .02f) return;
-    const float *A = mat[g.mat[i]], *B = mat[g.mat[j]];
-    float lets = fminf(A[P_SEEP], B[P_SEEP]), pores = fminf(A[P_PORES], B[P_PORES]); if (pores <= 0) return;
-    float flow = (a - q) * wetter * (.12f + .5f * lets);
-    if (down) { float loose = a - keeps(g.mat[i]); if (loose > 0) flow += .3f * lets * loose; }
-    flow *= pores;
-    if (flow > 0) flow = fminf(flow, fminf(g.wet[i] * .4f, fmaxf(B[P_PORES] - g.wet[j], 0) * .5f)); else flow = -fminf(-flow, fminf(g.wet[j] * .4f, fmaxf(A[P_PORES] - g.wet[i], 0) * .5f));
+    int m = g.mat[i], o = g.mat[j]; float a = grain_full(i), e = grain_full(j); if ((a < .02f && e < .02f) || mat[o][P_PORES] <= 0) return;
+    float flow;
+    if (m == o) flow = look(pull_[m], a) - look(pull_[m], e) + (down ? (look(K_[m], a) + look(K_[m], e)) * .5f : 0);
+    else { // where two kinds of ground meet, the one that lets less through decides
+        float A = holds(m, suction(o, e)), E = holds(o, suction(m, a)), f1 = look(pull_[m], a) - look(pull_[m], A) + (down ? look(K_[m], a) : 0), f2 = look(pull_[o], E) - look(pull_[o], e) + (down ? look(K_[o], E) : 0);
+        flow = f1 * f2 <= 0 ? 0 : fabsf(f1) < fabsf(f2) ? f1 : f2;
+    }
+    flow *= EVERY * DT * .5f; const float p = mat[m][P_PORES], r = mat[o][P_PORES];
+    if (flow > 0) flow = fminf(flow, fminf(g.wet[i] * .3f, fmaxf(r - g.wet[j], 0) * .6f)); else flow = -fminf(-flow, fminf(g.wet[j] * .3f, fmaxf(p - g.wet[i], 0) * .6f));
     g.wet[i] -= flow; g.wet[j] += flow;
 }
 
@@ -46,10 +65,10 @@ static void ground(void) {
         int up = open_at(x, y - 1), dn = open_at(x, y + 1), l = open_at(x - 1, y), r = open_at(x + 1, y); if (!(up | dn | l | r)) continue;
         float s = g.wet[i] / pores;
         // Full pores drip out into the open: downwards if they can, else out of the side.
-        if (s > .93f && (dn | l | r) && !(g.fl[i] & G_HELD)) {
+        if (s > .985f && (dn | l | r) && !(g.fl[i] & G_HELD) && rndf() < mat[m][P_FLOW] * HOURS / CM * EVERY * DT / (pores * .3f)) {
             int side = dn ? 0 : l && r ? ((rnd() & 1) ? 1 : -1) : l ? -1 : 1, ox = x + side, oy = dn ? y + 1 : y;
-            float out = g.wet[i] - pores * .6f;
-            if (liquid_touch(ox + .5f, oy + .5f) < .15f && (rnd() & 7) == 0) { int k = drop_new(ox + .5f, oy + .5f, water); if (k >= 0) { d.mass[k] = out; g.wet[i] -= out; d.vx[k] = side * 6; } }
+            float out = pores * .3f;
+            if (liquid_touch(ox + .5f, oy + .5f) < .15f) { int k = drop_new(ox + .5f, oy + .5f, water); if (k >= 0) { d.mass[k] = out; g.wet[i] -= out; d.vx[k] = side * 6; } }
         }
         // Drying, or taking up dew when the air is the damper of the two.
         if (liquid_touch(x + .5f, y - .5f) < .1f) {
@@ -64,6 +83,7 @@ static void ground(void) {
 }
 
 static void drops(void) {
+    static float drank[CELLS]; memset(drank, 0, sizeof drank); // what each grain has taken in this time
     for (int k = d.n - 1; k >= 0; k--) {
         if (d.fl[k] & G_HELD || d.mat[k] != water) continue;
         int x = clampi(d.x[k], 0, W - 1), y = clampi(d.y[k], 0, H - 1), last = -1;
@@ -71,7 +91,9 @@ static void drops(void) {
         for (int q = 0; q < 5; q++) {
             int xx = x + nx[q], yy = y + ny[q], i; if (!in_world(xx, yy) || (i = g_head[yy * W + xx]) < 0) continue;
             const float* m = mat[g.mat[i]]; float room = m[P_PORES] - g.wet[i]; if (room <= 1e-5f) continue;
-            float t = fminf(fminf(room * .25f, .06f) * (.15f + m[P_SEEP]), d.mass[k]);
+            // Dry pores draw it in fast at first; then it goes no faster than the wet ground below lets it through.
+            int k_ = g.mat[i], at = yy * W + xx; float most = (2 * (pull_[k_][BINS] - look(pull_[k_], grain_full(i))) + (q < 2 ? K_[k_][BINS] : 0)) * EVERY * DT - drank[at]; if (most <= 0) continue;
+            float t = fminf(fminf(room * .5f, most), d.mass[k]); drank[at] += t;
             d.mass[k] -= t; g.wet[i] += t; last = i;
         }
         // The last trace goes in whole, with whatever it carried.

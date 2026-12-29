@@ -43,7 +43,8 @@ function valley(p: Painter) {
     }
     // Something to start with: seeds, which grow while you watch.
     p.sow(Math.max(58, Math.round(middle - wide * 1.42)), "Tree seed"); // clear of the log
-    p.sow(Math.round(middle + wide * 1.75), "Tree seed");
+    p.sow(Math.round(middle + wide * 1.62), "Tree seed");
+    p.sow(Math.round(middle + wide * 2.05), "Tree seed");
     for (let x = 4; x < WIDTH - 4; x++) if (Math.abs(x - middle) / wide > 1.3 && p.random() < .7) p.sow(x, "Grass seed");
     const patch = middle + (p.random() < .5 ? -1 : 1) * wide * 1.6;
     for (let k = 0; k < 9; k++) p.sow(Math.round(patch + (p.random() - .5) * 44), "Flower seed");

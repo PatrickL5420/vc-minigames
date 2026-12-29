@@ -34,7 +34,7 @@ export function png(c, file) {
     c.render();
     const w = W * 2, h = H * 2, a = new Uint8Array(c.memory.buffer, c.image_ptr(), w * h), q = new Uint8Array(c.memory.buffer, c.liquid_ptr(), W * H * 4), raw = Buffer.alloc((w * 3 + 1) * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = ((y >> 1) * W + (x >> 1)) * 4, o = y * (w * 3 + 1) + 1 + x * 3, l = q[((y >> 1) * W + (x >> 1)) * 4], base = a[i + 3] ? [a[i], a[i + 1], a[i + 2]] : [16, 18, 28], k = l > 110 ? .72 : l > 60 ? .4 : 0;
+        const i = ((y >> 1) * W + (x >> 1)) * 4, o = y * (w * 3 + 1) + 1 + x * 3, l = q[((y >> 1) * W + (x >> 1)) * 4], wet = 1 - .58 * (1 - (1 - q[((y >> 1) * W + (x >> 1)) * 4 + 3] / 255) ** 1.35), base = a[i + 3] ? [a[i] * wet, a[i + 1] * wet, a[i + 2] * wet] : [16, 18, 28], k = l > 110 ? .72 : l > 60 ? .4 : 0;
         for (let z = 0; z < 3; z++) raw[o + z] = base[z] * (1 - (a[i + 3] ? k * .5 : k)) + [58, 138, 190][z] * (a[i + 3] ? k * .5 : k);
     }
     const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), l = Buffer.alloc(4), e = Buffer.alloc(4); l.writeUInt32BE(d.length); e.writeUInt32BE(crc32(b)); return Buffer.concat([l, b, e]); };
