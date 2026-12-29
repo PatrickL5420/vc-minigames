@@ -2,7 +2,7 @@
 // 2 px boxes, on the same miniature scale as core/src/air.c. Water is in shares of what air at 25 degrees holds.
 //   gcc -O3 -march=native -ffast-math cloud.c -o cloud -lm
 //   ./cloud fair 5 42 14 fair.bin      kind (fair, grey, rain, mist), seed, seconds, seconds between pictures, file, then any setting and its value
-//   python3 look.py . fair             draws them into sheet.png (needs numpy, scipy and Pillow)
+//   then light.c draws them
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

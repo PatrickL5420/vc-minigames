@@ -433,13 +433,14 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Flat bases, bulging tops and ragged edges, with fair-weather cloud, grey layer and mist all from the same rules
 - [ ] Shaded by the sun, and casting shadows on the garden
 - [x] Clouds on their own first, away from the garden: fair-weather cloud, grey layer, rain cloud and mist, all from the same rules (`mockup/clouds`)
-- [ ] Screenshots beside photographs, for you to approve (second set shown: rain cloud the right way up, and more solid)
+- [ ] Screenshots beside photographs, for you to approve (third set shown: soft and see-through, not solid)
 - [ ] Once approved: the same into the garden's air, on 2 px boxes and fast enough
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides
   - The sky's dampness is set by how much air at that height can hold. Set any other way, the high air is cloud already and everything hangs from a ceiling
   - Air from in front and behind, which a flat sky hasn't got, mixes into whatever isn't rising, so old cloud wears away
-  - Volume: round puffs drift with the air, small ones sitting on bigger ones as in Nishita's clouds (described by Harris). They're lit from the sun's side, and shade each other. The puffs are for drawing only; where there's cloud is always worked out by the air
+  - Softness: a cloud has no surface, so it's drawn as a volume that light passes through, never as a lit shell (Harris, section 1.1.3). Ragged puffs drift with the air at different depths, so edges are feathered and thin parts are see-through. The puffs are for drawing only; where there's cloud is always worked out by the air
+  - Light inside: sunlight fades on its way in. Light scattered many times still gets deep, by [Wrenninge's method](https://blog.selfshadow.com/publications/s2020-shading-course/hillaire/s2020_pbs_hillaire_slides.pdf), and spreads sideways into the shade
 
 **Rain**
 - [ ] Rain that starts, grows, falls and dries by the published rates, and lands as ordinary water
