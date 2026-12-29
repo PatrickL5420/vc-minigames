@@ -251,7 +251,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Small, refined trees and flowers, in the proportions of bonsai
 - [x] Shears: click to cut, drag to trim. Pruning works as it does for bonsai: a cut wakes the buds behind it, growth goes to what's left, new wood starts thin, repeated trimming gives finer twigs and smaller leaves, and more than a third off sets a tree back. Pines and junipers don't bud on bare wood
 - [x] Suggested cuts that the shears snap to, worked out from the usual bonsai guidelines
-- [x] Suggested cuts are plain white circles, the shears glide on to them and hold, and the tree springs back a little when cut
+- [x] Suggested cuts are see-through white circles on the pixel grid, and the shears glide on to them and hold
 - [x] What falls on a tree goes past its branches to the ground: water, leaves, petals and cuttings no longer lodge in the crown
 - [x] Roots show only as a soft tint in the soil
 - [ ] Wiring: bend a young branch and it sets in its new shape
@@ -272,6 +272,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 4. Air and weather
 - [x] Moving air, stirred by the hand: it flows round the ground, water and solids, is slowed by leaves, and dies away. It sways trees, grass and flowers and ripples water
 - [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
+- [x] The hand's wind is a gentle breeze that sets off after the cursor and slowly catches up
+- [x] Every branch moves by itself: jointed pieces with weight, stiffness from the load they grew to carry, the wind where they are, and knocks from falling water. Take weight off and they spring up; add some and they sag, then slowly set
+- [ ] Wet leaves and lying snow weigh branches down
 - [ ] Wind of its own: soft breezes and the odd gust that come and go, using the same air
 - [ ] Air pushed by falling and moving solids
 - [ ] Moisture carried by the air instead of one shared amount

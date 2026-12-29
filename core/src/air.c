@@ -53,8 +53,8 @@ void air_step(void) {
     // Fallen leaves and petals: a breeze slides them along, a gust picks them up.
     if (tick % 3 == 0) for (int i = 0; i < g.n; i++) if (mat[g.mat[i]][P_AIR] > 5 && !(g.fl[i] & G_HELD)) {
         const int c = g.cell[i]; if (c < W || !resting[c] || resting[c - W] || rock[c - W]) continue;
-        float a, e; air_sample(g.x[i], g.y[i] - 5, &a, &e); float s = fabsf(a) + fabsf(e) * .5f; if (s < 14 + (g.shade[i] & 15) || liquid_touch(g.x[i], g.y[i] + 1) > .3f) continue;
-        if (rndf() < .5f) { grain_wake(i); g.vx[i] = a * .8f; g.vy[i] = -fminf(15 + s * rndf(), 90); }
+        float a, e; air_sample(g.x[i], g.y[i] - 5, &a, &e); float s = fabsf(a) + fabsf(e) * .5f; if (s < 5 + (g.shade[i] & 7) || liquid_touch(g.x[i], g.y[i] + 1) > .3f) continue;
+        if (rndf() < .5f) { grain_wake(i); g.vx[i] = a; g.vy[i] = -fminf(25 + 2.5f * s * rndf(), 90); }
     }
     // Wind on open water starts a ripple: the surface follows it at a small part of its speed.
     for (int k = tick & 3; k < d.n; k += 4) { if (d.fl[k] & G_HELD) continue; float a, e; air_sample(d.x[k], d.y[k] - 5, &a, &e); if (fabsf(a) < 15 || liquid_touch(d.x[k], d.y[k] - 2.5f) > .05f) continue; d.vx[k] += (a * .12f - d.vx[k]) * .06f; }

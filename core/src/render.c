@@ -36,20 +36,25 @@ static void rootiness(void) {
     for (int c = 0; c < CELLS; c++) rooty[c] += (t[c] - rooty[c]) * .25f; // it comes and goes slowly
 }
 
-/** Draws standing trees where the wind has bent them to. How far they've moved is evened out over a
- * few pixels and looked up backwards, so that no gaps open as they stretch. */
-static void sway_trees(void) {
-    enum { Q = 4, QW = W / Q + 1, QH = H / Q + 1 }; static float mx[QH][QW], my[QH][QW], mn[QH][QW]; static uint32_t was[CELLS]; static float wet[CELLS];
-    memset(mx, 0, sizeof mx); memset(my, 0, sizeof my); memset(mn, 0, sizeof mn); int x0 = W, x1 = -1, y0 = H, y1 = -1;
-#define TREE(c) ((own_tree[c] && rock[c]) || (veg[c] == leafy && veg[c]))
-    for (int c = 0; c < CELLS; c++) { was[c] = 0; if (!TREE(c)) continue; const int x = c % W, y = c / W; was[c] = img[c]; wet[c] = damp[c]; img[c] = 0; damp[c] = 0; float a, e; tree_bend(c, &a, &e); mx[y / Q][x / Q] += a; my[y / Q][x / Q] += e; mn[y / Q][x / Q]++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    static float ax[QH][QW], ay[QH][QW];
-    for (int j = 0; j < QH; j++) for (int i = 0; i < QW; i++) { float a = 0, e = 0, n = 0; for (int q = -1; q <= 1; q++) for (int r = -1; r <= 1; r++) { int J = j + q, I = i + r; if (J < 0 || I < 0 || J >= QH || I >= QW) continue; const float k = q || r ? .35f : 1; a += mx[J][I] * k; e += my[J][I] * k; n += mn[J][I] * k; } ax[j][i] = n > 0 ? a / n : 0; ay[j][i] = n > 0 ? e / n : 0; }
-    for (int y = clampi(y0 - 6, 0, H - 1); y <= clampi(y1 + 6, 0, H - 1); y++) for (int x = clampi(x0 - 12, 0, W - 1); x <= clampi(x1 + 12, 0, W - 1); x++) {
-        if (img[y * W + x]) continue; float sx = x, sy = y;
-        for (int n = 0; n < 3; n++) { float qx = clampf(sx / Q - .4f, 0, QW - 1.01f), qy = clampf(sy / Q - .4f, 0, QH - 1.01f); int i = qx, j = qy; float a = qx - i, e = qy - j;
-            sx = x - ((ax[j][i] * (1 - a) + ax[j][i + 1] * a) * (1 - e) + (ax[j + 1][i] * (1 - a) + ax[j + 1][i + 1] * a) * e); sy = y - ((ay[j][i] * (1 - a) + ay[j][i + 1] * a) * (1 - e) + (ay[j + 1][i] * (1 - a) + ay[j + 1][i + 1] * a) * e); }
-        const int X = (int)floorf(sx + .5f), Y = (int)floorf(sy + .5f); if (in_world(X, Y) && was[Y * W + X]) { img[y * W + x] = was[Y * W + X]; damp[y * W + x] = wet[Y * W + X]; }
+/* Standing trees, each pixel where its own branch has moved to. Nearer branches cover those behind,
+ * and leaves cover wood. Where a branch bends enough to open a crack along itself, it's filled. */
+static float near_[CELLS]; enum { LEAF = 1000 };
+static uint32_t bark[CELLS];
+static void draw_trees(void) {
+    static int tx[CELLS], ty[CELLS], who[CELLS]; static float tz[CELLS]; for (int c = 0; c < CELLS; c++) near_[c] = -1e9f; shears_show();
+    for (int leaf = 0; leaf < 2; leaf++) {
+        for (int c = 0; c < CELLS; c++) { who[c] = -1; if (leaf ? veg[c] && veg[c] == leafy : tree_wood(c)) { who[c] = tree_moved(c, leaf, &tx[c], &ty[c], &tz[c]); if (leaf) tz[c] += LEAF; } }
+        for (int c = 0; c < CELLS; c++) if (who[c] >= 0) {
+            uint32_t col = leaf ? plant_shade(leafy, veg_tone[c], veg_dry[c] / 255.f) : bark[c]; if (shears_lit(who[c])) col = mix(col, 0xffbee8ffu, .42f);
+            for (int q = 0; q < 3; q++) { // itself, then the cracks to its right and below
+                int x = tx[c], y = ty[c]; float z = tz[c];
+                if (q) { const int o = c + (q == 1 ? 1 : W); if (o >= CELLS || (q == 1 && c % W == W - 1) || who[o] < 0) continue; const int dx = tx[o] - x, dy = ty[o] - y; if ((abs(dx) != 2 && abs(dy) != 2) || abs(dx) > 2 || abs(dy) > 2 || !tree_joined(who[c], who[o])) continue; x += dx / 2; y += dy / 2; z -= 30; }
+                if (!in_world(x, y)) continue; const int e = y * W + x; if (z <= near_[e]) continue;
+                // It goes behind solid things and the ground, but not behind what's falling past it.
+                if (near_[e] < -1e8f && img[e] && !(body_at[e] ? b[body_at[e] - 1].lying && b[body_at[e] - 1].mat == timber : g_head[e] >= 0 && light_grain(g_head[e]))) continue;
+                near_[e] = z; img[e] = col; damp[e] = leaf ? 0 : rock_damp[c];
+            }
+        }
     }
 }
 
@@ -62,7 +67,7 @@ EXPORT void render(void) {
         // Bark has no lit edge: a tree is the same to look at whether it's standing or in pieces.
         if (rock[c] != timber) { if (y && !rock[c - W]) k *= 1.3f; else if (y > 1 && !rock[c - 2 * W]) k *= 1.12f; }
         if (x && x < W - 1 && y && y < H - 1) k *= cracked(rock[c + 1] ? rock_r[c] : 0, rock[c + W] ? rock_d[c] : 0, rock[c - 1] ? rock_r[c - 1] : 0, rock[c - W] ? rock_d[c - W] : 0);
-        img[c] = muddy(mossed(shade(rock[c], k), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255); damp[c] = rock_damp[c];
+        (own_tree[c] ? bark : img)[c] = muddy(mossed(shade(rock[c], k), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255); if (!own_tree[c]) damp[c] = rock_damp[c];
     }
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
     for (int i = 0; i < g.n; i++) { int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; img[c] = m == leafy || m == straw || m == petal ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i])); if (m == timber && g.spare[i] > 0) img[c] = mix(img[c], shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) img[c] = mossed(img[c], g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) img[c] = mix(img[c], humus, clampf(rooty[c] * 1.3f, 0, .5f)); damp[g.cell[i]] = grain_full(i); }
@@ -88,8 +93,8 @@ EXPORT void render(void) {
         }
     }
     // Leaves and grass, behind anything solid.
-    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] == leafy && (!img[c] || (own_tree[c] && rock[c]) || (body_at[c] ? b[body_at[c] - 1].lying && b[body_at[c] - 1].mat == timber : g_head[c] >= 0 && light_grain(g_head[c])))) img[c] = plant_shade(leafy, veg_tone[c], veg_dry[c] / 255.f);
-    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] != leafy) { int x, y; blown(c, &x, &y); if (!in_world(x, y)) continue; const int e = y * W + x; if (!img[e] || (g_head[e] >= 0 && g.mat[g_head[e]] != soil && !body_at[e]) || (own_tree[e] && rock[e])) img[e] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f); }
+    draw_trees();
+    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] != leafy) { int x, y; blown(c, &x, &y); if (!in_world(x, y)) continue; const int e = y * W + x; if (!img[e] || (g_head[e] >= 0 && g.mat[g_head[e]] != soil && !body_at[e]) || (near_[e] > -1e8f && near_[e] < LEAF - 100)) img[e] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f); }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) {
         const Body* o = &b[i]; int e = 24, u, v;
         for (int y = clampi(o->dy - e, 0, H - 1); y <= clampi(o->dy + e, 0, H - 1); y++) for (int x = clampi(o->dx - e, 0, W - 1); x <= clampi(o->dx + e, 0, W - 1); x++) {
@@ -97,8 +102,6 @@ EXPORT void render(void) {
             if (u >= 0 && v >= 0 && u < LN && v < LN && o->leaf[v][u]) img[y * W + x] = plant_shade(leafy, o->leaf_tone[v][u], o->leaf_dry[v][u] / 255.f);
         }
     }
-    shears_show(img);
-    if (trees_swaying()) sway_trees();
     // The liquid's thickness and how rough it is.
     memset(thick, 0, sizeof thick); memset(rough, 0, sizeof rough); memset(silt, 0, sizeof silt);
     for (int k = 0; k < d.n; k++) {

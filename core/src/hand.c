@@ -153,17 +153,23 @@ static void tool_rake(void) {
     }
 }
 
-/** The hand moves the air it passes through. Shears are held steady, so branches stay still to be cut. */
+/** The hand leads a breeze: air that sets off after it, slowly, gathers speed, and eases off as it arrives.
+ * At most it's about 6 metres a second, which moves leaves and small branches. The shears are held
+ * steady, so branches stay still to be cut. */
 static void fan(void) {
-    float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 15 || h.tool == T_PRUNE) return;
-    air_push(h.x, h.y, h.size * .8f + 8, clampf(h.vx * .6f, -200, 200), clampf(h.vy * .6f, -200, 200), h.down ? .18f : .35f);
+    static float x, y, u, v; static int on; const float quick = 1.6f, top = 58;
+    if (h.tool == T_PRUNE || (!on && !h.inside && !h.down)) { on = 0; return; }
+    if (!on) { on = 1; x = h.x; y = h.y; u = v = 0; }
+    u += (quick * quick * (h.x - x) - 2 * quick * u) * DT; v += (quick * quick * (h.y - y) - 2 * quick * v) * DT;
+    float s = sqrtf(u * u + v * v); if (s > top) { u *= top / s; v *= top / s; s = top; } x += u * DT; y += v * DT;
+    if (s > 3) air_push(x, y, h.size * .5f + 16, u, v, .06f);
 }
 static void stir(void) {
-    // Just moving: the hand pushes water and loose grains along with it.
+    // Just moving: the hand pushes water and loose grains along with it. (Leaves go with the air.)
     float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 15) return;
     float r = h.size + 4, k = clampf(s / 900, .04f, .35f), vx = clampf(h.vx, -320, 320), vy = clampf(h.vy, -320, 320);
     for (int i = 0; i < d.n; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { d.vx[i] += (vx - d.vx[i]) * k * q; d.vy[i] += (vy - d.vy[i]) * k * q; } }
-    for (int i = 0; i < g.n; i++) if (g.fl[i] & G_AWAKE) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { g.vx[i] += (vx - g.vx[i]) * k * q * .4f; g.vy[i] += (vy - g.vy[i]) * k * q * .4f; } }
+    for (int i = 0; i < g.n; i++) if ((g.fl[i] & G_AWAKE) && !light_grain(i)) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { g.vx[i] += (vx - g.vx[i]) * k * q * .4f; g.vy[i] += (vy - g.vy[i]) * k * q * .4f; } }
 }
 
 /** Shears: a click takes off the branch it's on, however thick. Dragging trims only twigs, so a slip
@@ -181,6 +187,7 @@ void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
     shears_away(); if (h.tool != T_PRUNE || !(h.inside || h.down)) shears_down();
-    if (h.inside || h.down) { tools[clampi(h.tool, 0, 4)](); fan(); if (!h.down) stir(); }
+    if (h.inside || h.down) { tools[clampi(h.tool, 0, 4)](); if (!h.down) stir(); }
+    fan();
     h.was = h.down;
 }

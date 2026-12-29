@@ -8,7 +8,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 - **Things grow.** Sow seeds in damp soil and grass spreads; wild flowers come up in fields; trees grow by a published model of how real ones do, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
 - **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil turns to mud that comes up in blobs, slumps and smears.
 
-- **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs the air and the water: leaves and petals blow about, and trees, grass and flowers sway.
+- **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs the water and leads a gentle breeze after it: leaves and petals blow about, grass and flowers sway, and each branch of a tree moves by itself.
 - **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. Wood you put down sticks to the ground or wood it lands on, as one object. Pull hard enough and it breaks.
 - Scroll while you carry something solid to turn it.
 - **Prune:** click a branch to cut it; what will go lights up first. Drag to trim twigs. The white circles are suggestions, and the shears glide on to them. New shoots come from below each cut.
@@ -47,6 +47,7 @@ After changing `core/`, or anything the thread uses, run `npm run pack`. That ne
 
 ## Where the numbers come from
 
+- How branches move: Featherstone's articulated-body method, with springs. How stiff they are is worked out from the load they carry, with a margin chosen by eye.
 - Trees: [Palubicki and others, 2009](https://www.algorithmicbotany.org/papers/selforg.sig2009.html). Pruning and the suggested cuts: [Bonsai Empire on pruning](https://www.bonsaiempire.com/basics/styling/pruning), and Bonsai4me on [developing branches](https://bonsai4me.com/?p=2960), [taper](https://bonsai4me.com/?p=2981), [design guidelines](https://bonsai4me.com/a-guide-to-bonsai-critique/) and [the crown](https://bonsai4me.com/bonsai-apex-crown-building/).
 - Water in sand and loam: van Genuchten curves with Carsel and Parrish's 1988 averages. One second is four hours.
 - Mud: how strength falls with water is fitted to [measurements of Chengdu clay](https://www.frontiersin.org/articles/10.3389/fphy.2022.849633/full).

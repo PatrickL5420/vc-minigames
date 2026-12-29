@@ -221,7 +221,8 @@ void shears_away(void);
 void shears_down(void); // put away: no more suggestions
 void shears_hold(float x, float y);
 int shears_cut(float x, float y, float reach, float most);
-void shears_show(uint32_t* img);
+void shears_show(void);
+int shears_lit(int who);
 
 // air.c: wind.
 void air_clear(void);
@@ -231,8 +232,8 @@ void air_sample(float x, float y, float* u, float* v); // px a second
 void air_push(float x, float y, float r, float vx, float vy, float k);
 /** Where a pixel of a plant is drawn while the wind bends it. */
 int blown(int c, int* x, int* y);
-int trees_swaying(void);
-void tree_bend(int c, float* dx, float* dy);
+int tree_moved(int c, int leaf, int* x, int* y, float* z);
+int tree_joined(int a, int e);
 
 // hand.c
 void hand_step(void);

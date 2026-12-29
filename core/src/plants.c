@@ -35,7 +35,7 @@ typedef struct {
     float q, qm, ql, lb, v, vl;         // light: all of it, from the stem beyond, from side branches, from its own side bud; what it's given to grow with
     float fx, fy;                       // where the main branch it's on leaves the trunk
     short parent, main, leaves, inner, size; // inner: how many nodes to its furthest twig
-    uint8_t order, dead, cut, made, kids, used, age, fine, wake, blunt; float ang, spin, bx, by; float turn; // which way round its stem its side bud faces
+    uint8_t order, dead, cut, made, kids, used, age, fine, wake, blunt; float ang, spin, lean, bx, by, bear, firm, hx, hy; float turn; // which way round its stem its side bud faces
 } Node;
 /* Pruning, as bonsai growers use it. The tip of a shoot holds back the buds behind it; cut it off and
  * at least two of them open instead. `wake` counts the seasons a bud stays woken, `blunt` marks a cut
@@ -664,39 +664,90 @@ int shears_cut(float x, float y, float reach, float most) {
     }
     Tree* t = &trees[ti]; if (t->node[k].want > most) return 0; const int p = t->node[k].parent;
     // The fresh end shows pale, and slowly heals over.
-    // The tree gives a little as the weight comes off it: each stretch below springs back the other way.
-    { const float w0 = clampf(t->node[k].want, .4f, 3); for (int q = p; q > 0; q = t->node[q].parent) { Node* o = &t->node[q]; o->spin -= clampf((t->node[k].x - o->x) * .12f, -1, 1) * .5f * w0 / fmaxf(o->want, w0); } t->swing = 1; }
     const int at = clampi(t->node[p].y, 0, H - 1) * W + clampi(t->node[p].x, 0, W - 1);
     if (branch_off(ti, k)) { bury(t, k); tidy(t); t->shed = 0; if (own_tree[at] == ti + 1 && rock[at]) { rock_shade[at] = 255; t->cutx[t->ncut++ % 6] = at; } }
     else { t->node[k].cut = 1; wake(ti, 1); } // too big to drop in one piece: it comes down as a jointed limb
     cut_tree = -1; return 1;
 }
-/** Lights up what the shears would take off. */
-void shears_show(uint32_t* img) {
-    if (cut_tree < 0 || !trees[cut_tree].used || trees[cut_tree].awake || cut_node >= trees[cut_tree].n) return; const Tree* t = &trees[cut_tree];
-    static uint8_t in[MAX_NODES]; memset(in, 0, sizeof in); in[cut_node] = 1; for (int q = cut_node + 1; q < t->n; q++) if (in[t->node[q].parent]) in[q] = 1;
-    for (int c = 0; c < CELLS; c++) { int wood = own_tree[c] == cut_tree + 1 && rock[c] && in[own[c]], leaf = veg_tree[c] == cut_tree + 1 && veg[c] && in[veg_node[c]]; if (!wood && !leaf) continue; uint32_t a = img[c], o = 0xff000000u; static const int to[3] = { 255, 232, 190 }; for (int q = 0; q < 3; q++) { int v = (a >> (8 * q)) & 255; o |= (uint32_t)(v + (to[q] - v) * .42f) << (8 * q); } img[c] = o; }
+/** Lights up what the shears would take off: whether a branch is part of it. */
+static uint8_t lit_[MAX_NODES]; static int lit_tree = -1;
+void shears_show(void) {
+    lit_tree = -1; if (cut_tree < 0 || !trees[cut_tree].used || trees[cut_tree].awake || cut_node >= trees[cut_tree].n) return; const Tree* t = &trees[lit_tree = cut_tree];
+    memset(lit_, 0, sizeof lit_); lit_[cut_node] = 1; for (int q = cut_node + 1; q < t->n; q++) if (lit_[t->node[q].parent]) lit_[q] = 1;
 }
-/* A standing tree in the wind. Each stretch of branch is a spring that the wind on everything beyond
- * it bends, stiffer the thicker it is, so twigs flutter while the trunk hardly moves, and it
- * all swings back and dies down by itself. This is only ever a few pixels: the wood stays where it is
- * in the ground's grid, and is drawn where it has bent to. Pull harder and it turns into solids. */
+int shears_lit(int who) { return who >= 0 && who / MAX_NODES == lit_tree && lit_[who % MAX_NODES]; }
+/* A standing tree moves as a chain of stiff pieces, one for each step it grew, joined end to end by
+ * springs. Every piece has its own weight, its share of leaves, the wind where it is and whatever
+ * falls on it, and pushes on the piece that carries it, which pushes back; so each branch swings in its own
+ * time, and the trunk feels all of them. It's solved exactly for the whole tree at once (Featherstone's
+ * articulated bodies), with the springs taken at the end of the step, so that it can't blow up.
+ *
+ * Trees thicken where they're strained, so that big and small branches all bend about alike under their own
+ * weight, a safe way short of buckling. So each joint is as stiff as what it grew to carry calls for: the
+ * weight beyond it, times the square of its reach. It grew carrying that load, so that's also what holds its shape:
+ * take leaves or a branch off and the rest springs up, add some and it sags, and either way it sets
+ * again, slowly, as living wood does.
+ *
+ * It's only ever a few pixels. The wood keeps its place in the ground's grid and is drawn where it has
+ * moved to; pull harder, and it turns into solids. */
+#define SAFE 3.5f    // how many times stiffer than it need be to stand
+#define YIELDS .025f // how much of the movement is lost inside the wood
+#define SETS 12.f   // seconds for wood to set to a new load
 static void bend(int ti) {
-    Tree* t = &trees[ti]; if (t->awake || (!air_moving() && t->swing <= 0)) { return; }
-    static float fx[MAX_NODES], fy[MAX_NODES], turn_[MAX_NODES], all_[MAX_NODES]; const float dt = 2 * DT; float most = 0;
-    for (int k = 0; k < t->n; k++) { const Node* o = &t->node[k]; fx[k] = fy[k] = turn_[k] = 0; if (o->dead || !o->made || !air_moving()) continue; float a, e; air_sample(o->x + o->bx, o->y + o->by, &a, &e); a -= o->spin * 6; const float s = sqrtf(a * a + e * e), n = 1 + o->leaves; fx[k] = a * s * n; fy[k] = e * s * n; }
-    for (int k = t->n - 1; k > 0; k--) {
-        Node* o = &t->node[k]; const Node* p = &t->node[o->parent]; const float rx = o->x - p->x, ry = o->y - p->y, w = fmaxf(o->want, .45f);
-        turn_[k] += rx * fy[k] - ry * fx[k]; fx[o->parent] += fx[k]; fy[o->parent] += fy[k]; turn_[o->parent] += turn_[k];
-        const float to = clampf(turn_[k] * 1.1e-8f / (w * w * w), -.035f, .035f), f = 7 + 4 / w; o->spin += dt * (f * f * (to - o->ang) - .4f * f * o->spin); o->ang = clampf(o->ang + dt * o->spin, -.06f, .06f);
+    Tree* t = &trees[ti]; if (t->awake || t->n < 2) return; const int n = t->n; const float dt = DT;
+    typedef struct { float a, b, c, d, e, f, p0, p1, p2; } Part; // how it resists being moved (a symmetric 3 by 3), and what pushes it
+    static Part part[MAX_NODES]; static float px[MAX_NODES], py[MAX_NODES], u0[MAX_NODES], u1[MAX_NODES], u2[MAX_NODES], D[MAX_NODES], T[MAX_NODES], mass_[MAX_NODES], mx[MAX_NODES], vx[MAX_NODES], vy[MAX_NODES], w_[MAX_NODES];
+    const float ox = t->node[0].x, oy = t->node[0].y, woody = STEP_PX * mat[timber][P_DENSITY], leaf = mat[leafy][P_DENSITY], catch_ = mat[leafy][P_AIR];
+    px[0] = py[0] = vx[0] = vy[0] = w_[0] = 0;
+    for (int k = 0; k < n; k++) {
+        Node* o = &t->node[k]; Part* q = &part[k]; memset(q, 0, sizeof *q); const int there = !o->dead && o->made;
+        if (k) { px[k] = o->x + o->bx - ox; py[k] = o->y + o->by - oy; w_[k] = w_[o->parent] + o->spin; const float X = px[k] - px[o->parent], Y = py[k] - py[o->parent]; vx[k] = vx[o->parent] - w_[k] * Y; vy[k] = vy[o->parent] + w_[k] * X; }
+        const float leaves = there && o->leaves > 0 ? o->leaves * leaf : 0, m = there ? o->want * woody + leaves : 0; mass_[k] = m; mx[k] = m * (o->x - ox);
+        float fx = o->hx, fy = o->hy + m * GRAVITY, M = m; o->hx = o->hy = 0;
+        // Air drags on leaves just as it does on loose ones, and a little on bare wood. Still air slows a swinging branch.
+        float a = 0, e = 0; if (air_moving()) air_sample(o->x + o->bx, o->y + o->by, &a, &e); a -= vx[k]; e -= vy[k];
+        const float drag = leaves * catch_ + (there ? .0007f * STEP_PX * sqrtf(a * a + e * e) : 0); fx += drag * a; fy += drag * e; M += drag * dt;
+        const float X = px[k], Y = py[k]; q->a = M * (X * X + Y * Y); q->b = -M * Y; q->c = M * X; q->d = q->f = M; q->p0 = -(X * fy - Y * fx); q->p1 = -fx; q->p2 = -fy;
     }
-    all_[0] = 0; t->node[0].bx = t->node[0].by = 0;
-    for (int k = 1; k < t->n; k++) { Node* o = &t->node[k]; const Node* p = &t->node[o->parent]; const float a = all_[k] = clampf(all_[o->parent] + o->ang, -.16f, .16f); o->bx = p->bx - a * (o->y - p->y); o->by = p->by + a * (o->x - p->x) - .5f * a * a * (o->y - p->y); most = fmaxf(most, fabsf(o->bx) + fabsf(o->by) + fabsf(o->spin)); }
-    t->swing = most; if (most < .06f && !air_moving()) { t->swing = 0; for (int k = 0; k < t->n; k++) t->node[k].ang = t->node[k].spin = t->node[k].bx = t->node[k].by = 0; }
+    static short reach[MAX_NODES]; memset(reach, 0, n * sizeof *reach);
+    for (int k = n - 1; k > 0; k--) { // from the twigs in: what each joint carries
+        Node* o = &t->node[k]; const int p = o->parent; Part *q = &part[k], *z = &part[p]; const float s1 = py[p], s2 = -px[p]; if (!o->dead && o->made) { reach[k]++; if (reach[k] > reach[p]) reach[p] = reach[k]; }
+        const float want = (SAFE / 2.5f) * fmaxf(mass_[k], .4f) * GRAVITY * STEP_PX * (reach[k] + 1) * (reach[k] + 1);
+        if (o->firm == 0) o->firm = want; o->firm += (want - o->firm) * dt / (want > o->firm ? 3 : 60); const float stiff = o->firm;
+        const float load = -(mx[k] - mass_[k] * (t->node[p].x - ox)) * GRAVITY; mx[p] += mx[k]; mass_[p] += mass_[k]; // what holds it as it grew
+        if (o->bear == 0) o->bear = load; o->bear += (load - o->bear) * dt / SETS;
+        u0[k] = q->a + q->b * s1 + q->c * s2; u1[k] = q->b + q->d * s1 + q->e * s2; u2[k] = q->c + q->e * s1 + q->f * s2;
+        const float d_ = D[k] = u0[k] + u1[k] * s1 + u2[k] * s2 + stiff * dt * (dt + YIELDS), f = T[k] = o->bear - stiff * (o->ang + dt * o->spin) - stiff * YIELDS * o->spin - (q->p0 + q->p1 * s1 + q->p2 * s2);
+        z->a += q->a - u0[k] * u0[k] / d_; z->b += q->b - u0[k] * u1[k] / d_; z->c += q->c - u0[k] * u2[k] / d_; z->d += q->d - u1[k] * u1[k] / d_; z->e += q->e - u1[k] * u2[k] / d_; z->f += q->f - u2[k] * u2[k] / d_;
+        z->p0 += q->p0 + u0[k] * f / d_; z->p1 += q->p1 + u1[k] * f / d_; z->p2 += q->p2 + u2[k] * f / d_;
+    }
+    static float a0[MAX_NODES], a1[MAX_NODES], a2[MAX_NODES]; a0[0] = a1[0] = a2[0] = 0; float most = 0; Node* r_ = &t->node[0]; r_->bx = r_->by = r_->lean = 0;
+    for (int k = 1; k < n; k++) { // and from the root out: how each one moves
+        Node* o = &t->node[k]; const int p = o->parent; const Node* up = &t->node[p]; const float s1 = py[p], s2 = -px[p], turn = (T[k] - u0[k] * a0[p] - u1[k] * a1[p] - u2[k] * a2[p]) / D[k];
+        a0[k] = a0[p] + turn; a1[k] = a1[p] + turn * s1; a2[k] = a2[p] + turn * s2; o->spin = clampf(o->spin + turn * dt, -12, 12); o->ang += o->spin * dt; if (fabsf(o->ang) > .3f) { o->ang = clampf(o->ang, -.3f, .3f); o->spin = 0; }
+        o->lean = up->lean + o->ang; const float C = cosf(o->lean), Q = sinf(o->lean), X = o->x - up->x, Y = o->y - up->y; o->bx = up->bx + X * C - Y * Q - X; o->by = up->by + X * Q + Y * C - Y; most = fmaxf(most, fabsf(o->bx) + fabsf(o->by));
+    }
+    t->swing = most;
 }
-int trees_swaying(void) { for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && !trees[i].awake && trees[i].swing > .3f) return 1; return 0; }
-/** How far the tree's pixel in a cell has moved. */
-void tree_bend(int c, float* dx, float* dy) { int ti = own_tree[c] && rock[c] ? own_tree[c] - 1 : veg_tree[c] - 1, k = own_tree[c] && rock[c] ? own[c] : veg_node[c]; *dx = *dy = 0; if (ti < 0 || trees[ti].awake || k >= trees[ti].n) return; const Node* o = &trees[ti].node[k]; *dx = o->bx; *dy = o->by; }
+/** Water that falls through a tree knocks on what it passes, and is slowed by it. */
+static void drips(void) {
+    const float k = 2 * DT;
+    for (int i = 0; i < d.n; i++) {
+        if (d.fl[i] & G_HELD) continue; const int x = d.x[i], y = d.y[i]; if (!in_world(x, y)) continue; const int c = y * W + x, wood = tree_wood(c), ti = wood ? own_tree[c] - 1 : veg[c] ? veg_tree[c] - 1 : -1; if (ti < 0 || trees[ti].awake) continue;
+        const int q = wood ? own[c] : veg_node[c]; if (q >= trees[ti].n) continue; Node* o = &trees[ti].node[q]; o->hx += d.mass[i] * d.vx[i] * k / DT; o->hy += d.mass[i] * d.vy[i] * k / DT; d.vx[i] *= 1 - k; d.vy[i] *= 1 - k;
+    }
+}
+/** Where a tree's pixel has moved to, and how near you it is. Returns its branch, or -1. */
+int tree_moved(int c, int leaf, int* x, int* y, float* z) {
+    const int ti = (leaf ? veg_tree[c] : own_tree[c]) - 1, k = leaf ? veg_node[c] : own[c]; *x = c % W; *y = c / W; *z = 0; if (ti < 0 || k >= trees[ti].n) return -1; const Node* o = &trees[ti].node[k]; *z = o->z;
+    if (o->bx != 0 || o->by != 0) { const float C = cosf(o->lean), Q = sinf(o->lean), X = *x + .5f - o->x, Y = *y + .5f - o->y; *x = (int)floorf(o->x + o->bx + X * C - Y * Q); *y = (int)floorf(o->y + o->by + X * Q + Y * C); }
+    return ti * MAX_NODES + k;
+}
+/** Whether two pieces are close along the same branch, so there's never a gap between them. */
+int tree_joined(int a, int e) {
+    if (a < 0 || e < 0 || a / MAX_NODES != e / MAX_NODES) return 0; const Node* o = trees[a / MAX_NODES].node; a %= MAX_NODES; e %= MAX_NODES;
+    for (int s = 0; s < 6 && a != e; s++) if (a > e) a = o[a].parent; else e = o[e].parent; return a == e;
+}
 /* Grass and flowers: one spring to a column, bending more the higher up a stem it is. */
 static float lean_[W], leanv[W];
 static void rustle(void) {
@@ -876,7 +927,7 @@ static void deadwood(void) {
 
 void plants_step(void) {
     if (tick % 60 == 21) deadwood();
-    tick++; if (tick & 1) { rustle(); for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) bend(i); }
+    tick++; if (tick & 1) rustle(); drips(); for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) bend(i);
     for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && (tick + i) % EVERY == 0) { if (trees[i].awake) sway(i); else grow(i); }
     switch (tick % (2 * EVERY)) { case 1: shine(); break; case 4: grass(); break; case 6: flowers(); break; case 9: foliage(); break; case 12: litter(); break; }
     if (tick % 32 == 15) moss();

@@ -80,22 +80,23 @@ void main() {
             c = mix(back, body, wet * .88);
         }
     }
-    if (hand.z > 0.) {
+    if (hand.z > 0. && shears < .5) {
         float r = abs(length(uv * size - hand.xy) - hand.z);
-        float bold = max(caught, down), middle = length(uv * size - hand.xy);
-        c = mix(c, vec3(.03, .03, .06), (1. - smoothstep(.6, 1.2, r)) * .6 * bold);
-        c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .95, bold));
-        // The shears have no other cursor: a dot, which fills the circle it catches on.
-        float dot_ = mix(.75, 1.25, caught);
-        c = mix(c, vec3(.03, .03, .06), (1. - smoothstep(dot_ + .4, dot_ + .8, middle)) * .7 * shears * (1. - caught));
-        c = mix(c, vec3(1), (1. - smoothstep(dot_, dot_ + .35, middle)) * shears);
+        c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .7, down));
     }
-    // A white circle with a dark edge, so that it stands out on blossom as well as on bark.
+    // Suggested cuts and the shears are see-through, and on the pixel grid like everything else.
+    // A thin shadow round them keeps them readable on blossom.
+    float white = 0., dark = 0.;
     for (int k = 0; k < 5; k++) if (marks[k].z > 0.) {
-        float r = length(uv * size - marks[k].xy), soft = fwidth(uv.x * size.x) * .75, line = abs(r - 2.3);
-        c = mix(c, vec3(.03, .03, .06), (1. - smoothstep(.95, .95 + soft, line)) * .8 * marks[k].z);
-        c = mix(c, vec3(1), (1. - smoothstep(.45, .45 + soft, line)) * marks[k].z);
+        float r = length(p - floor(marks[k].xy) - .5);
+        white = max(white, step(abs(r - 2.2), .5) * .5 * marks[k].z); dark = max(dark, step(abs(r - 3.2), .5) * .22 * marks[k].z);
     }
+    if (hand.z > 0. && shears > .5) {
+        float r = length(p - floor(hand.xy) - .5);
+        white = max(white, max(step(r, .5) * .85, step(abs(r - floor(hand.z + .5)), .5) * mix(.28, .6, max(caught, down))));
+    }
+    c = mix(c, vec3(.03, .03, .06), dark * (1. - step(.01, white)));
+    c = mix(c, vec3(1), white);
     color = vec4(c, 1);
 }`;
 
