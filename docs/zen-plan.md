@@ -432,7 +432,11 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Sky that goes on past the window's edges, and joins up out of sight
 - [ ] Flat bases, bulging tops and ragged edges, with fair-weather cloud, grey layer and mist all from the same rules
 - [ ] Shaded by the sun, and casting shadows on the garden
-- [ ] Screenshots beside photographs, for you to approve
+- [x] Clouds on their own first, away from the garden: fair-weather cloud, grey layer, rain cloud and mist, all from the same rules (`mockup/clouds`)
+- [ ] Screenshots beside photographs, for you to approve (first set shown)
+- [ ] Once approved: the same into the garden's air, on 2 px boxes and fast enough
+  - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
+  - Drawn as if more of the same cloud lay behind and in front, a few pixels to either side. That fills gaps and gives the solid grey base
 
 **Rain**
 - [ ] Rain that starts, grows, falls and dries by the published rates, and lands as ordinary water
