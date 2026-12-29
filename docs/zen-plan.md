@@ -208,6 +208,11 @@ They should look like real ones because they form like real ones. No cloud pictu
 | **Small fair-weather clouds or towers** | How much warm damp air there is, and how high a lid of warmer air lies |
 | **A flat grey layer** | Damp air spreading out under a low lid, with little sun on the ground |
 | **Mist in hollows and over water at dawn** | Ground cools at night and the air next to it reaches its dew point |
+| **High streaks (mares' tails)** | Ice crystals fall out of small heads of cloud into slower wind, and dry air takes them back on the way down |
+| **Rows of small puffs** | A thin damp layer, cooled on top and warmed underneath, turns over in cells |
+| **A smooth flat sheet** | A damp, stable layer with hardly any rising air |
+| **Stacked lenses that stand still** | Stable air goes over a hill and bobs up and down behind it. Cloud forms at each crest and dries out after it |
+| **A row of breaking waves** | One wind slides over another |
 
 - **Shading:** sunlight is dimmed on its way through the cloud, so the side facing the sun is bright and the base a little greyer. Cloud drops send most light onwards, so thin edges in front of the sun glow. Harris's shortcut for that is the starting point.
 - **On the pixel grid,** in a few soft tones, slow and quiet. The first try is boxes of air 2 pixels wide in the sky, against 4 for the wind now, as 4 may look blocky.
@@ -434,6 +439,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Shaded by the sun, and casting shadows on the garden
 - [x] Clouds on their own first, away from the garden: fair-weather cloud, grey layer, rain cloud and mist, all from the same rules (`mockup/clouds`)
 - [ ] Screenshots beside photographs, for you to approve (fourth set shown: lit by the garden's sun at any hour, with brighter undersides)
+- [x] Shapes other than heaps, in the study: high streaks, rows, flat sheet, lenses and breaking waves, each from its own cause
+  - Streaks: crystals form in the head and trail behind it ([Heymsfield and others](https://uhra.herts.ac.uk/id/eprint/5929/2/amsmonographs_d_16_0010_2E1.pdf)). They fall at about 0.75 m/s, as [newer measurements are about twice the old ones](https://arm.gov/research/highlights/683)
+  - Lenses: waves are 2π × wind ÷ bobbing rate apart ([Stull, 17.7](https://geo.libretexts.org/Bookshelves/Meteorology_and_Climate_Science/Practical_Meteorology_(Stull)/17%3A_Regional_Winds/17.7%3A_Mountain_Waves)). In the first test that gave 121 px, and the study's came out about 120 px apart
+  - Breaking waves are usually 6 to 11 times as long as the layer between the winds is thick ([Smyth and Moum](https://tos.org/oceanography/assets/docs/25-2_smyth.pdf))
+  - High air is colder than this small sky makes it, so it holds little water: condensing there gives off little heat. Without that, everything high up turns into mushrooms
+  - In the garden, which kinds appear should follow from the day's layers of air: how damp, how stable and how windy each is
+  - The study draws up to 700,000 crystals. The garden needs a far cheaper way, such as a few hundred strands
 - [ ] Once approved: the same into the garden's air, on 2 px boxes and fast enough
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides

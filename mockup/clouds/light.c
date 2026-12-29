@@ -24,7 +24,7 @@ static void blur2(float (*o)[NX],float (*in)[NX],int rx,int ry){static float t[N
 static float hash(int x,int y,int z){unsigned h=x*374761393u+y*668265263u+z*2147483647u*3u;h=(h^(h>>13))*1274126177u;h^=h>>16;return (h&65535)/65535.f;}
 static float rough(float x,float y,float z){int i=floorf(x),j=floorf(y),k=floorf(z);x-=i;y-=j;z-=k;x=x*x*(3-2*x);y=y*y*(3-2*y);z=z*z*(3-2*z);
   return mixf(mixf(mixf(hash(i,j,k),hash(i+1,j,k),x),mixf(hash(i,j+1,k),hash(i+1,j+1,k),x),y),mixf(mixf(hash(i,j,k+1),hash(i+1,j,k+1),x),mixf(hash(i,j+1,k+1),hash(i+1,j+1,k+1),x),y),z);}
-static float RAG=1.1f,TH=3,AM=1.05f,WARM=1.8f;
+static float RAG=1.1f,ICE=.10f,TH=3,AM=1.05f,WARM=1.8f;
 // The garden's own sun and sky: the same sums as core/src/sun.c and the sky in render/gl.ts.
 static float up_,tint[3],day,disc[2],sunc[3],skyc[3],gndc[3];
 static float smooth(float a,float b,float x){x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);}
@@ -45,20 +45,20 @@ static void sky(float x,float y,float light,float*o){ // as in gl.ts
 int main(int n,char**a){
   FILE*f=fopen(a[1],"rb");const char*kind=a[2];FILE*o=fopen(a[3],"wb"); int from=n>4?atoi(a[4]):0,to=n>5?atoi(a[5]):1<<20,by=n>6?atoi(a[6]):1; if(n>7)K=atof(a[7]); if(n>8)SOFT=atof(a[8]); if(n>9)SPREAD=atof(a[9]); if(n>10)RAG=atof(a[10]);
   const long FR=sizeof c+sizeof r+sizeof pf; fseek(f,0,SEEK_END);long all=(ftell(f)-sizeof gy)/FR;fseek(f,all*FR,SEEK_SET);if(!fread(gy,sizeof gy,1,f))return 1;
-  int g=!strcmp(kind,"grey"),ra=!strcmp(kind,"rain"),mi=!strcmp(kind,"mist");
+  int g=!strcmp(kind,"grey"),ra=!strcmp(kind,"rain"),mi=!strcmp(kind,"mist"); const int smo=!strcmp(kind,"lens")||!strcmp(kind,"wave")||!strcmp(kind,"sheet")||!strcmp(kind,"rows")||!strcmp(kind,"ice"),sm=!strcmp(kind,"rows"); static float ice[280][W]; char nm[300];snprintf(nm,300,"%s.ice",a[1]);FILE*fi=fopen(nm,"rb"); // smooth kinds, small puffs, ice
   (void)g;  place(n>11?atof(a[11]):9.5f);
-  if(ra)SPREAD=5;if(K<=0)K=ra?.085f:g?.06f:mi?.055f:.075f;
-  for(int q=from;q<all&&q<to;q+=by){ if(n>12&&q>from)place(atof(a[11])+atof(a[12])*(q-from)/by); fseek(f,q*FR,SEEK_SET); if(!fread(c,sizeof c,1,f)||!fread(r,sizeof r,1,f)||!fread(pf,sizeof pf,1,f))break;
+  if(ra)SPREAD=5;if(K<=0&&smo)K=.05f;if(K<=0)K=ra?.085f:g?.06f:mi?.055f:.075f;
+  for(int q=from;q<all&&q<to;q+=by){ if(n>12&&q>from)place(atof(a[11])+atof(a[12])*(q-from)/by); fseek(f,q*FR,SEEK_SET); if(!fread(c,sizeof c,1,f)||!fread(r,sizeof r,1,f)||!fread(pf,sizeof pf,1,f))break; if(fi){fseek(fi,(long)q*sizeof ice,SEEK_SET);if(!fread(ice,sizeof ice,1,fi))break;}
     static float c1[NY][NX],c2[NY][NX],c3[NY][NX]; blur2(c1,c,1,1);blur2(c2,c,5,3);blur2(c3,c,10,6); memset(D,0,sizeof D);
     // How deep the cloud goes, front to back: round, so thin at its edges
     static float R[NY][NX]; for(int j=0;j<NY;j++)for(int i=0;i<NX;i++){float t=cl(c3[j][i]/.022f,0,1);R[j][i]=56*powf(t,.8f)*cl(c2[j][i]/.006f,0,1)+1;}
-    if(!mi)for(int p=0;p<MAXP;p++){ if(pf[p][5]<1)break; float X=pf[p][0]/2-.5f,Y=pf[p][1]/2-.5f,rr=pf[p][2]*(pf[p][4]>1?1.6f:1.25f)/2; int kk=pf[p][4]; if(rr<.6f||X-rr>VX||Y-rr>=VY||Y<0)continue; int ii=((int)X+NX)%NX,jj=cl(Y,0,NY-1);
+    if(!mi&&(!smo||sm))for(int p=0;p<MAXP;p++){ if(pf[p][5]<1)break; if(sm&&pf[p][4]<1)continue; float X=pf[p][0]/2-.5f,Y=pf[p][1]/2-.5f,rr=pf[p][2]*(pf[p][4]>1?1.6f:1.25f)/2; int kk=pf[p][4]; if(rr<.6f||X-rr>VX||Y-rr>=VY||Y<0)continue; int ii=((int)X+NX)%NX,jj=cl(Y,0,NY-1);
       float Z=(VZ-1)*.5f+pf[p][3]*R[jj][ii]/DZ*.8f,rz=pf[p][2]*(kk>1?1.6f:1.25f)/DZ; if(rz<1)rz=1; float w=(kk==0?.42f:kk==1?.62f:.42f)*cl(c1[jj][ii]/(.022f*SOFT),0,1.1f)*cl(c3[jj][ii]/.010f,.15f,1);if(w<.01f)continue;
       for(int k=cl(Z-rz,0,VZ-1);k<=(int)cl(Z+rz+1,0,VZ-1);k++)for(int j=cl(Y-rr,0,VY-1);j<=(int)cl(Y+rr+1,0,VY-1);j++)for(int i=cl(X-rr,0,VX-1);i<=(int)cl(X+rr+1,0,VX-1);i++){float dx=(i-X)/rr,dy=(j-Y)/rr,dz=(k-Z)/rz,d=1-dx*dx-dy*dy-dz*dz;if(d>0){float l=pf[p][3]*977,q1=(i-X)*2,q2=(j-Y)*2,q3=(k-Z)*DZ;d-=RAG*(1.15f-d*.55f)*(.62f*rough(q1/7+l,q2/7,q3/9)+.38f*rough(q1/3.4f,q2/3.4f+l,q3/6));}if(d>0)D[k][j][i]+=w*(d*1.5f);} }
     // The lowest cloud over each spot: below the height where it forms there is none. Everywhere else the puffs end where they end, each at its own place, so edges are feathered.
     static float low[NX]; for(int i=0;i<NX;i++){int j=NY-1;while(j>0&&c2[j][i]<.0025f)j--;low[i]=j;} {static float l1[NX];for(int i=0;i<NX;i++){l1[i]=low[i];for(int k=-16;k<=16;k++){float v=low[(i+k+NX)%NX];if(v>l1[i]&&(v<low[i]+22||low[i]<2))l1[i]=v;}}memcpy(low,l1,sizeof low);} for(int t=0;t<3;t++){static float l2[NX];for(int i=0;i<NX;i++){float m=0,w=0;for(int k=-5;k<=5;k++){float v=low[(i+k+NX)%NX];if(v>1){m+=v;w++;}}l2[i]=w?m/w:0;}memcpy(low,l2,sizeof low);}
     #pragma omp parallel for
-    for(int k=0;k<VZ;k++)for(int j=0;j<VY;j++)for(int i=0;i<VX;i++){ float d; if(mi)d=cl(1-fabsf(k-(VZ-1)*.5f)/9,0,1)*cl(c1[j][i]/.02f,0,1.6f)*.55f; else { float z=fabsf(k-(VZ-1)*.5f)*DZ/R[j][i]; d=D[k][j][i]+cl(1-z*z,0,1)*.22f*cl(c2[j][i]/.03f,0,1); d*=cl((low[i]+1.5f-j)/3.5f,0,1); } D[k][j][i]=d>1.6f?1.6f:d; }
+    for(int k=0;k<VZ;k++)for(int j=0;j<VY;j++)for(int i=0;i<VX;i++){ float d; if(smo)d=(sm?D[k][j][i]*.55f:0)+(sm?.6f:fi?0:1)*cl(1-fabsf(k-(VZ-1)*.5f)/(VZ*.5f)*(1.25f-.6f*cl(c2[j][i]/.012f,0,1)),0,1)*cl(c1[j][i]/.012f,0,1.5f)*.7f; else if(mi)d=cl(1-fabsf(k-(VZ-1)*.5f)/9,0,1)*cl(c1[j][i]/.02f,0,1.6f)*.55f; else { float z=fabsf(k-(VZ-1)*.5f)*DZ/R[j][i]; d=D[k][j][i]+cl(1-z*z,0,1)*.22f*cl(c2[j][i]/.03f,0,1); d*=cl((low[i]+1.5f-j)/3.5f,0,1); } D[k][j][i]=d>1.6f?1.6f:d; }
     blur3(D,1);
     // Sunlight on its way in. What has been scattered many times still gets deep: each further scattering counts less, but is dimmed less (Wrenninge's way).
     #pragma omp parallel for
@@ -77,7 +77,8 @@ int main(int n,char**a){
         for(int k=0;k<VZ&&T>.01f;k++){int j=Y,i=X;float A=X-i,E=Y-j;
           #define S2(F) mixf(mixf(F[k][j][i],F[k][j][i+1],A),mixf(F[k][j+1][i],F[k][j+1][i+1],A),E)
           float d=S2(D);if(d<.002f)continue;float ab=1-expf(-d*K*DZ*1.0f),li=S2(Li),am=S2(Up),gr=S2(Dn); for(int z=0;z<3;z++)C[z]+=T*ab*(sunc[z]*li*1.24f+skyc[z]*(am*.40f+gr*.16f)*AM+gndc[z]*gr*.5f*AM); T*=1-ab;} }
-      float al=1-T; { float far=hypotf(x-disc[0],y-disc[1]),rim=(.9f*expf(-far/26)+.35f*expf(-far/80))*T*(1-T)*3.2f; for(int z=0;z<3;z++)C[z]+=sunc[z]*rim; } /* drops send most light onwards, so thin edges near the sun glow */ float rj=y*.5f;int j=cl(rj,0,NY-2),i=x/2; float rn=0; for(int m=-3;m<=3;m++)rn+=r[j][(i+m+NX)%NX]/7; float R1=(1-expf(-rn*120))*.45f;
+      float al=1-T; if(fi&&y<279){ static const float g3[5]={.0625f,.25f,.375f,.25f,.0625f}; float d=0; for(int q1=-2;q1<3;q1++)for(int q2=-2;q2<3;q2++){int Y1=cl(y+q1,0,279),X1=cl(x+q2,0,W-1);d+=ice[Y1][X1]*g3[q1+2]*g3[q2+2];} float ai=1-expf(-d*ICE); // ice is thin: light goes through it once, and mostly onwards
+        for(int z=0;z<3;z++)C[z]+=T*ai*(sunc[z]*.80f+skyc[z]*.35f); T*=1-ai; al=1-T; } { float far=hypotf(x-disc[0],y-disc[1]),rim=(.9f*expf(-far/26)+.35f*expf(-far/80))*T*(1-T)*3.2f; for(int z=0;z<3;z++)C[z]+=sunc[z]*rim; } /* drops send most light onwards, so thin edges near the sun glow */ float rj=y*.5f;int j=cl(rj,0,NY-2),i=x/2; float rn=0; for(int m=-3;m<=3;m++)rn+=r[j][(i+m+NX)%NX]/7; float R1=(1-expf(-rn*120))*.45f;
       float dth=(B[y&3][x&3]+.5f)/16-.5f; al=floorf(al*24+.5f+dth*.7f)/24; float al2=cl(al,0,1); float k2=1-T>1e-3f?al2/(1-T):0; float RC[3]={px[0]*.72f,px[1]*.74f,px[2]*.80f};
       for(int z=0;z<3;z++){float bg=px[z]*(1-R1)+RC[z]*R1; float lin=al2>1e-3f?C[z]*k2/al2:0; lin=lin>.62f?.62f+.40f*(1-expf(-(lin-.62f)/.40f)):lin; // keeps the brightest parts from burning out
         float see=powf(fmaxf(lin,0),1/2.2f)*255; see=see*.94f+px[z]*.06f; /* screens aren't linear; and there's a little haze between us and it */ float v=bg*(1-al2)+see*al2; v=floorf(v/6+.5f+dth*.7f)*6; img[y][x][z]=cl(v,0,255);} }
