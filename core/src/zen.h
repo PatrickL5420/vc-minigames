@@ -76,6 +76,7 @@ void grains_cell_freed(int c, float vy);
 int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy);
 void grains_follow(int* held, int* n, int* at_x, int* at_y, int dx, int dy, float vx, float vy);
 void grains_gather(int* held, int* n, int at_x, int at_y, float far_);
+int grains_leap(const int* held, int n, const int* wx, const int* wy, int steps);
 int grain_squeeze(int i);
 float mud_strength(float full); // how much of itself mud can carry, in px of depth
 extern uint8_t mire[CELLS]; // a resting grain too soft to stand on: solids sink into it

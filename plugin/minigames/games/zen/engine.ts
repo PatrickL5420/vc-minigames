@@ -17,7 +17,7 @@ export function createEngine(send: (m: FromEngine) => void) {
     let core: Core | undefined, renderer: ReturnType<typeof createRenderer> | undefined, canvas: OffscreenCanvas | HTMLCanvasElement | undefined;
     let running = false, stopped = false, calm = false, frame = 0, last = 0, owed = 0, quiet = 0, redraw = true;
     let tool: { tool: Tool; material: number; size: number; upright: boolean; } = { tool: "hand", material: 0, size: 9, upright: false };
-    const hand = { x: WIDTH / 2, y: HEIGHT / 2, down: false, inside: false };
+    const hand = { x: WIDTH / 2, y: HEIGHT / 2, down: false, inside: false }, seen = { x: hand.x, y: hand.y };
     let cursor = "";
     // Presses and releases that come within one step must both be seen.
     const presses: boolean[] = [];
@@ -56,7 +56,10 @@ export function createEngine(send: (m: FromEngine) => void) {
         // If the computer can't keep up, the world slows down instead of skipping.
         owed = Math.min(owed + passed, STEP * 2);
 
+        // Two steps in one frame share the pointer's way between them.
         let stepped = false;
+        const from_ = { ...seen }, all = Math.floor((owed + .01) / STEP);
+        let nth = 0;
         while (owed >= STEP - .01) {
             owed -= STEP;
             const down = presses.length ? presses.shift()! : hand.down;
@@ -64,7 +67,9 @@ export function createEngine(send: (m: FromEngine) => void) {
             quiet = core.busy || down || hand.inside ? 0 : quiet + 1;
             if (quiet > 30) { core.x.sun_step(); redraw ||= quiet % 6 === 0; continue; } // only the sun moves
             const from = performance.now();
-            core.x.hand_set(hand.x, hand.y, down ? 1 : 0, hand.inside ? 1 : 0);
+            const part = down && all > 1 ? Math.min(1, ++nth / all) : 1;
+            seen.x = from_.x + (hand.x - from_.x) * part; seen.y = from_.y + (hand.y - from_.y) * part;
+            core.x.hand_set(seen.x, seen.y, down ? 1 : 0, hand.inside ? 1 : 0);
             core.x.world_step();
             if (statsOn) steps.push(performance.now() - from);
             stepped = true;

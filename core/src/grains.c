@@ -27,7 +27,7 @@ static inline float mud(int i) { return clampf((grain_full(i) - .7f) / .28f, 0, 
 float grain_mud(int i) { return mud(i); }
 /** Damp ground comes away in lumps, and mud in blobs: how much a grain moves as one with its neighbours. */
 float grain_cling(int i) { int m = g.mat[i]; return mat[m][P_PORES] <= 0 || mat[m][P_LIFE] > 0 ? 0 : fmaxf(mud(i) * 1.1f, bond(i) * (m == soil ? .75f * clod(g.x[i], g.y[i]) : .1f * mat[m][P_COHESION])); }
-static inline float friction(int i) { return mat[g.mat[i]][P_FRICTION] * (1 + bond(i)) * (1 - mud(i)); }
+static inline float friction(int i) { return mat[g.mat[i]][P_FRICTION] * (1 + bond(i) * (g.fl[i] & G_CHURNED ? .25f : 1)) * (1 - mud(i)); }
 /** Roots hold on to the ground they've grown through. */
 static inline int rooted(int i) { return root_at[g.cell[i]] != 0; }
 
@@ -48,13 +48,14 @@ static int slips(int i, int x, int y, int d) {
     while (drop < 2 * RUN && empty(x + RUN * d, y + drop)) drop++;
     uint32_t spot = (x * 73856093u) ^ (y * 19349663u) ^ (g.shade[i] * 83492791u); spot ^= spot >> 13;
     // What's already moving is held less well than what's still.
-    float hold = (fabsf(g.vx[i]) > 6 || fabsf(g.vy[i]) > 30 ? .85f : 1) * (.9f + (spot & 255) * (.25f / 255));
+    float hold = (fabsf(g.vx[i]) > 6 || fabsf(g.vy[i]) > 30 ? .85f : 1) * (g.fl[i] & G_CHURNED ? .85f + (spot & 255) * (.05f / 255) : .9f + (spot & 255) * (.25f / 255)); // loose ground lies more evenly
     float tan_ = friction(i), wetmud = clampf((grain_full(i) - .7f) / .15f, 0, 1); if (wetmud > 0 && mat[g.mat[i]][P_SOFT] > .5f) tan_ += (mud_slope(i, x, y) - tan_) * wetmud;
     return drop > RUN * tan_ * hold * (rooted(i) ? 2 : 1);
 }
 /** Damp ground can stand as a small cliff, up to a height set by how well it holds together. */
 static int stands(int i, int x, int y, int d) {
-    int tall = bond(i) * (g.mat[i] == soil ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i) + 2.4f * mud(i), n = 1;
+    // Once it has been dug it's loose: most of what held it together is gone, and it slumps evenly.
+    const int dug = g.fl[i] & G_CHURNED; int tall = bond(i) * (dug ? .3f : g.mat[i] == soil ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i) + 2.4f * mud(i), n = 1;
     if (tall < 2 || fabsf(g.vx[i]) > 20 || empty(x, y + 1)) return 0;
     // A thin sliver has nothing behind it to lean on.
     int thick = 1; while (thick < 8 && !empty(x - thick * d, y)) thick++;
@@ -366,6 +367,7 @@ void grains_step(void) {
 
 /** Moves a set of held grains one cell, all together, or not at all. Loose ground in the way is
  * pushed aside. (dx, dy) is one cell along one axis. */
+static int shove_far = 64;
 static int carry_(const int* held, int n, int dx, int dy, float vx, float vy, int* from) {
     for (int k = 0; k < n; k++) {
         int x = g.cell[held[k]] % W + dx, y = g.cell[held[k]] / W + dy, c = y * W + x;
@@ -384,8 +386,10 @@ static int carry_(const int* held, int n, int dx, int dy, float vx, float vy, in
             int c = g.cell[held[k]] + dy * W + dx, j = g_head[c];
             if (j < 0 || (g.fl[j] & G_HELD) || slips_by[j]) continue;
             again = 1;
-            if (!grain_shove(j, dx, dy, vx * .5f, vy * .5f) && !grain_shove(j, 0, -1, vx * .5f, vy * .5f) && !grain_shove(j, dx, -1, vx * .5f, vy * .5f)) {
-                // Nowhere to push it: the handful parts round it, and it ends up behind.
+            // A little loose ground is pushed along. More than that, or anything over it as it's lifted, passes round the handful
+            // and closes in behind it, as thick stuff flows round a spoon.
+            shove_far = 4; const int aside = dy >= 0 && (grain_shove(j, dx, dy, vx * .5f, vy * .5f) || grain_shove(j, dx, -1, vx * .5f, vy * .5f)); shove_far = 64;
+            if (!aside) {
                 int z = g.cell[held[k]]; for (;;) { int e = z - dy * W - dx, q; if (abs(e % W - z % W) > 1 || e < 0 || e >= CELLS || (q = g_head[e]) < 0 || !(g.fl[q] & G_MOVING)) break; z = e; }
                 slips_by[j] = 1; by[nby] = j; to[nby++] = z;
             }
@@ -394,7 +398,7 @@ static int carry_(const int* held, int n, int dx, int dy, float vx, float vy, in
     for (int k = 0; k < nby; k++) { grain_wake(by[k]); g_head[g.cell[by[k]]] = -1; }
     for (int k = 0; k < n; k++) { from[k] = g.cell[held[k]]; g_head[from[k]] = -1; }
     for (int k = 0; k < n; k++) { place(held[k], from[k] + dy * W + dx); g.fl[held[k]] |= G_CHURNED; }
-    for (int k = 0; k < nby; k++) { slips_by[by[k]] = 0; g.ox[by[k]] = g.oy[by[k]] = 0; place(by[k], to[k]); }
+    for (int k = 0; k < nby; k++) { slips_by[by[k]] = 0; g.ox[by[k]] = g.oy[by[k]] = 0; g.fl[by[k]] |= G_CHURNED; place(by[k], to[k]); }
     for (int k = 0; k < n; k++) if (g_head[from[k]] < 0) grains_cell_freed(from[k], 0);
     return 1;
 }
@@ -418,6 +422,15 @@ void grains_follow(int* held, int* n, int* at_x, int* at_y, int dx, int dy, floa
         g.fl[i] |= G_MOVING; go_[m++] = i;
     }
     if (m) grains_carry(go_, m, dx, dy, vx, vy);
+}
+/** The whole way in one go, when there's nothing in it: `way` is the cells it passes, from where it is. */
+int grains_leap(const int* held, int n, const int* wx, const int* wy, int steps) {
+    if (steps < 1) return 1; const int X = wx[steps - 1], Y = wy[steps - 1]; static int from[MAX_GRAINS];
+    for (int k = 0; k < n; k++) { const int x = g.cell[held[k]] % W, y = g.cell[held[k]] / W; for (int s = steps - 1; s >= 0; s--) { const int a = x + wx[s], e = y + wy[s], c = e * W + a; if (!in_world(a, e) || barred(c) || (g_head[c] >= 0 && !(g.fl[g_head[c]] & G_HELD))) return 0; } }
+    for (int k = 0; k < n; k++) { from[k] = g.cell[held[k]]; g_head[from[k]] = -1; }
+    for (int k = 0; k < n; k++) { place(held[k], from[k] + Y * W + X); g.fl[held[k]] |= G_CHURNED; }
+    for (int k = 0; k < n; k++) if (g_head[from[k]] < 0) grains_cell_freed(from[k], 0);
+    return 1;
 }
 /** Back into shape: a grain out of its place moves towards it, or changes places with one that's nearer. */
 void grains_gather(int* held, int* n, int at_x, int at_y, float far_) {
@@ -461,7 +474,7 @@ int grain_shove(int i, float nx, float ny, float vx, float vy) {
     enum { FAR = 64 };
     int cells[FAR + 1], n = 0, room = 0; float x = g.x[i], y = g.y[i];
     cells[n++] = g.cell[i];
-    for (int k = 0; k < FAR && !room; k++) {
+    for (int k = 0; k < shove_far && !room; k++) {
         x += nx; y += ny;
         int cx = floorf(x), cy = floorf(y), c = cy * W + cx;
         if (!in_world(cx, cy) || rock[c]) return 0;

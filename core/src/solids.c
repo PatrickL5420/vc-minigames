@@ -448,6 +448,19 @@ static void line_up(void) {
 }
 
 static int touched[CELLS], ntouched;
+/** Moves a grain in a solid's way to the gap it leaves behind, straight back or a little to one side. */
+static int gone_behind(int i, int c, float u, float v) {
+    const float l = fmaxf(fabsf(u), fabsf(v)); u /= l; v /= l;
+    for (int t = 0; t < 15; t++) {
+        const int off = t & 1 ? (t + 1) / 2 : -t / 2; float X = c % W + .5f - v * off, Y = c / W + .5f + u * off; int in = 0;
+        for (int s = 0; s < 64; s++, X -= u, Y -= v) {
+            if (!in_world(floorf(X), floorf(Y))) break; const int z = (int)Y * W + (int)X; if (body_at[z]) { in = 1; continue; } if (!in) { if (s > 3) break; continue; }
+            if (g_head[z] >= 0 || rock[z]) break;
+            grain_wake(i); g_head[c] = -1; g_head[z] = i; g.cell[i] = z; g.x[i] = z % W + .5f; g.y[i] = z / W + .5f; g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.fl[i] |= G_CHURNED; return 1;
+        }
+    }
+    return 0;
+}
 void solids_raster(void) {
     static int was[CELLS]; int nwas = ntouched;
     memcpy(was, touched, sizeof(int) * ntouched);
@@ -478,6 +491,8 @@ void solids_raster(void) {
         int c = touched[k], i = g_head[c]; if (i < 0 || limb_at(c)) continue;
         int q = body_at[c] - 1; float x = g.x[i], y = g.y[i], nx = 0, ny = -1, u, v;
         body_push_out(q, &x, &y, .5f, &nx, &ny); body_vel(&b[q], g.x[i], g.y[i], &u, &v);
+        // What you pull through the ground doesn't heap it up: it closes in behind.
+        if (b[q].held && hypotf(u, v) > 8 && gone_behind(i, c, u, v)) { body_impulse(q, x, y, -u * .02f, -v * .02f); continue; }
         const int soft = grain_mud(i) > .2f; int n = soft ? grain_squeeze(i) : 0; if (n) continue; // mud pushes back in its own way: see mire_on
         n = grain_shove(i, nx, ny, u, v);
         if (!n) n = grain_shove(i, 0, -1, u, v);
@@ -571,7 +586,7 @@ static void carry(float x, float y) {
     u /= n; v /= n;
     float wu = (x - lift.hx - gone_x) * .6f / DT, wv = (y - lift.hy - gone_y) * .6f / DT, l = sqrtf(wu * wu + wv * wv);
     // The heavier it is, the slower it comes along.
-    const float top = 480 / (1 + mass / 700), pull = 80 / (1 + mass / 350);
+    const float top = 1300 / (1 + mass / 300), pull = 240 / (1 + mass / 150);
     if (l > top) { wu *= top / l; wv *= top / l; l = top; }
     // It takes a moment to get going, and leans on things rather than ramming them.
     float du = wu - u, dv = wv - v, m = sqrtf(du * du + dv * dv);
