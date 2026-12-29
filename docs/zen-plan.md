@@ -444,6 +444,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - Lenses: waves are 2π × wind ÷ bobbing rate apart ([Stull, 17.7](https://geo.libretexts.org/Bookshelves/Meteorology_and_Climate_Science/Practical_Meteorology_(Stull)/17%3A_Regional_Winds/17.7%3A_Mountain_Waves)). In the first test that gave 121 px, and the study's came out about 120 px apart
   - Breaking waves are usually 6 to 11 times as long as the layer between the winds is thick ([Smyth and Moum](https://tos.org/oceanography/assets/docs/25-2_smyth.pdf))
   - High air is colder than this small sky makes it, so it holds little water: condensing there gives off little heat. Without that, everything high up turns into mushrooms
+  - Side by side with photographs: streaks, lenses and breaking waves are close. Rows are the weakest, as people know them from below and the garden is seen from the side
   - In the garden, which kinds appear should follow from the day's layers of air: how damp, how stable and how windy each is
   - The study draws up to 700,000 crystals. The garden needs a far cheaper way, such as a few hundred strands
 - [ ] Once approved: the same into the garden's air, on 2 px boxes and fast enough
