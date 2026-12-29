@@ -68,11 +68,11 @@ export const materials: Material[] = [
     { id: 7, name: "Gravel", kind: "grain", density: 1.9, friction: 0.78, cohesion: 6, bounce: 0.25, pores: 0.4, flow: 300, airEntry: 0.3, even: 3, drag: 3, color: [134, 132, 130], vary: 0.6, pour: [{ name: "Gravel", hint: "Hold to pour gravel" }] },
     { id: 8, name: "Grass seed", kind: "grain", density: 0.3, friction: 1.8, cohesion: 30, bounce: 0.1, drag: 9, air: 3, life: "grass seed", color: [178, 164, 108], vary: 0.3, pour: [{ name: "Grass seed", hint: "Sow grass. It needs damp soil and light" }] },
     { id: 9, name: "Tree seed", kind: "grain", density: 0.5, friction: 1.8, cohesion: 30, bounce: 0.15, drag: 8, life: "tree seed", color: [142, 92, 62], vary: 0.2, pour: [{ name: "Tree seed", hint: "Plant a tree. It needs damp soil and light" }] },
-    { id: 10, name: "Leaf", kind: "grain", density: 0.25, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 7, life: "leaf", color: [104, 138, 74], dry: [158, 112, 62], vary: 0.85 },
+    { id: 10, name: "Leaf", kind: "grain", density: 0.25, friction: 0.45, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 7, life: "leaf", color: [104, 138, 74], dry: [158, 112, 62], vary: 0.85 },
     { id: 11, name: "Grass", kind: "grain", density: 0.2, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 7, life: "grass", color: [112, 142, 72], dry: [182, 164, 104], vary: 0.45 },
     { id: 12, name: "Moss", kind: "film", density: 0, friction: 0, life: "moss", color: [92, 122, 58], vary: 0.5 },
     { id: 13, name: "Flower seed", kind: "grain", density: 0.3, friction: 1.8, cohesion: 30, bounce: 0.1, drag: 9, air: 3, life: "flower seed", color: [120, 86, 104], vary: 0.3, pour: [{ name: "Flower seed", hint: "Sow a patch of wild flowers. They need damp soil and light" }] },
-    { id: 14, name: "Petal", kind: "grain", density: 0.15, friction: 0.8, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 9, life: "petal", color: [214, 196, 204], dry: [150, 122, 100], vary: 0.3 },
+    { id: 14, name: "Petal", kind: "grain", density: 0.15, friction: 0.45, cohesion: 8, bounce: 0, pores: 0.2, flow: 10, airEntry: 0.08, even: 1.8, drag: 12, air: 9, life: "petal", color: [214, 196, 204], dry: [150, 122, 100], vary: 0.3 },
 ];
 
 export const byName = (name: string) => materials.find(m => m.name === name)!;

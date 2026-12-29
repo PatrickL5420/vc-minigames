@@ -262,12 +262,14 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Gravel as a material to pour
 - [x] Turning a piece in your hand: scroll while you carry it, 15 degrees a notch
 - [x] Everything dead turns back into soil in the end: leaves, straw, petals, twigs and fallen branches, with the total mass unchanged. Wood you've handled or built with stays sound
+- [x] Fallen leaves stay a thin layer on the grass: thick litter packs down and rots faster the deeper it is, and most of it returns to the air, so it doesn't raise mounds
 - [ ] Trees make their own seeds
 - [ ] Ferns and water plants
 - [ ] A leaning or loaded tree keeps growing in its new shape; for now it waits until it can stand straight
 
 ### 4. Air and weather
 - [ ] Moving air, stirred by the hand, that sways plants
+- [ ] Leaves and petals fly along with the wind: carried off as they fall, and lifted, tumbled and swept from the ground by gusts
 - [ ] Moisture carried by the air instead of one shared amount
 - [ ] Warmth from the sun, mist, gentle rain, dew
 - [ ] Falling things slowed by the air

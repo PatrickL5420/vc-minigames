@@ -751,12 +751,16 @@ static void litter(void) {
             else { int z = grain_new(x + .5f, y + .5f, m); if (z >= 0) { g.shade[z] = tone; g.wet[z] = held; g.silt[z] = fine; g.spare[z] = 1.5f; } }
             continue;
         }
-        // Damp things rot fastest, but in the end everything does.
-        float damp = fmaxf(fmaxf(grain_full(i), wet), fmaxf(full * .8f, .4f)), slow = m == timber ? 1.6f : 1; if (g.spare[i] < 1) { g.spare[i] = fminf(g.spare[i] + dt / (9 * slow), 1); continue; }
-        if ((g.spare[i] += dt * damp / (7 * slow)) < 2) continue;
-        // Gone: most of what isn't water stays as soil, less when there's little carbon left in the air.
+        // Damp things rot fastest, but in the end everything does. Where litter lies thick, its own weight
+        // packs it down and keeps it damp, so it goes faster the deeper it is, and the heap settles as
+        // it goes: what stays is a thin layer.
+        int thick = 1; for (int e = -1; e <= 1; e += 2) for (int q = c + e * W; q >= 0 && q < CELLS && thick < 12 && resting[q] && litter_at(q); q += e * W) thick++;
+        const float dt_ = dt * (1 + 3 * fmaxf(thick - 1.f, 0));
+        float damp = fmaxf(fmaxf(grain_full(i), wet), fmaxf(full * .8f, .4f)), slow = m == timber ? 1.6f : 1; if (g.spare[i] < 1) { g.spare[i] = fminf(g.spare[i] + dt_ / (6 * slow), 1); continue; }
+        if ((g.spare[i] += dt_ * damp / (4 * slow)) < 2) continue;
+        // Gone: most of it goes back to the air, as real litter does, and the rest is soil. (How much is an estimate.)
         if (j < 0) { for (int e = -3; e <= 3 && j < 0; e++) if (x + e >= 0 && x + e < W && e) j = g_head[c + e]; if (j < 0) { g.spare[i] = 1.9f; continue; } }
-        const float s = mat[m][P_DENSITY] * (1 - WATERY) * .85f / mat[soil][P_DENSITY] * clampf((float)carbon / 6000, 0, 1);
+        const float s = mat[m][P_DENSITY] * (1 - WATERY) * .3f / mat[soil][P_DENSITY] * clampf((float)carbon / 6000, 0, 1);
         float w = mat[m][P_DENSITY] * WATERY; removed[m]++; poured[water] += w; vapour += w + g.wet[i]; carbon += mat[m][P_DENSITY] - w - s * mat[soil][P_DENSITY]; poured[soil] += s;
         int at = g.cell[j]; float fine = g.silt[i] + s + g.silt[j]; g.silt[j] = 0; grain_drop(i); j = g_head[at];
         if (fine >= 1 && bare(c)) { int z = grain_new(x + .5f, y + .5f, soil); if (z >= 0) fine -= 1; }
@@ -805,7 +809,7 @@ static void deadwood(void) {
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].lying && !b[i].tree && b[i].mat == timber) {
         Body* o = &b[i]; if (o->held) { o->lying = 0; continue; }
         if (fabsf(o->vx) + fabsf(o->vy) > 8) continue;
-        o->rot += dt * (.35f + .65f * clampf(soaked(o->x, o->y + o->hh), 0, 1)) / 45;
+        o->rot += dt * (.35f + .65f * clampf(soaked(o->x, o->y + o->hh), 0, 1)) / 25;
         if (o->rot > 1) body_crumble(i, 1 + o->n / 40);
     }
 }
@@ -845,3 +849,5 @@ EXPORT float shears_share(void) { return cut_tree < 0 ? 0 : share_of(&trees[cut_
 /** For tests: the suggested cuts, by number: how many, then x and y of each. */
 EXPORT float tip_at(int q, int what) { return q >= ntip ? -1 : what == 0 ? tip[q].x : what == 1 ? tip[q].y : tip[q].why; }
 EXPORT void tree_kind(int x, int k) { for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && trees[i].base % W == x) trees[i].kind = k; }
+/** For tests: 0 the deepest litter lies anywhere, 1 how much there is. */
+EXPORT int litter_depth(int what) { int most = 0, all = 0; for (int x = 0; x < W; x++) { int n = 0; for (int y = 0; y < H; y++) { int c = y * W + x; if (resting[c] && litter_at(c)) { n++; all++; } } if (n > most) most = n; } if (what == 2) { int top = H; for (int c = 0; c < CELLS; c++) if (resting[c] && firm(c)) { top = c / W; break; } return top; } return what ? all : most; }
