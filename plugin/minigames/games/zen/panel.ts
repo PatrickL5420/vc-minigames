@@ -41,7 +41,7 @@ export function mountZen(stage: HTMLElement, toolbar: HTMLElement, header: HTMLE
             { value: "hand", text: "Hand", icon: ICONS.hand },
             { value: "prune", text: "Prune", icon: ICONS.prune, title: "Click a branch to cut it; what will go lights up. Drag to trim twigs. New shoots grow from below each cut" },
             { value: "wire", text: "Wire", icon: ICONS.wire, title: "Drag a branch to bend it. The wire holds it until it has set in its new shape" },
-            { value: "strip", text: "Strip", icon: ICONS.strip, title: "Click a branch to strip it bare: it stays as bleached deadwood" },
+            { value: "strip", text: "Strip", icon: ICONS.strip, title: "Click a branch to strip it bare: it stays as bleached deadwood. White circles mark good ones" },
             { value: "rake", text: "Rake", icon: ICONS.rake, title: "Drag along sand to draw lines in it" },
             { value: "remove", text: "Remove", icon: ICONS.remove },
             ...pours.map(p => ({ value: p.name, text: p.name, swatch: `rgb(${p.material.color})`, title: p.hint }))

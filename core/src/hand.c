@@ -177,7 +177,7 @@ static void stir(void) {
  * of the hand never costs a limb. */
 static void tool_prune(void) {
     static float lx, ly; const float reach = 1.5f + h.size * .12f;
-    if (!h.down) { shears_aim(h.x, h.y, reach); return; }
+    if (!h.down) { shears_aim(h.x, h.y, reach, 0); return; }
     if (h.was) shears_hold(h.x, h.y);
     if (!h.was) { shears_cut(h.x, h.y, reach, 99); lx = h.x; ly = h.y; }
     else if (hypotf(h.x - lx, h.y - ly) > 2.5f) { shears_cut(h.x, h.y, reach, .75f); lx = h.x; ly = h.y; }
@@ -190,13 +190,13 @@ static void tool_wire(void) {
     if (!h.was) wire_take(h.x, h.y, reach); wire_pull(h.x, h.y);
 }
 /** Strip: a click takes the bark and leaves off a branch, and leaves it standing as deadwood. */
-static void tool_strip(void) { const float reach = 2 + h.size * .1f; if (!h.down) branch_aim(h.x, h.y, reach); else if (!h.was) branch_strip(h.x, h.y, reach); }
+static void tool_strip(void) { const float reach = 2 + h.size * .1f; if (!h.down) shears_aim(h.x, h.y, reach, 1); else { if (!h.was) branch_strip(h.x, h.y, reach); shears_hold(h.x, h.y); } }
 
 static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake, tool_prune, tool_wire, tool_strip };
 void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
-    shears_away(); if (h.tool != T_PRUNE || !(h.inside || h.down)) shears_down();
+    shears_away(); if ((h.tool != T_PRUNE && h.tool != 6) || !(h.inside || h.down)) shears_down();
     if (h.inside || h.down) { tools[clampi(h.tool, 0, 6)](); if (!h.down) stir(); }
     fan();
     h.was = h.down;

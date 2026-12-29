@@ -6,14 +6,14 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 
 - **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
 - **Things grow.** Sow seeds in damp soil and grass spreads; wild flowers come up in fields; trees grow by a published model of how real ones do, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
-- **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil turns to mud that comes up in blobs, slumps and smears, and cracks as it dries.
+- **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil turns to mud that comes up in blobs, slumps and smears.
 - **Things rot.** Fallen twigs go first and thick wood becomes logs, where moss and mushrooms grow.
 
 - **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs the water and leads a wind behind it: leaves and petals blow about, grass and flowers sway, and each branch of a tree moves by itself.
 - **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. It lies, leans, rolls and floats, and soaks up water. Pull hard enough and it breaks.
 - Scroll while you carry something solid to turn it.
 - **Prune:** click a branch to cut it; what will go lights up first. Drag to trim twigs. The white circles are suggestions, and the shears glide on to them. New shoots come from below each cut.
-- **Wire:** drag a branch to bend it. The wire holds it until it has set. **Strip:** click a branch to leave it as bare, bleached deadwood.
+- **Wire:** drag a branch to bend it. The wire holds it until it has set. **Strip:** click a branch to leave it as bare, bleached deadwood. White circles mark good ones, by what growers write about [deadwood on bonsai](https://www.bonsaiempire.com/basics/styling/deadwood) and [its uses](https://en.wikipedia.org/wiki/Deadwood_bonsai_techniques).
 - **Rake:** drag along sand to draw lines in it.
 - **Sand, Dirt, Gravel, Water, Stone:** hold to pour. **Grass seed**, **Flower seed** and **Tree seed** need damp soil and light; **Fern** doesn't mind shade; **Water plant** goes in water, and what comes up depends on how deep. **Remove** takes matter away.
 - It stops completely while hidden, closed or when Discord isn't the window in use.
@@ -51,9 +51,9 @@ After changing `core/`, or anything the thread uses, run `npm run pack`. That ne
 
 - How branches move: Featherstone's articulated-body method, with springs. How stiff they are is worked out from the load they carry, with a margin chosen by eye.
 - Trees: [Palubicki and others, 2009](https://www.algorithmicbotany.org/papers/selforg.sig2009.html). Pruning and the suggested cuts: [Bonsai Empire on pruning](https://www.bonsaiempire.com/basics/styling/pruning), and Bonsai4me on [developing branches](https://bonsai4me.com/?p=2960), [taper](https://bonsai4me.com/?p=2981), [design guidelines](https://bonsai4me.com/a-guide-to-bonsai-critique/) and [the crown](https://bonsai4me.com/bonsai-apex-crown-building/).
-- Water in sand and loam: van Genuchten curves with Carsel and Parrish's 1988 averages. One second is four hours.
+- Water in sand and loam: van Genuchten curves with Carsel and Parrish's 1988 averages. One second is sixteen hours.
 - Mud: how strength falls with water is fitted to [measurements of Chengdu clay](https://www.frontiersin.org/articles/10.3389/fphy.2022.849633/full).
 - Wood gets weaker as it takes up water until its fibres are full, at about 30% ([Wood Handbook](https://issuu.com/nhla/docs/wood_handbook/104)). Keeping three fifths of its strength when wet is a round figure; it varies by species. That thin wood rots faster follows [Harmon and others, 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7227111); how much faster, and how long it takes here, are estimates.
-- Gravel, litter, how mud cracks, and all colours are estimates.
+- Gravel, litter, and all colours are estimates.
 
 GPL-3.0-or-later. Box2D is MIT: see [LICENSES.md](plugin/minigames/games/zen/LICENSES.md).

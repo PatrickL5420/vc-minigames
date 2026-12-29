@@ -232,7 +232,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Moisture passes between surfaces and the air until they balance
 - [x] Water moves through ground by Richards' equation with measured numbers for sand and loam: a dark wet edge you can watch sink, slow in dirt and quick in sand
 - [x] Mud holds together: it comes up in blobs, flies in one piece, splats, slumps by its measured strength, drips and leaves smears
-- [x] Mud dries out with cracks: ground that water stood on, or that was churned up, sets hard and splits into plates from the top down. Wetting closes the cracks, and roots and moss heal them
+- [x] ~~Mud cracks as it dries~~: made, then taken out, as it wasn't satisfying. Mud dries back to plain soil
+- [x] Water soaks in about four times faster: a second here is sixteen hours
 - [x] Damp air gives moisture back to open water, so wet ground can dry out
 - [x] Wood soaks up water, gets heavier and floats lower, and dries out again
 
@@ -262,6 +263,10 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Roots show only as a soft tint in the soil
 - [x] Wiring: drag a branch to bend it; copper wire holds it while it sets, and it grows on in its new shape. Thin wood bends further than thick
 - [x] Deadwood: strip a branch, and it stays as bare, silver wood (jin)
+- [x] Suggested branches to strip, as the shears have for cutting: the thin top of a tall tree or one of two leaders, low branches, and the weaker of two at one height. Up to three on pines and junipers, whose deadwood lasts; one on other trees
+- [x] Trees about 75% taller and thicker, with around three times the wood and leaves. Leaves and bark are shaded by the light that reaches them, so pads of foliage, gaps and limbs can be told apart
+- [x] Thirsty trees grow more and deeper roots, in threads; what they breathe out comes back as dew
+- [x] A big limb that's cut falls on its own, and the tree goes on standing
 - [x] Depth: trees grow in three dimensions, with branches towards you and away from you
 - [x] Roots that drink and hold soil together
 - [x] Harvesting by click and drag; pruning, after which a tree buds again

@@ -30,8 +30,8 @@ export function createEngine(send: (m: FromEngine) => void) {
     function handLook(core: Core): HandLook {
         const shown = hand.inside || hand.down, look: HandLook = { x: hand.x, y: hand.y, radius: shown ? tool.size * (tool.tool === "pour" ? .55 : 1) : 0, down: hand.down, marks: [], caught: 0, shears: ["prune", "wire", "strip"].includes(tool.tool) };
         if (look.shears && shown) look.radius = 2.5 + tool.size * .1;
-        if (tool.tool !== "prune" || !shown) return look;
-        // The shears are where the world says: it draws them on to a suggested cut and holds them there.
+        if ((tool.tool !== "prune" && tool.tool !== "strip") || !shown) return look;
+        // These are where the world says: it draws them on to a suggested branch and holds them there.
         const { shears_at, tip_at } = core.x, caught = shears_at(2);
         Object.assign(look, { x: shears_at(0), y: shears_at(1), caught, radius: 1.5 + tool.size * .12 });
         for (let q = 0; q < TIPS; q++) if (tip_at(q, 2) > 0) look.marks.push([tip_at(q, 0), tip_at(q, 1), tip_at(q, 2)]);

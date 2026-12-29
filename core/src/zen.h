@@ -56,7 +56,6 @@ typedef struct {
     float wet[MAX_GRAINS];                // water held in the pores around it, px
     float seen[MAX_GRAINS];               // how full they were when it last found its footing
     float silt[MAX_GRAINS];               // fine soil stuck to it, px
-    float crust[MAX_GRAINS], split[MAX_GRAINS]; // mud that has set as it dried, and cracks in it, 0 to 1
     float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
     int cell[MAX_GRAINS];
     uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
@@ -112,7 +111,6 @@ int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
 extern uint32_t rock_seed;
 int rock_tone(float x, float y, uint32_t seed, int stone);
 int soil_tone(int x, int y, int deep);
-float mud_line(int x, int y); // where drying mud cracks
 float clod(int x, int y);
 int lump_crack(Lump* l, int fabric, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits);
 void rock_hit(float x, float y, float nx, float ny, float energy);
@@ -226,7 +224,7 @@ int tree_take(float x, float y);
 int tree_near(float x, float y);
 void tree_knock(int c, float x, float y, float nx, float ny, float e);
 void tree_cut(int c);
-void shears_aim(float x, float y, float reach);
+void shears_aim(float x, float y, float reach, int strip);
 void shears_away(void);
 void shears_down(void); // put away: no more suggestions
 void shears_hold(float x, float y);

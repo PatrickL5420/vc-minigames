@@ -90,11 +90,10 @@ EXPORT void render(void) {
     }
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
     for (int i = 0; i < g.n; i++) {
-        const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i); const float set_ = g.crust[i] > 0 ? g.crust[i] * clampf((.7f - damp[c]) / .3f, 0, 1) : 0;
-        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(g.spare[i] * 60 + .5f) << 14 | (uint32_t)(g.split[i] * 15) << 21 | (uint32_t)(set_ * 15) << 25; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
+        const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
+        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(g.spare[i] * 60 + .5f) << 14; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
         uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i]));
         if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.3f, 0, .5f));
-        if (set_ > 0) col = mix(mix(col, 0xff86a0b4u, set_ * .3f), 0xff10161cu, g.split[i] * .72f * clampf(set_ * 2, 0, 1)); // dried mud is paler, and dark where it has split
         key_[c] = key; img[c] = kept_[c] = col;
     }
     // Solids: the pattern belongs to the piece and turns with it.

@@ -33,9 +33,10 @@ function line(random: () => number, waves: [length: number, height: number][]) {
 function valley(p: Painter) {
     const hills = line(p.random, [[380, 11], [166, 6], [62, 2]]), rock = line(p.random, [[280, 12], [94, 6]]);
     const middle = 290 + p.random() * 60, wide = 118 + p.random() * 22, level = 288;
+    const tops: number[] = [];
     for (let x = 0; x < WIDTH; x++) {
         const d = Math.abs(x - middle) / wide, dip = d < 1.7 ? Math.min((Math.cos(Math.min(d / 1.7, 1) * Math.PI) + 1) * .56, 1) : 0;
-        const ground = Math.round(258 + hills(x) + dip * 66), bed = Math.max(ground + 9, Math.round(334 + rock(x) + dip * 16));
+        const ground = tops[x] = Math.round(258 + hills(x) + dip * 66), bed = Math.max(ground + 9, Math.round(334 + rock(x) + dip * 16));
         const sandy = d < 1.25 ? Math.round((6 + 8 * (1 - Math.abs(d - .8))) * Math.min((1.25 - d) * 4, 1)) : 0;
         for (let y = 0; y < HEIGHT; y++) {
             if (y >= bed || y >= HEIGHT - 8) p.set(x, y, "Bedrock");
@@ -44,16 +45,18 @@ function valley(p: Painter) {
         }
     }
     // Something to start with: seeds, which grow while you watch. Ferns keep to the shade of the trees, and water plants to their own depths.
-    const spots = [-1, 1].flatMap(side => { const shore = middle + side * wide * 1.42, edge = side < 0 ? 24 : WIDTH - 24; return [.04, .46, .9].map(at => Math.round(shore + (edge - shore) * at + (p.random() - .5) * 10)); });
+    const spots = [-1, 1].flatMap(side => { const shore = middle + side * wide * 1.42, edge = side < 0 ? 24 : WIDTH - 24; const n = Math.max(1, Math.round(Math.abs(edge - shore) / 62)); return Array.from({ length: n }, (_, k) => Math.round(shore + (edge - shore) * (k + .5 + (p.random() - .5) * .4) / n)); });
     for (const x of spots) p.sow(x, "Tree seed");
     for (const x of spots) for (const by of [-9, 10]) if (p.random() < .6) p.sow(x + by, "Fern spore");
     for (let x = 4; x < WIDTH - 4; x++) if (Math.abs(x - middle) / wide > 1.3 && p.random() < .7) p.sow(x, "Grass seed");
     for (const side of [-1, 1]) { const patch = middle + side * wide * (1.6 + p.random() * .3); for (let k = 0; k < 10; k++) p.sow(Math.round(patch + (p.random() - .5) * 56), "Flower seed"); }
     for (const at of [-1.05, -1, -.8, -.62, -.4, -.1, .2, .5, .7, .97, 1.03]) for (const by of [-4, 3]) p.sink(Math.round(middle + wide * at + by + (p.random() - .5) * 6), "Water seed");
     p.log(middle - 14, level - 8, .05, 56);
-    p.stone(middle + wide * 1.28, 226, .4, 8, 6);
-    p.stone(middle + wide * 1.42, 214, 1.1, 6, 5);
-    p.stone(middle - wide * 1.25, 226, .8, 7, 6);
+    // Stones start just above the ground, wherever that is.
+    const stone = (at: number, up: number, angle: number, w: number, h: number) => { const x = Math.round(middle + wide * at); p.stone(x, Math.min(...tops.slice(x - 10, x + 11)) - up, angle, w, h); };
+    stone(1.28, 11, .4, 8, 6);
+    stone(1.46, 11, 1.1, 6, 5);
+    stone(-1.25, 11, .8, 7, 6);
 }
 
 /** Flat ground and nothing else. */
