@@ -1,5 +1,5 @@
 // Solids: Box2D bodies, each a lump of pixels that can crack. Wood is made of short pieces joined by springy welds, so it bends and
-// can snap. Wood you put down sticks to the ground or wood it settles on, as one object.
+// can snap. Nothing sticks to what it lands on: it lies, leans and rolls.
 #include "zen.h"
 Body b[MAX_BODIES];
 int body_top;
@@ -14,11 +14,11 @@ static b2WorldId world;
 static int alive;
 static b2BodyId anchor_body; // the fixed frame that ground anchors and the hand hold on to
 static int next_group = 1;
-static struct { float x, y, vx, vy; int m; } chips[8192];
+static struct { float x, y, vx, vy, rot; int m; } chips[8192]; static float crumb; // how far gone what comes loose now is
 static int nchips;
 
 typedef struct { b2JointId id; int a, c; float force, torque, damage; float ax, ay; float hz, face; uint8_t used, kind; } Link;
-enum { L_GRAIN, L_WOOD, L_GROUND, L_LIMB }; // inside a log; wood to wood; wood to ground; within a tree
+enum { L_GRAIN, L_GROUND, L_LIMB }; // inside a log; a tree's foot to the ground; within a tree
 static Link links[MAX_JOINTS];
 static int link_top;
 
@@ -84,6 +84,13 @@ static void pose(int i) {
     b2Vec2 v = b2Body_GetWorldPointVelocity(o->id, (b2Vec2){ o->x * M_PER_PX, o->y * M_PER_PX });
     o->vx = v.x / M_PER_PX; o->vy = v.y / M_PER_PX; o->w = b2Body_GetAngularVelocity(o->id);
 }
+/** Its pixels, and the leaves on it and the water in it. */
+void body_weigh(int i) {
+    Body* o = &b[i]; b2Body_UpdateMassFromShapes(o->id); o->weighed = o->wet; if (!o->n || (!o->leaves && o->wet <= 0)) return;
+    b2MassData w = b2Body_GetMassData(o->id); float k = 1 + (o->leaves * mat[leafy][P_DENSITY] + o->wet) / (o->n * mat[o->mat][P_DENSITY]); w.mass *= k; w.rotationalInertia *= k; b2Body_SetMassData(o->id, w);
+}
+/** Wood loses about two fifths of its strength as its fibres fill with water, and nearly all of it as it rots. */
+float body_sound(const Body* o) { return mat[o->mat][P_BEND_HZ] <= 0 ? 1 : (1 - .42f * clampf(o->n ? o->wet / (o->n * FIBRES) : 0, 0, 1)) * (1 - .88f * clampf(o->rot, 0, 1)); }
 /** Fits Box2D's shapes to the pixels: one smooth outline if that's close enough, else boxes. */
 static void reshape(int i) {
     Body* o = &b[i]; const Lump* k = &o->k; int u0 = LN, u1 = -1, v0 = LN, v1 = -1;
@@ -119,9 +126,7 @@ static void reshape(int i) {
             b2CreatePolygonShape(o->id, &sd, &p);
         }
     }
-    b2Body_UpdateMassFromShapes(o->id);
-    // Leaves weigh something too.
-    if (o->leaves && o->n) { b2MassData w = b2Body_GetMassData(o->id); float k = 1 + o->leaves * mat[leafy][P_DENSITY] / (o->n * mat[o->mat][P_DENSITY]); w.mass *= k; w.rotationalInertia *= k; b2Body_SetMassData(o->id, w); }
+    body_weigh(i);
     b2Body_SetAwake(o->id, true); o->awake = 1;
     pose(i);
 }
@@ -167,7 +172,7 @@ static void unwedge(int i) {
     o->wedged = 0; reshape(i);
 }
 
-void chip(float x, float y, float vx, float vy, int m) { if (nchips < 8192) { chips[nchips].x = x; chips[nchips].y = y; chips[nchips].vx = vx; chips[nchips].vy = vy; chips[nchips++].m = m; } }
+void chip(float x, float y, float vx, float vy, int m) { if (nchips < 8192) { chips[nchips].x = x; chips[nchips].y = y; chips[nchips].vx = vx; chips[nchips].rot = crumb; chips[nchips].vy = vy; chips[nchips++].m = m; } }
 double chips_waiting(int m) { int n = 0; for (int k = 0; k < nchips; k++) n += chips[k].m == m; return n; }
 /** Chips go into the nearest empty pixel. One that finds none waits. */
 static void place_chips(void) {
@@ -178,7 +183,7 @@ static void place_chips(void) {
             int x = X + i, y = Y + j, c = y * W + x; if (!in_world(x, y) || g_head[c] >= 0) continue; const int light_ = chips[k].m == timber || mat[chips[k].m][P_AIR] > 0; if ((rock[c] && !(light_ && own_tree[c])) || (body_at[c] && !(light_ && limb_at(c)))) continue;
             if (i * i + j * j < bd) { bd = i * i + j * j; best = c; }
         }
-        int i = best >= 0 ? grain_new(best % W, best / W, chips[k].m) : -1; if (i < 0) continue;
+        int i = best >= 0 ? grain_new(best % W, best / W, chips[k].m) : -1; if (i < 0) continue; if (chips[k].m == timber) g.spare[i] = chips[k].rot;
         g.vx[i] = clampf(chips[k].vx, -250, 250); g.vy[i] = clampf(chips[k].vy, -250, 250); chips[k] = chips[--nchips];
     }
 }
@@ -263,7 +268,7 @@ int limbs(int i, int* out, int* ground) {
 /** Takes a body out of the world without touching the books. */
 void body_drop(int i) {
     if (!b[i].used) return;
-    leaves_drop(i, 1);
+    leaves_drop(i, 1); fungus_drop(i); vapour += b[i].wet; b[i].wet = 0;
     if (grabbed == i) body_release();
     for (int k = 0; k < link_top; k++) if (links[k].used && (links[k].a == i || links[k].c == i)) link_break(k);
     b2DestroyBody(b[i].id); b[i].used = 0;
@@ -285,6 +290,9 @@ static void come_apart(int i) {
     int parts = lump_parts(&o->k, part, size), big = 1;
     if (!parts) { body_drop(i); return; }
     for (int k = 2; k <= parts; k++) if (size[k] > size[big]) big = k;
+    if (parts > 1) fungus_drop(i);
+    // Each piece keeps its share of the water; what the crumbs held dries off.
+    const float soaked_ = o->n ? o->wet / o->n : 0; for (int k = 1; k <= parts; k++) if (size[k] >= CHIP) o->wet -= soaked_ * size[k]; vapour += fmaxf(o->wet, 0); o->wet = size[big] >= CHIP ? soaked_ * size[big] : 0;
     const Lump all = o->k; const b2Vec2 v = b2Body_GetLinearVelocity(o->id), at = b2Body_GetWorldCenter(o->id); const float w = b2Body_GetAngularVelocity(o->id), a = b2Rot_GetAngle(b2Body_GetRotation(o->id));
     const float ox = o->ox, oy = o->oy, dx = o->dx, dy = o->dy, dc = o->shown ? o->dc : o->c, ds = o->shown ? o->ds : o->s; const int m = o->mat, shown = o->shown;
     for (int k = 1; k <= parts; k++) {
@@ -294,15 +302,16 @@ static void come_apart(int i) {
         for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
         if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
         if (to[k] >= 0) {
-            Body* z = &b[to[k]]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
+            Body* z = &b[to[k]]; z->wet = soaked_ * size[k]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->old = o->old; memcpy(z->jin, o->jin, sizeof z->jin); memcpy(z->girth, o->girth, sizeof z->girth); memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
             if (o->leaves) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (o->leaf[y][x]) { // leaves go with the nearest wood
                 int in = 0; float bd = 1e9f; for (int j = 0; j < LN; j++) for (int q = 0; q < LN; q++) if (part[j][q]) { float e = (q - x) * (q - x) + (j - y) * (j - y); if (e < bd) { bd = e; in = part[j][q]; } }
                 if (in == k) { z->leaf[y][x] = 1; z->leaf_tone[y][x] = o->leaf_tone[y][x]; z->leaf_dry[y][x] = o->leaf_dry[y][x]; z->leaves++; o->leaf[y][x] = 0; o->leaves--; }
             }
-           
+            body_weigh(to[k]);
             b2Vec2 c = b2Body_GetWorldCenter(z->id); b2Body_SetLinearVelocity(z->id, (b2Vec2){ v.x - w * (c.y - at.y), v.y + w * (c.x - at.x) }); b2Body_SetAngularVelocity(z->id, w); pose(to[k]);
         } else for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (off.px[y][x]) {
             float lx = x + .5f - LN / 2, ly = y + .5f - LN / 2, X = (shown ? dx : ox) + lx * dc - ly * ds, Y = (shown ? dy : oy) + lx * ds + ly * dc;
+            if (to[k] < 0 && x >= 0 && size[k] >= CHIP) { vapour += soaked_; } // there was no room for another solid
             chip(X, Y, v.x / M_PER_PX - w * (Y - at.y / M_PER_PX) + (rndf() - .5f) * 30, v.y / M_PER_PX + w * (X - at.x / M_PER_PX) - rndf() * 20, m);
         }
     }
@@ -335,17 +344,16 @@ void body_gnaw(int i, float x, float y, float r, int most) {
         if (bu < 0) break;
         o->k.px[bv][bu] = 0; removed[o->mat]++; took++;
     }
-    if (took) come_apart(i);
+    if (took) { vapour += o->wet * took / o->n; o->wet -= o->wet * took / o->n; o->n -= took; come_apart(i); }
 }
 
-void body_crumble(int i, int most) {
-    Body* o = &b[i]; int took = 0;
-    for (int q = 0; q < 200 && took < most; q++) {
-        int u = rnd() % LN, v = rnd() % LN; if (!o->k.px[v][u]) continue;
-        if (u && v && u < LN - 1 && v < LN - 1 && o->k.px[v][u - 1] && o->k.px[v][u + 1] && o->k.px[v - 1][u] && o->k.px[v + 1][u]) continue;
-        float lx = u + .5f - LN / 2, ly = v + .5f - LN / 2; o->k.px[v][u] = 0; took++; chip(o->ox + lx * o->c - ly * o->s, o->oy + lx * o->s + ly * o->c, 0, 0, o->mat);
+void body_lose(int i, uint8_t gone[LN][LN]) {
+    Body* o = &b[i]; int took = 0; crumb = 1.35f; const float left = o->n ? o->wet / o->n : 0;
+    for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (gone[v][u] && o->k.px[v][u]) {
+        float lx = u + .5f - LN / 2, ly = v + .5f - LN / 2; o->k.px[v][u] = 0; took++; vapour += left; o->wet -= left; chip(o->ox + lx * o->c - ly * o->s, o->oy + lx * o->s + ly * o->c, 0, 0, o->mat);
     }
-    if (took) come_apart(i);
+    if (took) { o->n -= took; come_apart(i); }
+    crumb = 0;
 }
 
 /** Knocks: what two things hit each other with goes into cracks, if there's enough of it. */
@@ -369,7 +377,7 @@ static void knocks(void) {
         int i = hit[q].i; float x = hit[q].x, y = hit[q].y, nx = hit[q].nx, ny = hit[q].ny;
         if (i < 0) { rock_hit(x, y, nx, ny, hit[q].e - 4); continue; }
         Body* o = &b[i]; if (!o->used) continue;
-        const float tough = mat[o->mat][P_TOUGH], e = hit[q].e - 2.5f * tough * mat[o->mat][P_SPLITS]; if (e <= 0) continue; // the first part of a blow only makes it ring
+        const float tough = mat[o->mat][P_TOUGH] * body_sound(o), e = hit[q].e - 2.5f * tough * mat[o->mat][P_SPLITS]; if (e <= 0) continue; // the first part of a blow only makes it ring
         float dx = x - o->ox, dy = y - o->oy;
         if (lump_crack(&o->k, mat[o->mat][P_BEND_HZ] > 0 ? 2 + o->grown : !o->bedded, o->seed, o->gx, o->gy, dx * o->c + dy * o->s + LN / 2, -dx * o->s + dy * o->c + LN / 2, nx * o->c + ny * o->s, -nx * o->s + ny * o->c, e, tough, mat[o->mat][P_SPLITS])) come_apart(i);
     }
@@ -522,9 +530,8 @@ static int find_joined(int i, int* ground) {
 void body_grab(int i, float x, float y) {
     body_release();
     line_up();
-    // Nothing sticks while it's in your hand.
     int fixed, parts = find_joined(i, &fixed);
-    for (int k = 0; k < parts; k++) { b[joined[k]].sticky = 0; b[joined[k]].held = 1; }
+    for (int k = 0; k < parts; k++) b[joined[k]].held = 1;
     grabbed = i; holding = 1;
     b2Body_SetAwake(b[i].id, true);
     if (fixed) {
@@ -594,48 +601,12 @@ void body_drag(float x, float y) {
 void body_turn(float angle) { if (lift.on) lift.turn = clampf(lift.turn + angle, -B2_PI, B2_PI); }
 void body_release(void) {
     if (holding && !lift.on && b2Joint_IsValid(hold)) b2DestroyJoint(hold);
-    if (grabbed >= 0 && b[grabbed].used) {
-        // Everything joined to what you put down can stick to what it lands on.
-        int fixed, parts = find_joined(grabbed, &fixed);
-        for (int k = 0; k < parts; k++) if (!b[joined[k]].tree) { b[joined[k]].sticky = 12; b[joined[k]].slow = 0; }
-    }
     for (int k = 0; k < body_top; k++) if (b[k].used && b[k].held) { b[k].held = 0; b2Body_SetGravityScale(b[k].id, b[k].tree ? 0 : 1); }
     holding = 0; grabbed = -1; lift.on = 0;
 }
 
-static int linked(int a, int c) { for (int k = 0; k < link_top; k++) if (links[k].used && ((links[k].a == a && links[k].c == c) || (links[k].a == c && links[k].c == a))) return 1; return 0; }
-
 /** How many pixels of ground, settled or loose, are around a point. */
 static int ground_near(float x, float y, int r) { int n = 0; for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { int cx = (int)x + i, cy = (int)y + j; n += !in_world(cx, cy) || rock[cy * W + cx] || g_head[cy * W + cx] >= 0; } return n; }
-
-static void stick(int i) {
-    Body* o = &b[i];
-    float sp = fabsf(o->vx) + fabsf(o->vy);
-    if (sp < 22 && fabsf(o->w) < 1.1f) o->slow++; else o->slow = 0;
-    o->sticky -= DT;
-    int did = 0;
-    if (sp < 60 && fabsf(o->w) < 3 && !linked(-1, i)) {
-        // Sand and soil grip an end that has sunk in: look just past its lowest corner.
-        float lx = o->s > 0 ? o->hw : -o->hw, ly = o->c > 0 ? o->hh : -o->hh, px = o->x + lx * o->c - ly * o->s, py = o->y + lx * o->s + ly * o->c;
-        if (ground_near(px, py + 1, 2) >= 9 && g_head[clampi((int)py, 0, H - 1) * W + clampi((int)px, 0, W - 1)] >= 0) { link_add(-1, i, px, py, L_GROUND, 0, .8f); did = 1; }
-    }
-    if (o->slow < 6 && !did) return;
-    b2ContactData cd[12]; int n = b2Body_GetContactData(o->id, cd, 12);
-    for (int q = 0; q < n; q++) {
-        if (!cd[q].manifold.pointCount) continue;
-        b2BodyId A = b2Shape_GetBody(cd[q].shapeIdA), C = b2Shape_GetBody(cd[q].shapeIdB), other = B2_ID_EQUALS(A, o->id) ? C : A;
-        int j = (int)(intptr_t)b2Body_GetUserData(other) - 1; float px = 0, py = 0; int pc = 0;
-        for (int z = 0; z < cd[q].manifold.pointCount; z++) if (cd[q].manifold.points[z].separation < .06f) {
-            b2Vec2 r = cd[q].manifold.points[z].anchorA, c0 = b2Body_GetWorldCenter(A); px += (c0.x + r.x) / M_PER_PX; py += (c0.y + r.y) / M_PER_PX; pc++;
-        }
-        if (!pc) continue;
-        px /= pc; py /= pc;
-        if (j < 0) { if (!linked(-1, i)) { link_add(-1, i, px, py, L_GROUND, 0, 1.1f); did = 1; } }
-        else if (b[j].group && b[j].group != o->group && !b[j].held && !linked(i, j)) { link_add(i, j, px, py, L_WOOD, 0, 1.f); did = 1; }
-    }
-    // Once part of it holds, the rest has a moment longer to join what it touches.
-    if (did) { int fixed, parts = find_joined(i, &fixed); for (int k = 0; k < parts; k++) if (b[joined[k]].sticky > 1) b[joined[k]].sticky = 1; }
-}
 
 static void water_on(int i) {
     // Friction from water moving past, on each side. (Lift comes from the water's own pressure,
@@ -703,7 +674,8 @@ void solids_step(void) {
         Link* l = &links[k];
         if (l->kind == L_GROUND && (rnd() & 7) == 0 && !ground_near(l->ax, l->ay, 3)) { link_break(k); continue; }
         if (!b[l->c].awake) continue;
-        float f = b2Length(b2Joint_GetConstraintForce(l->id)) / (l->force * l->face), t = fabsf(b2Joint_GetConstraintTorque(l->id)) / (l->torque * l->face * l->face), s = f > t ? f : t;
+        const float good = fminf(body_sound(&b[l->c]), l->a >= 0 ? body_sound(&b[l->a]) : 1);
+        float f = b2Length(b2Joint_GetConstraintForce(l->id)) / (l->force * l->face * good), t = fabsf(b2Joint_GetConstraintTorque(l->id)) / (l->torque * l->face * l->face * good), s = f > t ? f : t;
         if (s > 1) l->damage += (s - 1 > 2 ? 2 : s - 1) * DT * 9 + DT; else if (l->damage > 0) l->damage -= DT * .5f;
         if (l->damage > 1 && !(lift.on && b[l->c].held)) { int c = l->c; snap(k); b2Body_SetAwake(b[c].id, true); }
     }
@@ -711,7 +683,6 @@ void solids_step(void) {
         Body* o = &b[i];
         pose(i);
         if (o->wedged) unwedge(i);
-        if (o->sticky > 0 && mat[o->mat][P_BEND_HZ] > 0) stick(i);
     }
     knocks();
     solids_raster();

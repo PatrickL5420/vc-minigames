@@ -3,7 +3,7 @@
 // gives it back. Every bit of it moves from one place to another and is never made or lost.
 #include "zen.h"
 #define EVERY 2
-enum { AIR = 250 };   // how much the air can hold, px of water
+enum { AIR = 800 };   // how much the air can hold, px of water
 double vapour;
 static int tick;
 
@@ -48,19 +48,19 @@ static void pass(int i, int j, int down) {
         float A = holds(m, suction(o, e)), E = holds(o, suction(m, a)), f1 = look(pull_[m], a) - look(pull_[m], A) + (down ? look(K_[m], a) : 0), f2 = look(pull_[o], E) - look(pull_[o], e) + (down ? look(K_[o], E) : 0);
         flow = f1 * f2 <= 0 ? 0 : fabsf(f1) < fabsf(f2) ? f1 : f2;
     }
-    flow *= EVERY * DT * .5f; const float p = mat[m][P_PORES], r = mat[o][P_PORES];
+    flow *= EVERY * DT; const float p = mat[m][P_PORES], r = mat[o][P_PORES];
     if (flow > 0) flow = fminf(flow, fminf(g.wet[i] * .3f, fmaxf(r - g.wet[j], 0) * .6f)); else flow = -fminf(-flow, fminf(g.wet[j] * .3f, fmaxf(p - g.wet[i], 0) * .6f));
     g.wet[i] -= flow; g.wet[j] += flow;
 }
 
 static void ground(void) {
     const float moist = vapour / AIR;
-    // Forwards, then backwards, so that water has no favourite direction.
-    for (int n = 0; n < 2 * g.n; n++) {
-        int i = n < g.n ? n : 2 * g.n - 1 - n, c = g.cell[i], x = c % W, y = c / W, m = g.mat[i], j; const float pores = mat[m][P_PORES]; if (pores <= 0) continue;
+    // Forwards one time and backwards the next, so that water has no favourite direction.
+    const int back = tick / EVERY & 1;
+    for (int n = 0; n < g.n; n++) {
+        int i = back ? g.n - 1 - n : n, c = g.cell[i], x = c % W, y = c / W, m = g.mat[i], j; const float pores = mat[m][P_PORES]; if (pores <= 0) continue;
         if (y < H - 1 && (j = g_head[c + W]) >= 0) pass(i, j, 1);
         if (x < W - 1 && (j = g_head[c + 1]) >= 0) pass(i, j, 0);
-        if (n < g.n) continue;
         // The rest is only for grains at a surface.
         int up = open_at(x, y - 1), dn = open_at(x, y + 1), l = open_at(x - 1, y), r = open_at(x + 1, y); if (!(up | dn | l | r)) continue;
         float s = g.wet[i] / pores;
@@ -73,6 +73,7 @@ static void ground(void) {
         // Drying, or taking up dew when the air is the damper of the two.
         if (liquid_touch(x + .5f, y - .5f) < .1f) {
             float t = (fminf(1, s * 2) - moist) * .0004f;
+            if (g.crust[i] > .5f) t *= 1 + 16 * clampf(s - .3f, 0, .5f); // the shine on wet mud goes first
             t = t > 0 ? fminf(t, g.wet[i]) : -fminf(fminf(-t, vapour), fmaxf(pores - g.wet[i], 0));
             g.wet[i] -= t; vapour += t;
         }
@@ -100,7 +101,9 @@ static void drops(void) {
         if (last >= 0 && d.mass[k] < .03f) { g.wet[last] += d.mass[k]; g.silt[last] += d.silt[k]; drop_drop(k); continue; }
         // Open water dries from its surface.
         if ((k & 7) == (tick & 7) && liquid_touch(d.x[k], d.y[k] - 2.5f) < .05f) {
-            float t = fminf((1 - vapour / AIR) * .004f, d.mass[k] * .5f); if (t > 0) { d.mass[k] -= t; vapour += t; }
+            // A pond is cooler than the ground beside it, so once the air is damp enough, it gives moisture back to the pond.
+            float t = fminf((.6f - vapour / AIR) * .006f, d.mass[k] * .5f); if (t > 0) { d.mass[k] -= t; vapour += t; }
+            else if (t < 0) { if (d.mass[k] < 1) { d.mass[k] -= t; vapour += t; } else if ((rnd() & 63) == 0 && open_at(x, y - 1)) { int e = drop_new(d.x[k], y - .5f, water); if (e >= 0) { d.mass[e] = fminf(-t * 64, 1); vapour -= d.mass[e]; } } }
         }
         // Fine soil that has gathered at the bottom of still water is ground again.
         if (d.silt[k] >= 1 && fabsf(d.vx[k]) + fabsf(d.vy[k]) < 40 && (y == H - 1 || !open_at(x, y + 1)) && open_at(x, y)) {
@@ -124,8 +127,38 @@ static void cloud(void) {
     }
 }
 
+/** Wood drinks: quickly into the walls of its fibres, then slowly into the hollows between them. Out of
+ * the water, it dries by the air. So a log floats lower the longer it lies in a pond. */
+static void timbers(void) {
+    const float dt = 8 * DT;
+    for (int i = 0; i < body_top; i++) if (b[i].used && mat[b[i].mat][P_BEND_HZ] > 0) {
+        Body* o = &b[i]; const float walls = o->n * FIBRES, most = o->n * SODDEN;
+        if (o->touch > .04f) {
+            float want = fminf(o->touch * 1.6f, 1) * dt * (fmaxf(walls - o->wet, 0) / 22 + fmaxf(most - o->wet, 0) / 110); int near_[48], n = drops_near(o->x, o->y, 12, near_, 48);
+            for (int q = 0; q < 6 && n && want > 0; q++) { int k = near_[rnd() % n]; if ((d.fl[k] & G_HELD) || d.mat[k] != water) continue; float t = fminf(want, d.mass[k] * .25f); d.mass[k] -= t; o->wet += t; want -= t; }
+        } else { float t = o->wet * (1 - fminf(vapour / AIR, 1)) * dt / 80; o->wet -= t; vapour += t; }
+        if (fabsf(o->wet - o->weighed) > .012f * o->n) body_weigh(i);
+    }
+}
+/** Mud sets as it dries, and shrinks, so it splits. The cracks start at the surface and follow the drying down;
+ * wet it again and they close. */
+static void set(void) {
+    for (int i = 0; i < g.n; i++) if (g.mat[i] == soil && !(g.fl[i] & G_HELD)) {
+        const float full = grain_full(i), wet = grain_mud(i); const int c = g.cell[i], x = c % W, y = c / W, over = y ? g_head[c - W] : -1;
+        // Water has to have stood on it, or it was churned up: ground that's only damp doesn't set. Roots and moss hold it together.
+        if (wet > .3f && (liquid_touch(x + .5f, y - .5f) > .3f || (over >= 0 && g.crust[over] > .5f))) g.crust[i] = fminf(g.crust[i] + wet * .1f, 1); if (g.crust[i] <= 0) continue;
+        if (root_at[c] || g.spare[i] > .3f) { g.crust[i] = fmaxf(g.crust[i] - .01f, 0); g.split[i] = fmaxf(g.split[i] - .02f, 0); continue; } if (full > .72f) { g.split[i] = fmaxf(g.split[i] - .08f, 0); continue; }
+        const float goes = mud_line(x, y); if (goes <= 0 || g.split[i] >= 1 || !resting[c]) continue;
+        const int up = y ? g_head[c - W] : -1, top = up < 0 || mat[g.mat[up]][P_AIR] > 0; int deep = 0; for (int k = 1; k < 9 && y - k >= 0; k++) { int q = g_head[c - k * W]; if (q < 0 || g.mat[q] != soil) break; deep++; }
+        // It has to get through what's above it first.
+        const float dry = clampf((.66f - full) / .2f, 0, 1); if (dry <= 0 || deep > goes * 8 || (!top && (up < 0 || g.split[up] < .5f) && !(up >= 0 && mud_line(x - 1, y - 1) + mud_line(x + 1, y - 1) > 0))) continue;
+        g.split[i] = fminf(g.split[i] + dry * g.crust[i] * .06f, 1);
+    }
+}
+
 void soak_step(void) {
-    if (++tick % EVERY) return;
+    if (++tick % 8 == 3) timbers(); if (tick % 24 == 13) set();
+    if (tick % EVERY) return;
     ground(); drops(); cloud();
 }
 

@@ -13,9 +13,9 @@
 
 #define EXPORT __attribute__((visibility("default")))
 
-enum { W = 320, H = 200, CELLS = W * H };
+enum { W = 640, H = 400, CELLS = W * H };
 enum { HC = 2, GW = W / HC, GH = H / HC, GN = GW * GH }; // the liquid's pressure grid
-enum { MAX_GRAINS = 40000, MAX_DROPS = 24000, MAX_BODIES = 600, MAX_JOINTS = 3000 };
+enum { MAX_GRAINS = 140000, MAX_DROPS = 70000, MAX_BODIES = 1000, MAX_JOINTS = 4000 };
 static const float DT = 1.f / 60;
 #define GRAVITY 260.f
 #define M_PER_PX 0.1f
@@ -35,7 +35,7 @@ float rndf(void); // 0..1
 
 // ledger.c: the only place matter is made or destroyed.
 extern double poured[MAX_MATS], removed[MAX_MATS];
-enum { LIFE_NONE, LIFE_GRASS_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_FLOWER_SEED, LIFE_PETAL }; // the parts plants need, by material
+enum { LIFE_NONE, LIFE_GRASS_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_FLOWER_SEED, LIFE_PETAL, LIFE_MUSHROOM, LIFE_FROND, LIFE_FERN_SPORE, LIFE_WATER_SEED }; // the parts plants need, by material
 extern int water, soil; // the material that soaks in, and the one that clouds water
 void world_clear(void);
 
@@ -56,6 +56,7 @@ typedef struct {
     float wet[MAX_GRAINS];                // water held in the pores around it, px
     float seen[MAX_GRAINS];               // how full they were when it last found its footing
     float silt[MAX_GRAINS];               // fine soil stuck to it, px
+    float crust[MAX_GRAINS], split[MAX_GRAINS]; // mud that has set as it dried, and cracks in it, 0 to 1
     float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
     int cell[MAX_GRAINS];
     uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
@@ -111,6 +112,7 @@ int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
 extern uint32_t rock_seed;
 int rock_tone(float x, float y, uint32_t seed, int stone);
 int soil_tone(int x, int y, int deep);
+float mud_line(int x, int y); // where drying mud cracks
 float clod(int x, int y);
 int lump_crack(Lump* l, int fabric, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits);
 void rock_hit(float x, float y, float nx, float ny, float energy);
@@ -135,8 +137,6 @@ typedef struct {
     int group;                     // pieces joined into one log
     int prev; float rest;          // the piece before it in the log, or -1, and how far along that is
     int ends;                      // which ends are joined to the next piece: 1 left, 2 right
-    float sticky;                  // seconds left in which it sticks to what it settles on
-    int slow;                      // steps it has been nearly still
     uint32_t seed; int gx, gy;     // which pattern of layers it has, and where in it the piece was
     uint8_t bedded, grown;         // cut from bedrock; grew upright
     uint8_t mat, used, awake, held, shown, drawn, wedged, level, lined;
@@ -144,7 +144,11 @@ typedef struct {
     float moss[LN][LN], mud[LN][LN];
     uint8_t rooted;                // the foot of a tree: the ground is around it, not under it
     uint8_t toned, tone[LN][LN];   // the shade each pixel had when it was part of something fixed
-    uint8_t lying; float rot;      // fallen wood nobody has picked up, and how far it has rotted
+    float wet, weighed, touch;     // water soaked into it, px; how much of that was in its weight when last worked out; share of it in water
+    uint8_t lying; float rot, old; // it fell from a tree, so it rots: how far that has gone (1 is all through), and for how long, in damp seconds
+    uint8_t fungus[LN][LN]; int nfungus; // mushrooms growing on it, on the same grid
+    uint8_t jin[LN][LN];           // bark stripped and bleached, 0 to 255
+    uint8_t girth[LN][LN];         // how thick the branch was that each pixel grew as, in 1/16 px; 0 if it isn't known
     int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still
     int leaves; uint8_t leaf[LN][LN], leaf_tone[LN][LN], leaf_dry[LN][LN];
 } Body;
@@ -156,7 +160,13 @@ int log_add(float x, float y, float angle, float len, int m);
 int body_new(float ox, float oy, float angle, const Lump* k, int m, int group);
 void body_wedged(int i); // it was cut out of rock: lets it slide out of its own hole
 void body_gnaw(int i, float x, float y, float r, int most);
-void body_crumble(int i, int most); // pixels at its surface come loose
+void body_lose(int i, uint8_t gone[LN][LN]); // these pixels of it come loose
+void body_weigh(int i);
+float body_sound(const Body* o); // how strong its wood is, compared with dry and new
+void fungus_drop(int i);
+#define FIBRES .18f // water the walls of wood's fibres can hold, px for each px of it: about 30% of its dry weight
+#define SODDEN .33f // and the most it takes up with its hollows filling too
+static inline float body_full(const Body* o) { return o->n ? o->wet / (o->n * SODDEN) : 0; }
 float body_cover(const Body* o, float x, float y);
 void chip(float x, float y, float vx, float vy, int m); // a loose pixel, put into the world when there's room
 double chips_waiting(int m);
@@ -195,7 +205,7 @@ int limb_root(int i, float x, float y, float strength, float thick);
 int limbs(int i, int* out, int* ground); // everything that's still one tree with a piece
 
 // plants.c
-extern int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, petal;
+extern int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, petal, mushroom, frond, fern_spore, water_seed;
 extern uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS]; // leaves and grass: they're in the way of light, but not of matter
 extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
 extern float rock_moss[CELLS];
@@ -223,6 +233,14 @@ void shears_hold(float x, float y);
 int shears_cut(float x, float y, float reach, float most);
 void shears_show(void);
 int shears_lit(int who);
+void branch_aim(float x, float y, float reach);
+void wire_take(float x, float y, float reach);
+void wire_pull(float x, float y);
+void wire_drop(void);
+int wire_held(void);
+int tree_wired(int who, int c);
+int tree_jin(int c);
+int branch_strip(float x, float y, float reach);
 
 // air.c: wind.
 void air_clear(void);

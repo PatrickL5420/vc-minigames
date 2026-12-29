@@ -2,18 +2,18 @@
 // can be added to the table at the bottom.
 #include "zen.h"
 #include <stdlib.h>
-enum { T_HAND, T_POUR, T_REMOVE, T_RAKE, T_PRUNE };
+enum { T_HAND, T_POUR, T_REMOVE, T_RAKE, T_PRUNE, T_WIRE, T_STRIP };
 static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
 // What you hold is one rigid handful: every grain and drop keeps its place in it.
-enum { MAX_HELD = 5200 };
+enum { MAX_HELD = 12000 };
 static int held_g[MAX_HELD], held_d[MAX_HELD], ng, nd;
 static int at_x, at_y;       // the cell the handful was taken by, wherever it is now
 static float held_vx, held_vy;
 
 EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0, W); h.y = clampf(y, 0, H); h.down = down; h.inside = inside; }
 static void let_go(void);
-EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 40); }
-EXPORT int hand_holding(void) { return grabbed >= 0 || rock_held() ? 2 : ng + nd > 0; }
+EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 60); }
+EXPORT int hand_holding(void) { return grabbed >= 0 || rock_held() ? 2 : wire_held() ? 1 : ng + nd > 0; }
 /** Turns what you're carrying. */
 EXPORT void hand_turn(float angle) { body_turn(angle); }
 /** What the pointer is over: 1 loose matter, 2 a solid. */
@@ -33,7 +33,7 @@ static void let_go(void) {
     for (int k = 0; k < ng; k++) { int i = held_g[k]; if (i < g.n) { g.fl[i] &= ~G_HELD; g.vx[i] = vx; g.vy[i] = vy; g.ox[i] = g.oy[i] = 0; } }
     for (int k = 0; k < nd; k++) { int i = held_d[k]; if (i < d.n) { d.fl[i] &= ~G_HELD; d.vx[i] = vx; d.vy[i] = vy; } }
     ng = nd = 0; held_vx = held_vy = 0;
-    body_release(); rock_let_go();
+    body_release(); rock_let_go(); wire_drop();
 }
 void hand_clear(void) { ng = nd = 0; held_vx = held_vy = 0; h.was = h.down = 0; h.px = h.x; h.py = h.y; }
 
@@ -115,7 +115,8 @@ static void tool_pour(void) {
     }
     int n = 2 + (int)(h.size * .8f), life = (int)mat[h.mat][P_LIFE];
     // Seeds are sown, not heaped.
-    if (life == LIFE_GRASS_SEED || life == LIFE_TREE_SEED) { if ((h.t -= DT) > 0 && h.was) return; h.t = life == LIFE_TREE_SEED ? .6f : .5f / h.size; n = 1; if (life == LIFE_TREE_SEED) r = 0; }
+    const int few = life == LIFE_TREE_SEED || life == LIFE_FERN_SPORE || life == LIFE_WATER_SEED;
+    if (life == LIFE_GRASS_SEED || few) { if ((h.t -= DT) > 0 && h.was) return; h.t = few ? .6f : .5f / h.size; n = 1; if (life == LIFE_TREE_SEED) r = 0; }
     for (int q = 0; q < n; q++) {
         float a = rndf() * 6.283f, e = sqrtf(rndf()) * r, x = h.x + cosf(a) * e, y = h.y + sinf(a) * e; int cx = floorf(x), cy = floorf(y);
         if (solid_at(cx, cy) || body_at[cy * W + cx] || g_head[cy * W + cx] >= 0) continue;
@@ -157,12 +158,12 @@ static void tool_rake(void) {
  * A slow hand makes a breeze and a fast one a strong gust, up to a limit. The shears are held
  * steady, so branches stay still to be cut. */
 static void fan(void) {
-    static float x, y, u, v; static int on; const float quick = 7, top = 220;
-    if (h.tool == T_PRUNE || (!on && !h.inside && !h.down)) { on = 0; return; }
+    static float x, y, u, v; static int on; const float quick = 7, top = 300;
+    if (h.tool >= T_PRUNE || (!on && !h.inside && !h.down)) { on = 0; return; }
     if (!on) { on = 1; x = h.x; y = h.y; u = v = 0; }
     u += (quick * quick * (h.x - x) - 2 * quick * u) * DT; v += (quick * quick * (h.y - y) - 2 * quick * v) * DT;
     float s = sqrtf(u * u + v * v); if (s > top) { u *= top / s; v *= top / s; s = top; } x += u * DT; y += v * DT;
-    if (s > 3) air_push(x, y, h.size * .5f + 16, u, v, .25f);
+    if (s > 3) air_push(x, y, h.size * .5f + 24, u, v, .25f);
 }
 static void stir(void) {
     // Just moving: the hand pushes water and loose grains along with it. (Leaves go with the air.)
@@ -182,12 +183,21 @@ static void tool_prune(void) {
     else if (hypotf(h.x - lx, h.y - ly) > 2.5f) { shears_cut(h.x, h.y, reach, .75f); lx = h.x; ly = h.y; }
 }
 
-static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake, tool_prune };
+/** Wire: take hold of a branch and lead it where you want it. */
+static void tool_wire(void) {
+    const float reach = 2.5f + h.size * .1f;
+    if (!h.down) { branch_aim(h.x, h.y, reach); return; }
+    if (!h.was) wire_take(h.x, h.y, reach); wire_pull(h.x, h.y);
+}
+/** Strip: a click takes the bark and leaves off a branch, and leaves it standing as deadwood. */
+static void tool_strip(void) { const float reach = 2 + h.size * .1f; if (!h.down) branch_aim(h.x, h.y, reach); else if (!h.was) branch_strip(h.x, h.y, reach); }
+
+static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake, tool_prune, tool_wire, tool_strip };
 void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
     shears_away(); if (h.tool != T_PRUNE || !(h.inside || h.down)) shears_down();
-    if (h.inside || h.down) { tools[clampi(h.tool, 0, 4)](); if (!h.down) stir(); }
+    if (h.inside || h.down) { tools[clampi(h.tool, 0, 6)](); if (!h.down) stir(); }
     fan();
     h.was = h.down;
 }

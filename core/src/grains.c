@@ -25,8 +25,10 @@ static inline void place(int i, int c) { g.cell[i] = c; g_head[c] = i; g.x[i] = 
 static inline float bond(int i) { float s = grain_full(i); return s <= .06f || s >= 1 ? 0 : s < .3f ? (s - .06f) / .24f : s < .6f ? 1 : (1 - s) / .4f; }
 static inline float mud(int i) { return clampf((grain_full(i) - .7f) / .28f, 0, 1) * mat[g.mat[i]][P_SOFT]; }
 float grain_mud(int i) { return mud(i); }
+/** Mud that has dried is hard, and comes up in the plates it cracked into. */
+static inline float set_(int i) { return g.crust[i] * (1 - g.split[i]) * clampf((.7f - grain_full(i)) / .3f, 0, 1); }
 /** Damp ground comes away in lumps, and mud in blobs: how much a grain moves as one with its neighbours. */
-float grain_cling(int i) { int m = g.mat[i]; return mat[m][P_PORES] <= 0 || mat[m][P_LIFE] > 0 ? 0 : fmaxf(mud(i) * 1.1f, bond(i) * (m == soil ? .75f * clod(g.x[i], g.y[i]) : .1f * mat[m][P_COHESION])); }
+float grain_cling(int i) { int m = g.mat[i]; return mat[m][P_PORES] <= 0 || mat[m][P_LIFE] > 0 ? 0 : fmaxf(set_(i), fmaxf(mud(i) * 1.1f, bond(i) * (m == soil ? .75f * clod(g.x[i], g.y[i]) : .1f * mat[m][P_COHESION]))); }
 static inline float friction(int i) { return mat[g.mat[i]][P_FRICTION] * (1 + bond(i)) * (1 - mud(i)); }
 /** Roots hold on to the ground they've grown through. */
 static inline int rooted(int i) { return root_at[g.cell[i]] != 0; }
@@ -53,7 +55,7 @@ static int slips(int i, int x, int y, int d) {
 }
 /** Damp ground can stand as a small cliff, up to a height set by how well it holds together. */
 static int stands(int i, int x, int y, int d) {
-    int tall = bond(i) * (g.mat[i] == soil ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i) + 2.4f * mud(i), n = 1;
+    int tall = bond(i) * (g.mat[i] == soil ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + set_(i) * 8 + 9 * rooted(i) + 2.4f * mud(i), n = 1;
     if (tall < 2 || fabsf(g.vx[i]) > 20 || empty(x, y + 1)) return 0;
     // A thin sliver has nothing behind it to lean on.
     int thick = 1; while (thick < 8 && !empty(x - thick * d, y)) thick++;
@@ -67,7 +69,7 @@ int grain_new(float x, float y, int m) {
     int cx = floorf(x), cy = floorf(y);
     if (g.n >= MAX_GRAINS || !in_world(cx, cy) || g_head[cy * W + cx] >= 0) return -1;
     int i = g.n++;
-    g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.temp[i] = 15; g.wet[i] = g.silt[i] = g.seen[i] = g.spare[i] = 0;
+    g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.temp[i] = 15; g.wet[i] = g.silt[i] = g.seen[i] = g.spare[i] = g.crust[i] = g.split[i] = 0;
     g.mat[i] = m; g.fl[i] = G_AWAKE; g.still[i] = 0; g.shade[i] = rnd() & 255; moved_at[i] = 0;
     place(i, cy * W + cx);
     list_pos[i] = awake_grains; list[awake_grains++] = i;
@@ -113,7 +115,7 @@ void grains_cell_freed(int c, float vy) {
 }
 
 static void go(int i, int x, int y) {
-    int old = g.cell[i];
+    int old = g.cell[i]; g.split[i] = 0; if (mud(i) > .5f) g.crust[i] = fminf(g.crust[i] + .02f, 1); else if (g.crust[i] > 0 && mud(i) < .2f) g.crust[i] = fmaxf(g.crust[i] - .04f, 0);
     g_head[old] = -1;
     place(i, y * W + x);
     g.still[i] = 0;
@@ -128,7 +130,7 @@ void grain_drop(int i) {
     int last = list[--awake_grains]; list[list_pos[i]] = last; list_pos[last] = list_pos[i];
     if (i != e) { // the last grain takes its number
 #define MV(f) g.f[i] = g.f[e]
-        MV(ox); MV(oy); MV(vx); MV(vy); MV(temp); MV(wet); MV(seen); MV(silt); MV(spare); MV(mat); MV(fl); MV(still); MV(shade);
+        MV(ox); MV(oy); MV(vx); MV(vy); MV(temp); MV(wet); MV(seen); MV(silt); MV(spare); MV(crust); MV(split); MV(mat); MV(fl); MV(still); MV(shade);
 #undef MV
         moved_at[i] = moved_at[e];
         place(i, g.cell[e]);

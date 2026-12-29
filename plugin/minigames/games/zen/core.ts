@@ -5,7 +5,7 @@
 
 // Loads the compiled physics core and gives its calls names and types.
 
-import { flowerNumbers, flowers, kindNumbers, trees } from "./life";
+import { flowerNumbers, flowers, GREENS, greens, kindNumbers, trees } from "./life";
 import { byName, materials, numbers } from "./materials";
 import type { Tool } from "./protocol";
 import { HEIGHT, paintWorld, WIDTH } from "./worlds";
@@ -47,7 +47,7 @@ export async function unpack(packed: string) {
     return WebAssembly.compile(wasm);
 }
 
-const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4 };
+const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4, wire: 5, strip: 6 };
 
 export class Core {
     readonly x: Exports;
@@ -62,6 +62,7 @@ export class Core {
         for (const m of materials) numbers(m).forEach((v, p) => this.x.set_mat(m.id, p, v));
         trees.forEach((k, i) => kindNumbers(k).forEach((v, p) => this.x.set_kind(i, p, v)));
         flowers.forEach((k, i) => flowerNumbers(k).forEach((v, p) => this.x.set_flower(i, p, v)));
+        greens.forEach((k, i) => flowerNumbers(k).forEach((v, p) => this.x.set_flower(GREENS + i, p, v)));
     }
 
     newWorld(name: string, seed: number) {

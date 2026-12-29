@@ -37,7 +37,7 @@ export type Zen = ReturnType<typeof createZen>;
 export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     const doc = host.ownerDocument, view = doc.defaultView!;
     let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
-    let running = false, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 2;
+    let running = false, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 1, exact = false;
     let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
 
     function hear(m: FromEngine) {
@@ -50,7 +50,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         }
     }
 
-    const pointer = (over: number, holding: number) => { canvas.style.cursor = holding ? "grabbing" : over && tool.tool === "hand" ? "grab" : tool.tool === "prune" ? "none" : "crosshair"; };
+    const pointer = (over: number, holding: number) => { canvas.style.cursor = holding ? "grabbing" : over && tool.tool === "hand" ? "grab" : ["prune", "wire", "strip"].includes(tool.tool) ? "none" : "crosshair"; };
 
     let threaded = false;
     function begin(inThread: boolean) {
@@ -85,8 +85,8 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     /** Whole screen dots per pixel, so nothing is blurred whatever the display's scaling. */
     function fit(quiet = false) {
         const ratio = view.devicePixelRatio || 1, s = Math.max(1, Math.round(pixels * ratio));
-        canvas.style.width = `${WIDTH * s / ratio}px`;
-        canvas.style.height = `${HEIGHT * s / ratio}px`;
+        canvas.style.width = `${WIDTH * (exact ? pixels : s / ratio)}px`;
+        canvas.style.height = `${HEIGHT * (exact ? pixels : s / ratio)}px`;
         if (s !== scale) { scale = s; if (!quiet) send({ type: "scale", scale }); }
     }
 
@@ -130,8 +130,8 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
             send({ type: "run", running });
         },
         tool(kind: Tool, material: string | null, size: number, upright = false) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size, upright }); pointer(0, 0); },
-        /** Screen pixels per world pixel. */
-        size(n: number) { pixels = n; fit(); },
+        /** Screen pixels per world pixel. `fill` keeps to it exactly, even if that means a softer picture: for small screens. */
+        size(n: number, fill = false) { pixels = n; exact = fill; fit(); },
         newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) { send({ type: "world", world, seed }); },
         calm(on: boolean) { send({ type: "calm", calm: on }); },
         get threaded() { return threaded; },

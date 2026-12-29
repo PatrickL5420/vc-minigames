@@ -39,6 +39,13 @@ int soil_tone(int x, int y, int deep) { float v = deep + 2 * sinf(x * .05f) + 1.
 /** How well a pixel of soil sits with those around it: weakest at the edge of a clod. */
 float clod(int x, int y) { uint32_t a = crystal(x, y, 5, 17); return a != crystal(x + 1, y, 5, 17) || a != crystal(x, y + 1, 5, 17) ? .55f : 1.25f; }
 
+/** Mud shrinks as it dries, and splits into plates. Seen from the side that's a row of upright cracks, unevenly
+ * spaced, wandering a little on their way down. How far down each can go, 0 to 1, or 0 where there's none. */
+float mud_line(int x, int y) {
+    enum { GAP = 11 }; for (int k = x / GAP - 1; k <= x / GAP + 1; k++) { float at = k * GAP + 2 + hashf(k, 1, 31) * (GAP - 4) + .9f * sinf(y * .8f + k * 2); if ((int)floorf(at) == x) return .35f + .65f * hashf(k, 2, 31); }
+    return 0;
+}
+
 enum { M = LN + 1, NODES = M * M }; // cracks run along pixel edges, from corner to corner
 static float cost[NODES]; static short from[NODES]; static int heap[NODES * 4], hn;
 static float heapc[NODES * 4];

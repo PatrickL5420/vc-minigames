@@ -66,7 +66,7 @@ Movement is in simulation units, where a log is 0.5 tall. A single stack of ten 
 
 ### Performance
 
-These are from rough versions made before building. As built, on the cloud machine with no graphics card, a step takes about 2 ms at rest and 3.5 ms in a busy scene.
+These are from rough versions made before building. As built, at 640 × 400 on the cloud machine with no graphics card, a step takes about 5 ms at rest and 10 ms in a busy scene, and drawing 3 to 4 ms.
 
 Rough versions at 320 × 200, typical milliseconds per step:
 
@@ -131,7 +131,8 @@ You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed
 - **It grows** segment by segment from water in the soil and carbon in the air, towards light and space. Roots hold soil together.
 - **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet or dry.
 - **Cut or undermined trees** fall because nothing holds them up.
-- **Building:** logs stack, lean, roll and float. Wood you put down sticks to what it lands on, whether ground or other wood, and becomes part of one object: a post, a roof, a box. Each join has a breaking point, and a post comes loose if the ground around it is dug or washed away.
+- **Building:** logs stack, lean, roll and float. Nothing sticks to what it lands on: a post stands if it's balanced or propped, and a roof stays up because of what it rests on.
+- **Dead wood** rots from its thinnest parts in: a fallen branch loses its twigs first, and what's left is a log that softens slowly, grows moss and mushrooms, and crumbles. Damp speeds it up, and lying under water slows it down. Beams and posts from the toolbar stay sound.
 - **Stone** breaks into blocks you can stack. **Mud** seals gaps and stiffens as it dries.
 
 Dams, rafts, bridges, roofs and chutes aren't features. They're just what these rules allow.
@@ -179,7 +180,7 @@ What keeps that safe over time:
 ## Look, sound and calls
 
 - **One pixel grid for everything.** Grains sit in whole cells, and water, wood and stone are drawn on the same grid, so moved matter looks exactly like what the world started with.
-- **320 × 200 world,** 2 screen pixels each by default (about 640 × 400), resizing in whole steps.
+- **640 × 400 world,** 1 screen pixel each by default in Discord, and as large as fits on the web page, resizing in whole steps.
 - **Mood:** quiet and refined. Soft light, muted natural colours, gentle contrast.
 - **Starting gardens:** a valley with a pond, a dry sand-and-stone garden, a stream, an empty plot. Yours is saved on your PC.
 - **Sound** is off by default, and made from what's happening: trickles, drips, sand under a rake, leaves.
@@ -210,7 +211,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 
 ### 1. Matter in motion
 - [x] Core, books that count every pixel, water, grains, Box2D solids, and all of them pushing on each other
-- [x] Hand, pouring, removing, beams and posts that stick to become one object
+- [x] Hand, pouring, removing, beams and posts
+- [x] Nothing sticks where it lands any more: fallen and pruned wood lies, leans and rolls
+- [x] A world four times the size, with pixels half as wide, and faster water, soil and drawing to pay for it
 - [x] Everything on one pixel grid
 - [x] Scroll to change the size; what you carry keeps its shape
 - [x] Grains land and pile by collision, friction and cohesion
@@ -227,8 +230,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Moisture passes between surfaces and the air until they balance
 - [x] Water moves through ground by Richards' equation with measured numbers for sand and loam: a dark wet edge you can watch sink, slow in dirt and quick in sand
 - [x] Mud holds together: it comes up in blobs, flies in one piece, splats, slumps by its measured strength, drips and leaves smears
-- [ ] Mud dries out with cracks
-- [ ] Wood soaks up water, gets heavier and floats lower
+- [x] Mud dries out with cracks: ground that water stood on, or that was churned up, sets hard and splits into plates from the top down. Wetting closes the cracks, and roots and moss heal them
+- [x] Damp air gives moisture back to open water, so wet ground can dry out
+- [x] Wood soaks up water, gets heavier and floats lower, and dries out again
 
 ### 2b. Things that break
 - [x] Stone, wood and bedrock are real pixels held together by bonds, instead of blocks with a picture on
@@ -239,7 +243,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Fixed rock can be dragged: it resists, cracks open, then a piece comes away
 - [x] Heavy things are slower to drag
 - [x] Stone follows the size setting; Remove wears things away a few pixels at a time
-- [ ] Damp or worn wood is weaker; stone weathers along its cracks (with the slow world)
+- [x] Damp or rotten wood is weaker; stone and rock slowly weather along cracks that stay wet
 
 ### 3. Growing and tending
 - [x] Seeds that need damp soil and light to sprout
@@ -254,8 +258,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Suggested cuts are see-through white circles on the pixel grid, and the shears glide on to them and hold; the one they catch on turns solid white
 - [x] What falls on a tree goes past its branches to the ground: water, leaves, petals and cuttings no longer lodge in the crown
 - [x] Roots show only as a soft tint in the soil
-- [ ] Wiring: bend a young branch and it sets in its new shape
-- [ ] Deadwood: bare, bleached branches (jin) kept on purpose
+- [x] Wiring: drag a branch to bend it; copper wire holds it while it sets, and it grows on in its new shape. Thin wood bends further than thick
+- [x] Deadwood: strip a branch, and it stays as bare, silver wood (jin)
 - [x] Depth: trees grow in three dimensions, with branches towards you and away from you
 - [x] Roots that drink and hold soil together
 - [x] Harvesting by click and drag; pruning, after which a tree buds again
@@ -263,11 +267,12 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Rake: draw patterns in sand, and gather fallen leaves
 - [x] Gravel as a material to pour
 - [x] Turning a piece in your hand: scroll while you carry it, 15 degrees a notch
-- [x] Everything dead turns back into soil in the end: leaves, straw, petals, twigs and fallen branches, with the total mass unchanged. Wood you've handled or built with stays sound
+- [x] Everything dead turns back into soil in the end: leaves, straw, petals, twigs and fallen branches, with the total mass unchanged. Beams and posts stay sound
 - [x] Fallen leaves stay a thin layer on the grass: thick litter packs down and rots faster the deeper it is, and most of it returns to the air, so it doesn't raise mounds
-- [ ] Trees make their own seeds
-- [ ] Ferns and water plants
-- [ ] A leaning or loaded tree keeps growing in its new shape; for now it waits until it can stand straight
+- [x] Small branches rot quickly and thick ones become logs; moss and little mushrooms grow on them
+- [x] Trees make their own seeds, which fall and come up as the same kind where there's room
+- [x] Ferns and water plants: reeds at the edge, lilies whose pads ride on the surface, and waterweed in the deep
+- [x] A tree that can't get back to where it stood keeps growing in its new shape
 
 ### 4. Air and weather
 - [x] Moving air, stirred by the hand: it flows round the ground, water and solids, is slowed by leaves, and dies away. It sways trees, grass and flowers and ripples water
@@ -289,7 +294,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Edges: wet shorelines, thin films, drips and droplets that cling
 - [ ] Behaviour: smoother surface at rest, better streams and small waterfalls
 - [ ] No bright line or gap under floating things
-- [ ] Speed check with a full pond; the pressure solver is the biggest cost in a step
+- [ ] Speed check with a full pond
 
 ### 6. The slow world
 - [ ] World generation: a seeded pass that makes a pleasing starting world

@@ -57,15 +57,15 @@ export interface TreeKind {
 // The set is species that are really grown as bonsai.
 export const trees: TreeKind[] = [
     // Buds in pairs; a light, spreading crown in layers.
-    { name: "Japanese maple", height: 34, lead: .54, leadOld: .45, vigour: 1.9, angle: 1, twigAngle: .8, light: .4, wander: .3, up: [.24, .04, .04], shade: .17, cone: 0, bare: .2, shed: .25, pairs: true, shoot: 3, leafSize: 2, leafFill: 7, leafDeep: 3, twig: .27, pipe: 2.2, backBuds: true, color: [164, 74, 56], second: [188, 100, 62] },
+    { name: "Japanese maple", height: 46, lead: .54, leadOld: .45, vigour: 1.9, angle: 1, twigAngle: .8, light: .4, wander: .3, up: [.24, .04, .04], shade: .17, cone: 0, bare: .2, shed: .25, pairs: true, shoot: 3, leafSize: 2, leafFill: 7, leafDeep: 3, twig: .27, pipe: 2.2, backBuds: true, color: [164, 74, 56], second: [188, 100, 62] },
     // Crooked trunk, level branches, separate pads of needles. No buds on bare wood.
-    { name: "Japanese black pine", height: 38, lead: .6, leadOld: .52, vigour: 1.7, angle: 1.4, twigAngle: .75, light: .16, wander: .34, up: [.3, .01, .08], shade: .14, cone: .62, bare: .2, shed: .16, pairs: false, shoot: 3, leafSize: 1.8, leafFill: 8, leafDeep: 3, twig: .28, pipe: 2.2, backBuds: false, color: [58, 92, 66], second: [74, 108, 70] },
+    { name: "Japanese black pine", height: 51, lead: .6, leadOld: .52, vigour: 1.7, angle: 1.4, twigAngle: .75, light: .16, wander: .34, up: [.3, .01, .08], shade: .14, cone: .62, bare: .2, shed: .16, pairs: false, shoot: 3, leafSize: 1.8, leafFill: 8, leafDeep: 3, twig: .28, pipe: 2.2, backBuds: false, color: [58, 92, 66], second: [74, 108, 70] },
     // Slow, dense and twisting, with cloudy foliage. No buds on bare wood either.
-    { name: "Juniper", height: 28, lead: .56, leadOld: .48, vigour: 1.6, angle: 1.1, twigAngle: .9, light: .3, wander: .5, up: [.18, .06, .1], shade: .2, cone: 0, bare: .24, shed: .22, pairs: false, shoot: 2, leafSize: 2, leafFill: 10, leafDeep: 3, twig: .3, pipe: 2.15, backBuds: false, color: [88, 122, 100], second: [108, 140, 116] },
+    { name: "Juniper", height: 38, lead: .56, leadOld: .48, vigour: 1.6, angle: 1.1, twigAngle: .9, light: .3, wander: .5, up: [.18, .06, .1], shade: .2, cone: 0, bare: .24, shed: .22, pairs: false, shoot: 2, leafSize: 2, leafFill: 10, leafDeep: 3, twig: .3, pipe: 2.15, backBuds: false, color: [88, 122, 100], second: [108, 140, 116] },
     // Very fine twigs and tiny leaves in a round crown. Buds back almost anywhere.
-    { name: "Chinese elm", height: 32, lead: .53, leadOld: .45, vigour: 2.2, angle: .85, twigAngle: .75, light: .45, wander: .26, up: [.24, .1, .04], shade: .16, cone: 0, bare: .22, shed: .2, pairs: false, shoot: 3, leafSize: 1.5, leafFill: 5, leafDeep: 3, twig: .22, pipe: 2.15, backBuds: true, color: [112, 144, 76], second: [132, 158, 84] },
+    { name: "Chinese elm", height: 43, lead: .53, leadOld: .45, vigour: 2.2, angle: .85, twigAngle: .75, light: .45, wander: .26, up: [.24, .1, .04], shade: .16, cone: 0, bare: .22, shed: .2, pairs: false, shoot: 3, leafSize: 1.5, leafFill: 5, leafDeep: 3, twig: .22, pipe: 2.15, backBuds: true, color: [112, 144, 76], second: [132, 158, 84] },
     // A wide, open crown of blossom that keeps letting petals go.
-    { name: "Cherry blossom", height: 35, lead: .54, leadOld: .45, vigour: 2, angle: .95, twigAngle: .8, light: .38, wander: .28, up: [.24, .06, .04], shade: .17, cone: 0, bare: .24, shed: .24, pairs: false, shoot: 3, leafSize: 2, leafFill: 7, leafDeep: 3, twig: .27, pipe: 2.2, backBuds: true, fall: .0007, color: [226, 166, 182], second: [244, 212, 218] },
+    { name: "Cherry blossom", height: 47, lead: .54, leadOld: .45, vigour: 2, angle: .95, twigAngle: .8, light: .38, wander: .28, up: [.24, .06, .04], shade: .17, cone: 0, bare: .24, shed: .24, pairs: false, shoot: 3, leafSize: 2, leafFill: 7, leafDeep: 3, twig: .27, pipe: 2.2, backBuds: true, fall: .0007, color: [226, 166, 182], second: [244, 212, 218] },
 ];
 
 /** The numbers in the order the core expects (the K_ list in core/src/plants.c). */
@@ -99,6 +99,16 @@ export const flowers: FlowerKind[] = [
     { name: "Bluebell", stem: 4, arch: 2, heads: 3, gap: 1.3, size: 0, bell: true, leaves: 1, petals: [104, 118, 190], middle: [104, 118, 190] },
     { name: "Buttercup", stem: 2, arch: 0, heads: 1, size: 0, leaves: 1, petals: [226, 190, 72], middle: [226, 190, 72] },
     { name: "Allium", stem: 6, arch: .5, heads: 1, size: .9, leaves: 1, petals: [170, 116, 168], middle: [186, 140, 184] },
+];
+
+// Ferns and water plants. Where their pixels go is a rule for each in core/src/plants.c (`green`); these are its sizes
+// and colours. `heads` is how many fronds, stems, ribbons or pads. They come after the meadow flowers, from number 8.
+export const GREENS = 8;
+export const greens: FlowerKind[] = [
+    { name: "Fern", stem: 9, arch: 0, heads: 5, size: 0, leaves: 0, petals: [84, 128, 70], middle: [84, 128, 70] },
+    { name: "Reed", stem: 17, arch: 0, heads: 5, size: 0, leaves: 0, petals: [120, 142, 78], middle: [112, 74, 46] },
+    { name: "Water lily", stem: 0, arch: 0, heads: 2, size: 3, leaves: 0, petals: [82, 132, 84], middle: [236, 208, 216] },
+    { name: "Waterweed", stem: 18, arch: 0, heads: 3, size: 0, leaves: 0, petals: [70, 112, 74], middle: [70, 112, 74] },
 ];
 
 /** The numbers in the order the core expects (the F_ list in core/src/plants.c). */
