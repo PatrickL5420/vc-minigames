@@ -1024,6 +1024,8 @@ static void drips(void) {
         const int q = wood ? own[c] : veg_node[c]; if (q >= trees[ti].n) continue; Node* o = &trees[ti].node[q]; o->hx += d.mass[i] * d.vx[i] * k / DT; o->hy += d.mass[i] * d.vy[i] * k / DT; d.vx[i] *= 1 - k; d.vy[i] *= 1 - k;
     }
 }
+/** Something light pushes on the branch whose leaf is at c. */
+void tree_weigh(int c, float fx, float fy) { const int ti = veg_tree[c] - 1; if (!veg[c] || ti < 0 || trees[ti].awake || veg_node[c] >= trees[ti].n) return; Node* o = &trees[ti].node[veg_node[c]]; o->hx += fx * .5f; o->hy += fy * .5f; }
 /** Where a tree's pixel has moved to, and how near you it is. Returns its branch, or -1. */
 int tree_moved(int c, int leaf, int* x, int* y, float* z) {
     const int ti = (leaf ? veg_tree[c] : own_tree[c]) - 1, k = leaf ? veg_node[c] : own[c]; *x = c % W; *y = c / W; *z = 0; if (ti < 0 || k >= trees[ti].n) return -1; const Node* o = &trees[ti].node[k]; *z = o->z;

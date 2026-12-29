@@ -123,21 +123,32 @@ void main() {
     color = vec4(c, 1);
 }`;
 
+// Raindrops: see-through streaks, one pixel wide, on the pixel grid like everything else.
+const RAIN_V = `#version 300 es
+layout(location = 0) in vec4 drop; flat out float clear;
+void main() { vec2 p = floor(drop.xy) + vec2(gl_VertexID & 1, (gl_VertexID >> 1) == 0 ? 1. - floor(drop.z + .5) : 1.); clear = drop.w; gl_Position = vec4(p.x / ${WIDTH / 2}. - 1., 1. - p.y / ${HEIGHT / 2}., 0, 1); }`;
+const RAIN_F = `#version 300 es
+precision mediump float; flat in float clear; uniform vec3 shine; out vec4 color; void main() { color = vec4(shine, clear); }`;
+
 export interface HandLook { x: number; y: number; radius: number; down: boolean; marks: [x: number, y: number, shown: number][]; caught: number; shears: boolean; }
 
 export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "low-power" }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("WebGL2 isn't available");
 
-    const program = gl.createProgram()!;
-    for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-        const shader = gl.createShader(kind)!;
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        gl.attachShader(program, shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
-    }
-    gl.linkProgram(program);
+    const make = (vertex: string, fragment: string) => {
+        const program = gl.createProgram()!;
+        for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+            const shader = gl.createShader(kind)!;
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            gl.attachShader(program, shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
+        }
+        gl.linkProgram(program);
+        return program;
+    };
+    const falling = make(RAIN_V, RAIN_F), shine = gl.getUniformLocation(falling, "shine"), program = make(VERTEX, FRAGMENT);
     gl.useProgram(program);
 
     const at = (name: string) => gl.getUniformLocation(program, name);
@@ -159,10 +170,11 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.uniform1i(at("liquid"), 1);
     for (const [name, material] of [["water", "Water"], ["soil", "Dirt"]]) gl.uniform3fv(at(name), byName(material).color.map(c => c / 255));
     const disc = at("disc"), sunColour = at("sun"), hand = at("hand"), down = at("down"), shimmer = at("shimmer"), caught = at("caught"), shears = at("shears"), marks = at("marks"), spots = new Float32Array(15);
+    const drops = gl.createVertexArray(), dropData = gl.createBuffer(); gl.bindVertexArray(drops); gl.bindBuffer(gl.ARRAY_BUFFER, dropData); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1);
     const plain = gl.createVertexArray(), clouds = createClouds(gl, 3); // on units 3 to 8; 4 is the air as the core gives it
 
     return {
-        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, sky: () => Sky, sun: number[], look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, sky: () => Sky, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);
             gl.bindVertexArray(plain);
@@ -184,6 +196,11 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.uniform3fv(marks, spots);
             gl.uniform1f(shimmer, calm ? 0 : 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (rain.length) {
+                const day = sun[5]; gl.useProgram(falling); gl.bindVertexArray(drops); gl.bindBuffer(gl.ARRAY_BUFFER, dropData); gl.bufferData(gl.ARRAY_BUFFER, rain, gl.STREAM_DRAW);
+                gl.uniform3f(shine, .22 + .52 * day + .12 * sun[2], .27 + .56 * day + .08 * sun[3], .38 + .54 * day + .05 * sun[4]);
+                gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rain.length / 4); gl.disable(gl.BLEND);
+            }
         },
         destroy() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }
     };

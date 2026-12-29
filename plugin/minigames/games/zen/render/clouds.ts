@@ -73,13 +73,13 @@ vec4 part(float k) {
 void main() { if (!near(uv)) { a = b = c = d = vec4(1); return; } a = part(0.); b = part(1.); c = part(2.); d = part(3.); }`;
 
 // Looking through it, front to back. Then the edges: soft, on the pixel grid, in a few steps.
-const LOOK_F = `${HEAD}in vec2 uv; out vec4 color; uniform sampler3D body, lights; uniform sampler2D air; uniform vec2 disc; uniform vec3 sun, sky, ground; ${NEAR}
+const LOOK_F = `${HEAD}in vec2 uv; out vec4 color; uniform sampler3D body, lights; uniform sampler2D air; uniform vec2 disc; uniform vec3 sun, sky, ground; uniform float wet; ${NEAR}
 void main() {
     color = vec4(0); if (!near(uv)) return;
     vec2 px = floor(uv * vec2(${WIDTH}, ${SKY})) + .5; float through = 1.; vec3 c = vec3(0); const vec3 o = vec3(1.6 / ${LX}., 1.6 / ${LY}., 1. / ${VZ}.);
     for (float k = 0.; k < V.z; k++) {
         vec3 p = vec3(uv, (k + .5) / V.z); float d = texture(body, p).r * 2.; if (d < .004) continue;
-        float stops = 1. - exp(-d * .15 * DEEP); vec3 l = texture(lights, p).rgb;
+        float stops = 1. - exp(-d * mix(.15, .22, wet) * DEEP); vec3 l = texture(lights, p).rgb;
         // It spreads sideways, from lit parts into shaded ones.
         l = l * .5 + (texture(lights, p + vec3(o.x, 0, -o.z)).rgb + texture(lights, p + vec3(-o.x, 0, o.z)).rgb + texture(lights, p + vec3(0, o.y, o.z)).rgb + texture(lights, p - vec3(0, o.y, o.z)).rgb) * .125;
         c += through * stops * (sun * l.r * 1.24 + sky * (l.g * .42 + l.b * .168) + ground * l.b * .525); through *= 1. - stops; if (through < .012) break;
@@ -87,7 +87,7 @@ void main() {
     // Drops send most light onwards, so thin edges near the sun glow.
     float far = length(px - disc), solid = 1. - through; if (solid < .02) return; c += sun * (.9 * exp(-far / 26.) + .35 * exp(-far / 80.)) * through * solid * 3.2;
     ivec2 g = ivec2(px) & 3; int q = g.x ^ g.y; float dots = (float(((q & 1) << 3) | ((g.y & 1) << 2) | (q & 2) | (g.y >> 1)) + .5) / 16. - .5;
-    c /= solid; c = mix(c, .62 + .4 * (1. - exp(-(c - .62) / .4)), step(.62, c)); // keeps the brightest parts from burning out
+    c /= solid * (1. + wet * .75); c = mix(c, .62 + .4 * (1. - exp(-(c - .62) / .4)), step(.62, c)); // keeps the brightest parts from burning out
     color = vec4(floor(pow(max(c, 0.), vec3(1. / 2.2)) * 42. + .5 + dots * .7) / 42., clamp(floor(solid * 24. + .5 + dots * .7) / 24., 0., 1.));
 }`;
 
@@ -114,7 +114,7 @@ export function createClouds(gl: WebGL2RenderingContext, unit: number) {
             if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
         }
         gl.linkProgram(p); gl.useProgram(p); const at: Record<string, WebGLUniformLocation | null> = {};
-        for (const name of ["first", "disc", "sun", "sky", "ground"]) at[name] = gl.getUniformLocation(p, name);
+        for (const name of ["first", "disc", "sun", "sky", "ground", "wet"]) at[name] = gl.getUniformLocation(p, name);
         for (const name in units) gl.uniform1i(gl.getUniformLocation(p, name), units[name]);
         return { p, at };
     };
@@ -161,7 +161,7 @@ export function createClouds(gl: WebGL2RenderingContext, unit: number) {
             gl.useProgram(shine.p); gl.uniform2f(shine.at.disc, sun[0], sun[1]); gl.viewport(0, 0, LX, LY); for (let g = 0; g < GROUPS; g++) { gl.bindFramebuffer(gl.FRAMEBUFFER, toLights[g]); gl.uniform1f(shine.at.first, g * 4); gl.drawArrays(gl.TRIANGLES, 0, 3); }
         } else {
             gl.bindVertexArray(none); gl.useProgram(see.p); gl.bindFramebuffer(gl.FRAMEBUFFER, toPicture); gl.viewport(0, 0, WIDTH, SKY);
-            gl.uniform2f(see.at.disc, sun[0], sun[1]); gl.uniform3f(see.at.sun, sun[8], sun[9], sun[10]); gl.uniform3f(see.at.sky, sun[11], sun[12], sun[13]); gl.uniform3f(see.at.ground, sun[14], sun[15], sun[16]);
+            gl.uniform2f(see.at.disc, sun[0], sun[1]); gl.uniform1f(see.at.wet, sun[17]); gl.uniform3f(see.at.sun, sun[8], sun[9], sun[10]); gl.uniform3f(see.at.sky, sun[11], sun[12], sun[13]); gl.uniform3f(see.at.ground, sun[14], sun[15], sun[16]);
             gl.drawArrays(gl.TRIANGLES, 0, 3); clear = !any;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);

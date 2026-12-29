@@ -32,6 +32,9 @@ interface Exports {
     puffs_draw(): number;
     puffs_ptr(): number;
     sky_step(): void;
+    sky_get(k: number): number;
+    rain_draw(): number;
+    rain_ptr(): number;
     hand_set(x: number, y: number, down: number, inside: number): void;
     hand_tool(tool: number, m: number, size: number, upright: number): void;
     hand_turn(angle: number): void;
@@ -56,13 +59,13 @@ export async function unpack(packed: string) {
 
 /** How many pixels across a box of air is. */
 export const AIR = 4;
-const PUFFS = 2400;
+const PUFFS = 2400, DROPS = 1600;
 
 const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4, wire: 5, strip: 6 };
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -97,10 +100,14 @@ export class Core {
             liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4),
             sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2),
             air: new Uint8Array(x.memory.buffer, x.mist_ptr(), WIDTH * HEIGHT / AIR / AIR * 4),
-            puffs: new Float32Array(x.memory.buffer, x.puffs_ptr(), PUFFS * 6)
+            puffs: new Float32Array(x.memory.buffer, x.puffs_ptr(), PUFFS * 6),
+            rain: new Float32Array(x.memory.buffer, x.rain_ptr(), DROPS * 4)
         };
         return this.views;
     }
+
+    /** Raindrops: x, y, length and how clear to see. */
+    rain() { return this.views!.rain.subarray(0, this.x.rain_draw() * 4); }
 
     /** The air, box by box, and the puffs its clouds are made of. */
     sky() {
@@ -108,8 +115,8 @@ export class Core {
         return { air: this.views!.air, puffs: this.views!.puffs, count: this.x.puffs_draw() };
     }
 
-    /** Where the sun's disc is, its colour, the light of the sky, and what falls on the clouds. */
-    get sun() { return Array.from({ length: 17 }, (_, k) => this.x.sun_get(k)); }
+    /** Where the sun's disc is, its colour, the light of the sky, what falls on the clouds, and how hard it rains. */
+    get sun() { return [...Array.from({ length: 17 }, (_, k) => this.x.sun_get(k)), this.x.sky_get(7)]; }
 
     /** Matter that is neither in the world nor accounted for. */
     lost() {

@@ -396,7 +396,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 4. Air and weather
 - [x] Moving air, stirred by the hand: it flows round the ground, water and solids, is slowed by leaves, and dies away. It sways trees, grass and flowers and ripples water
 - [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
-- [x] The hand's wind follows close behind the cursor: a breeze from a slow hand, a gust from a fast one
+- [x] The hand's wind follows close behind the cursor: a breeze from a slow hand, a gust from a fast one. It rustles what it passes and is gone a moment later, and it hardly stirs the air itself, so clouds and mist are left in peace
 - [x] Every branch moves by itself: jointed pieces with weight, stiffness from the load they grew to carry, the wind where they are, and knocks from falling water. Wood thickens as it's loaded, so growing branches don't droop; take weight off and they spring up
 - [ ] Wind of its own: soft breezes and the odd gust that come and go, using the same air
 - [ ] Air pushed by falling and moving solids
@@ -453,7 +453,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Made much smaller, with mostly clear sky between them. Clouds are there for flavour and movement: the garden comes first, and this isn't a cloud simulator
 - [x] No more clouds cut off along a straight line: undersides now fade by how much cloud is there, instead of being trimmed at a height
 - [ ] To agree: how many clouds there are, and how dark their shadows are
-- Dropped: sheets, rows, streaks, lenses and breaking waves in the garden. They stay in the study (`mockup/clouds`) in case they're wanted
+- [x] Calmer: the sky runs on its own slow time, so clouds keep their shape as they drift, and grow and fade gently
+- [ ] Next: flat sheets and rows, then streaks, lenses and breaking waves, all kept small like the others, with water from the wider sky
 - [x] The study's clouds in the garden's air. They still look right on 4 px boxes, which cost about a sixth of 2 px ones
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides
@@ -465,12 +466,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - The sun: clouds use the garden's own sun, its place and its colour. Each is brightest on the side facing the disc, so a low sun lights them from below. High up they catch the light a little before sunrise and after sunset
 
 **Rain**
-- [ ] To agree first: how much rain the garden should have, now that clouds stay small
-- [ ] Rain that starts, grows, falls and dries by the published rates, and lands as ordinary water
-- [ ] Rings and splashes on water, drips from leaves, run-off
-- [ ] Wet leaves weigh branches down
+- [x] Showers from clouds that have grown a little bigger and greyer. Drops have the sizes ([Marshall and Palmer, 1948](https://doi.org/10.1175/1520-0469(1948)005%3C0165:TDORWS%3E2.0.CO;2)) and speeds ([Atlas and others, 1973](https://doi.org/10.1029/RG011i001p00001)) of real ones, on the sky's scale
+- [x] It lands as ordinary water: it wets the soil, runs off, and ripples the pond. Good drops throw up a splash of their own water
+- [x] Leaves catch drops, sag a little under them, and let them drip
+- [ ] Rain drying on its way down through dry air
+- [ ] To agree: how often it rains, and how hard
 - [ ] Later, if you want winter: snow, and lying snow that weighs branches down
-- [x] Speed check: sun, air and cloud within 2 ms a step (now 1.3 ms at rest and 1.8 ms in a gust. Before there were clouds, sun and air alone took 1.5 and 3.4)
+- [x] Speed check: sun, air and cloud within 2 ms a step (now about 1.3 ms, waving or not. Before there were clouds, sun and air alone took 1.5 and 3.4)
 - [ ] Speed check of the drawing on a real graphics card
 
 ### 5. Major water pass
