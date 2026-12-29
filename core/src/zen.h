@@ -205,7 +205,7 @@ int limbs(int i, int* out, int* ground); // everything that's still one tree wit
 // plants.c
 extern int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, petal, mushroom, frond, fern_spore, water_seed;
 extern uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS]; // leaves and grass: they're in the way of light, but not of matter
-extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
+int root_wood(int c); extern uint8_t root_show[CELLS]; extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
 extern float rock_moss[CELLS];
 /* A tree is deep, and its branches are narrow: what falls on it goes past them, in front or behind.
  * So water, leaves, petals and the like pass a tree's wood and end up on the ground beneath. */

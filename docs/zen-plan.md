@@ -29,7 +29,7 @@ What that means in practice:
 - Growth follows rules about light, water and space, not simulated cells.
 - Leaves and grass shade the ground and weigh something, but loose matter passes through them.
 - What falls from a tree slips past its branches in small jumps, because the grid itself has no depth.
-- Roots and moss are finer than a pixel: they drink, hold and spread, but aren't weighed.
+- Moss, and roots inside the ground, share their pixels with the soil: they drink, hold and spread, but aren't weighed. Roots in the open are real wood.
 - The sky is a miniature: real rules and proportions, not real sizes.
 - Chemistry is limited to what the materials list describes.
 - Glow, shading and sound are not matter, but they are always worked out from the matter's real state.
@@ -130,6 +130,7 @@ You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed
 - **It grows by a published model:** Pałubicki, Horel, Longay, Runions, Lane, Měch and Prusinkiewicz, [Self-organizing tree models for image synthesis](https://www.algorithmicbotany.org/papers/selforg.sig2009.html) (2009). Each season, light gathered by the leaves flows down the tree and is shared out among the buds. The leading shoot has the advantage when a tree is young and loses it with age. Branches that gather too little light for their size are shed. A branch is as thick as the twigs it feeds need. Nothing says what shape a tree should be.
 - **It has depth.** It grows in three dimensions and you see it from the front. A pixel is still one piece of wood: where branches cross, it belongs to the nearest one and is weighed once. What falls from a crown passes in front of the other branches or behind them.
 - **It grows** segment by segment from water in the soil and carbon in the air, towards light and space. Roots hold soil together.
+- **Roots follow the ground.** Most run just under the surface and spread wide, and a few go down from them, as [most real roots do](https://en.wikipedia.org/wiki/Root). They thicken with the trunk and lift into a flare at its foot. Where one is thicker than the soil over it, or the soil is dug or washed away, it shows as bare wood.
 - **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet or dry.
 - **Cut or undermined trees** fall because nothing holds them up.
 - **Building:** logs stack, lean, roll and float. Nothing sticks to what it lands on: a post stands if it's balanced or propped, and a roof stays up because of what it rests on.
@@ -352,7 +353,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Suggested cuts that the shears snap to, worked out from the usual bonsai guidelines
 - [x] Suggested cuts are see-through white circles on the pixel grid, and the shears glide on to them and hold; the one they catch on turns solid white
 - [x] What falls on a tree goes past its branches to the ground: water, leaves, petals and cuttings no longer lodge in the crown
-- [x] Roots show only as a soft tint in the soil
+- [x] ~~Roots show only as a soft tint in the soil~~: replaced by the woody roots below
 - [x] Wiring: drag a branch to bend it; copper wire holds it while it sets, and it grows on in its new shape. Thin wood bends further than thick
 - [x] Deadwood: strip a branch, and it stays as bare, silver wood (jin)
 - [x] Suggested branches to strip, as the shears have for cutting: the thin top of a tall tree or one of two leaders, low branches, and the weaker of two at one height. Up to three on pines and junipers, whose deadwood lasts; one on other trees
@@ -361,6 +362,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] A big limb that's cut falls on its own, and the tree goes on standing
 - [x] Depth: trees grow in three dimensions, with branches towards you and away from you
 - [x] Roots that drink and hold soil together
+- [x] Woody roots: a flare at the foot of the trunk instead of a flat base, bare roots that follow the slope and dip in and out of it, and faint ones fanning out underground
+- [x] Digging or washing soil away bares the roots, and the tree goes on standing on them while enough hold
+- [x] A bare stump goes on trying to sprout until it gets light
 - [x] Harvesting by click and drag; pruning, after which a tree buds again
 - [x] Trees bend, snap and fall, and spring back to exactly where they were if nothing broke
 - [x] Rake: draw patterns in sand, and gather fallen leaves

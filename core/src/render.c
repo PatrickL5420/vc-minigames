@@ -27,7 +27,7 @@ static inline uint32_t bleached(uint32_t c, int jin, float k) { return jin ? mix
 static inline uint32_t muddy(uint32_t c, float m, int s) { return m > .02f ? mix(c, shade(soil, vary(soil, s) * .8f), clampf(m * (1.25f - (s & 63) / 63.f * .6f), 0, .95f)) : c; }
 
 /** Roots show only as richer ground: how many there are around each spot, spread softly. */
-static float rooty[CELLS];
+static float rooty[CELLS], woody_[CELLS];
 static void rootiness(void) {
     static float t[CELLS]; static int turn; if (turn++ % 12) return; enum { R = 5 };
     for (int c = 0; c < CELLS; c++) t[c] = root_at[c] && root_at[c] != 255;
@@ -36,7 +36,7 @@ static void rootiness(void) {
         for (int y = 0; y < H; y++) { float s = 0; for (int x = -R; x < W; x++) { if (x + R < W) s += t[y * W + x + R]; if (x - R - 1 >= 0) s -= t[y * W + x - R - 1]; if (x >= 0) u[y * W + x] = s / (2 * R + 1); } }
         for (int x = 0; x < W; x++) { float s = 0; for (int y = -R; y < H; y++) { if (y + R < H) s += u[(y + R) * W + x]; if (y - R - 1 >= 0) s -= u[(y - R - 1) * W + x]; if (y >= 0) t[y * W + x] = s / (2 * R + 1); } }
     }
-    for (int c = 0; c < CELLS; c++) rooty[c] += (t[c] - rooty[c]) * .25f; // it comes and goes slowly
+    for (int c = 0; c < CELLS; c++) rooty[c] += (t[c] - rooty[c]) * .25f, woody_[c] += (root_show[c] / 255.f - woody_[c]) * .25f; // it comes and goes slowly
 }
 
 /* Standing trees, each pixel where its own branch has moved to. Nearer branches cover those behind,
@@ -93,7 +93,7 @@ EXPORT void render(void) {
         const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
         const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(g.spare[i] * 60 + .5f) << 14; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
         uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i]));
-        if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.3f, 0, .5f));
+        if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);
         key_[c] = key; img[c] = kept_[c] = col;
     }
     // Solids: the pattern belongs to the piece and turns with it.
