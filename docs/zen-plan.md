@@ -272,8 +272,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 4. Air and weather
 - [x] Moving air, stirred by the hand: it flows round the ground, water and solids, is slowed by leaves, and dies away. It sways trees, grass and flowers and ripples water
 - [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
-- [x] The hand's wind is a gentle breeze that sets off after the cursor and slowly catches up
-- [x] Every branch moves by itself: jointed pieces with weight, stiffness from the load they grew to carry, the wind where they are, and knocks from falling water. Take weight off and they spring up; add some and they sag, then slowly set
+- [x] The hand's wind follows close behind the cursor: a breeze from a slow hand, a gust from a fast one
+- [x] Every branch moves by itself: jointed pieces with weight, stiffness from the load they grew to carry, the wind where they are, and knocks from falling water. Wood thickens as it's loaded, so growing branches don't droop; take weight off and they spring up
 - [ ] Wet leaves and lying snow weigh branches down
 - [ ] Wind of its own: soft breezes and the odd gust that come and go, using the same air
 - [ ] Air pushed by falling and moving solids

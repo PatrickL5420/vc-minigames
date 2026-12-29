@@ -690,9 +690,10 @@ int shears_lit(int who) { return who >= 0 && who / MAX_NODES == lit_tree && lit_
  *
  * It's only ever a few pixels. The wood keeps its place in the ground's grid and is drawn where it has
  * moved to; pull harder, and it turns into solids. */
-#define SAFE 3.5f    // how many times stiffer than it need be to stand
+#define SAFE 7.f    // how many times stiffer than it need be to stand
 #define YIELDS .025f // how much of the movement is lost inside the wood
-#define SETS 12.f   // seconds for wood to set to a new load
+#define SETS 12.f   // seconds for wood to set once a load has gone
+#define GROWS .7f   // and to grow strong enough for a new one: it thickens as it's loaded, so trees don't droop as they grow
 static void bend(int ti) {
     Tree* t = &trees[ti]; if (t->awake || t->n < 2) return; const int n = t->n; const float dt = DT;
     typedef struct { float a, b, c, d, e, f, p0, p1, p2; } Part; // how it resists being moved (a symmetric 3 by 3), and what pushes it
@@ -713,9 +714,9 @@ static void bend(int ti) {
     for (int k = n - 1; k > 0; k--) { // from the twigs in: what each joint carries
         Node* o = &t->node[k]; const int p = o->parent; Part *q = &part[k], *z = &part[p]; const float s1 = py[p], s2 = -px[p]; if (!o->dead && o->made) { reach[k]++; if (reach[k] > reach[p]) reach[p] = reach[k]; }
         const float want = (SAFE / 2.5f) * fmaxf(mass_[k], .4f) * GRAVITY * STEP_PX * (reach[k] + 1) * (reach[k] + 1);
-        if (o->firm == 0) o->firm = want; o->firm += (want - o->firm) * dt / (want > o->firm ? 3 : 60); const float stiff = o->firm;
+        if (o->firm == 0) o->firm = want; o->firm += (want - o->firm) * dt / (want > o->firm ? GROWS : 60); const float stiff = o->firm;
         const float load = -(mx[k] - mass_[k] * (t->node[p].x - ox)) * GRAVITY; mx[p] += mx[k]; mass_[p] += mass_[k]; // what holds it as it grew
-        if (o->bear == 0) o->bear = load; o->bear += (load - o->bear) * dt / SETS;
+        if (o->bear == 0) o->bear = load; o->bear += (load - o->bear) * dt / (fabsf(load) > fabsf(o->bear) ? GROWS : SETS);
         u0[k] = q->a + q->b * s1 + q->c * s2; u1[k] = q->b + q->d * s1 + q->e * s2; u2[k] = q->c + q->e * s1 + q->f * s2;
         const float d_ = D[k] = u0[k] + u1[k] * s1 + u2[k] * s2 + stiff * dt * (dt + YIELDS), f = T[k] = o->bear - stiff * (o->ang + dt * o->spin) - stiff * YIELDS * o->spin - (q->p0 + q->p1 * s1 + q->p2 * s2);
         z->a += q->a - u0[k] * u0[k] / d_; z->b += q->b - u0[k] * u1[k] / d_; z->c += q->c - u0[k] * u2[k] / d_; z->d += q->d - u1[k] * u1[k] / d_; z->e += q->e - u1[k] * u2[k] / d_; z->f += q->f - u2[k] * u2[k] / d_;
@@ -832,7 +833,7 @@ static void foliage(void) {
         const Node* o = &t->node[veg_node[c]];
         if (d0 > 110) d0 += 2; else if (o->inner > t->p[K_LEAF_DEEP] + 1 && (rnd() & 31) == 0) d0 = 111; else if (bad) d0 += rnd() & 3; else if (d0) d0--; else if (rndf() < t->p[K_FALL]) d0 = 111; // old age
         // A gust shakes loose what was ready to go: old leaves, and blossom.
-        if (air_moving() && !t->awake) { float a, e; air_sample(c % W, c / W, &a, &e); const float s = fabsf(a) + fabsf(e); if (s > 25 && rndf() < s * s * (d0 > 60 ? 4e-6f : 2e-4f * t->p[K_FALL] * 5)) { leaf_off(c, 1); continue; } }
+        if (air_moving() && !t->awake) { float a, e; air_sample(c % W, c / W, &a, &e); const float s = fminf(fabsf(a) + fabsf(e), 60); if (s > 25 && rndf() < s * s * (d0 > 60 ? 4e-6f : 2e-4f * t->p[K_FALL] * 5)) { leaf_off(c, 1); continue; } }
         if (d0 >= 255) { veg_dry[c] = 255; leaf_off(c, 1); } else veg_dry[c] = d0;
     }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) leaves_drop(i, 0);

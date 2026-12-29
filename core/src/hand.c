@@ -153,16 +153,16 @@ static void tool_rake(void) {
     }
 }
 
-/** The hand leads a breeze: air that sets off after it, slowly, gathers speed, and eases off as it arrives.
- * At most it's about 6 metres a second, which moves leaves and small branches. The shears are held
+/** The hand leads the wind: air that sets off just behind it, gathers speed, and eases off as it arrives.
+ * A slow hand makes a breeze and a fast one a strong gust, up to a limit. The shears are held
  * steady, so branches stay still to be cut. */
 static void fan(void) {
-    static float x, y, u, v; static int on; const float quick = 1.6f, top = 58;
+    static float x, y, u, v; static int on; const float quick = 7, top = 220;
     if (h.tool == T_PRUNE || (!on && !h.inside && !h.down)) { on = 0; return; }
     if (!on) { on = 1; x = h.x; y = h.y; u = v = 0; }
     u += (quick * quick * (h.x - x) - 2 * quick * u) * DT; v += (quick * quick * (h.y - y) - 2 * quick * v) * DT;
     float s = sqrtf(u * u + v * v); if (s > top) { u *= top / s; v *= top / s; s = top; } x += u * DT; y += v * DT;
-    if (s > 3) air_push(x, y, h.size * .5f + 16, u, v, .06f);
+    if (s > 3) air_push(x, y, h.size * .5f + 16, u, v, .25f);
 }
 static void stir(void) {
     // Just moving: the hand pushes water and loose grains along with it. (Leaves go with the air.)
