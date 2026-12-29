@@ -334,6 +334,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Solids settle into mud until its strength and their buoyancy carry them, push up a rim, and lift out again
   - [x] Churned mud creeps down to a low mound; ground that hasn't been disturbed is stronger
   - [x] What falls on a branch goes past it, not only leaves and water
+  - [x] Nothing stays in the air: a clump takes loose grains in its way along, slides down what it hits at the side, and soil wakes when a branch or root under it goes
 - [x] ~~Mud cracks as it dries~~: made, then taken out, as it wasn't satisfying. Mud dries back to plain soil
 - [x] Water soaks in about four times faster: a second here is sixteen hours
 - [x] Damp air gives moisture back to open water, so wet ground can dry out

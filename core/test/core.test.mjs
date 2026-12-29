@@ -55,6 +55,14 @@ test("a stone settles into mud without going under, and lifts out", () => {
     c.place_block(160, 110 + UP, 0, 10, 9, id("Stone")); run(c, 300); const y = c.body_get(0, 1) - UP; assert.ok(y > 144 && y < 157, `it lies at ${y}`);
     c.hand_tool(0, 0, 9, 0); c.hand_set(160, y, 0, 1); run(c, 1); drag(c, 160, y, 160, 90, 50); assert.ok(c.body_get(0, 1) - UP < 100, "it's stuck"); kept(c);
 });
+test("a mixed handful of wet and dry ground falls freely, with nothing left in the air", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(0, 140, 150, 150, "Water"); for (let x = 0; x < 150; x += 6) put(x, 154, x + 3, 168, "Sand"); }); run(c, 90);
+    for (const x of [40, 70, 100]) {
+        c.hand_tool(0, 0, 12, 0); c.hand_set(x, 160, 1, 1); run(c, 2); drag(c, x, 160, x, 40, 30); drag(c, x, 40, x + 120, 30, 20); run(c, 20); c.hand_set(x + 120, 30, 0, 1); run(c, 90); c.hand_set(5, 5, 0, 0);
+        const [, y] = xy(c, "grains", c.world_stat(0)); let up = 0; for (const v of y) up += v < 105 + UP; assert.ok(up < 3, `${up} px are still in the air`);
+    }
+    kept(c);
+});
 test("a pruned tree buds again below the cut, and weighs what it should", () => {
     const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(280, 150, 320, 160, "Water"); for (const x of [40, 90, 140, 190, 240]) put(x, 149, x + 1, 150, "Tree seed"); }, 4), m = c.mass(); run(c, 4200);
     const trees = c.plant_stat(1), before = c.plant_stat(3); assert.ok(trees >= 4 && before > 200, `${trees} trees, ${before} px`);

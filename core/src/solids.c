@@ -28,7 +28,7 @@ enum { BL = 16, BW = W / BL, BH = (H + BL - 1) / BL };
 static b2BodyId block[BW * BH];
 static uint8_t block_made[BW * BH], block_dirty[BW * BH];
 static inline void mark(int x, int y) { if (in_world(x, y)) block_dirty[(y / BL) * BW + x / BL] = 1; }
-void ground_changed(int x, int y) { mark(x, y); }
+void ground_changed(int x, int y) { mark(x, y); const int c = y * W + x; if (in_world(x, y) && !rock[c] && g_head[c] < 0) grains_cell_freed(c, 0); } // and what lay on it falls
 
 static void ensure(void) {
     if (alive) return;
@@ -475,7 +475,7 @@ void solids_raster(void) {
     // Where a solid has left, grains may fall in; where it has arrived, they make way.
     for (int k = 0; k < nwas; k++) if (!body_at[was[k]]) grains_cell_freed(was[k], 0);
     for (int k = 0; k < ntouched; k++) {
-        int c = touched[k], i = g_head[c]; if (i < 0 || (limb_at(c) && light_grain(i))) continue;
+        int c = touched[k], i = g_head[c]; if (i < 0 || limb_at(c)) continue;
         int q = body_at[c] - 1; float x = g.x[i], y = g.y[i], nx = 0, ny = -1, u, v;
         body_push_out(q, &x, &y, .5f, &nx, &ny); body_vel(&b[q], g.x[i], g.y[i], &u, &v);
         const int soft = grain_mud(i) > .2f; int n = soft ? grain_squeeze(i) : 0; if (n) continue; // mud pushes back in its own way: see mire_on

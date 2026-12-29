@@ -85,6 +85,8 @@ void grain_rest(int i) {
     // Sand lying on a log is a load on it, not ground that would hold it in place.
     on_solid[c] = under < CELLS && (body_at[under] || on_solid[under] || (rock[under] && own_tree[under])); // nor are leaves caught on a tree
     mire[c] = mud(i) > .3f;
+    // A ledge carries itself, not a heap.
+    if (under + W < CELLS && resting[under] && g_head[under + W] < 0 && !rock[under + W] && !body_at[under + W]) grain_wake(g_head[under]);
     ground_changed(c % W, c / W);
 }
 
@@ -107,6 +109,8 @@ void grains_wake_near(float x, float y, float r) {
 /** A cell has emptied: what leaned on it may move, and what lay on it follows it down. */
 void grains_cell_freed(int c, float vy) {
     int x = c % W, y = c / W;
+    // What lay on a branch or root over it looks again too.
+    if (y && (tree_wood(c - W) || limb_at(c - W))) { int a = c - W; while (a >= W && (tree_wood(a) || limb_at(a)) && g_head[a] < 0) a -= W; if (resting[a]) grain_wake(g_head[a]); }
     for (int yy = y - 1; yy <= y; yy++) for (int xx = x - 2; xx <= x + 2; xx++) if (in_world(xx, yy) && resting[yy * W + xx]) {
         int j = g_head[yy * W + xx];
         grain_wake(j);
@@ -214,7 +218,7 @@ static void land(int i, int x, int y, float v) {
 }
 
 static inline int firm_at(int x, int y) { return !in_world(x, y) || rock[y * W + x] || resting[y * W + x] || body_at[y * W + x]; }
-static inline int ground_at(int x, int y) { if (!in_world(x, y)) return 1; const int c = y * W + x; return (rock[c] && !own_tree[c]) || (resting[c] && !on_solid[c]); }
+static inline int ground_at(int x, int y) { if (!in_world(x, y)) return 0; const int c = y * W + x; return (rock[c] && !own_tree[c]) || (resting[c] && !on_solid[c]); }
 /** Whether it's a small ledge, held out over a gap by the ground at one side. A ledge carries itself and no more,
  * and it isn't a bridge: ground with a gap under it comes down and fills it; roots only let it reach further. */
 static int overhang(int i, int x, int y) {
@@ -223,10 +227,10 @@ static int overhang(int i, int x, int y) {
     for (int d = -1; d <= 1; d += 2) if (empty(x - d, y) && empty(x - d, y + 1)) for (int k = 1; k <= reach; k++) { if (!ground_at(x + k * d, y)) break; if (ground_at(x + k * d, y + 1)) { if (ground_at(x + (k + 1) * d, y) && ground_at(x + k * d, y + 2) && ground_at(x + (k + 1) * d, y + 1)) return 1; break; } }
     return 0;
 }
-/** Branches are narrow and a tree is deep, so what comes down on one ends up past it, not on it. Trunks stand on the ground. */
+/** Branches are narrow and a tree is deep, so what comes down on one ends up past it, not on it. Only roots hold ground, and only where there's ground under them. */
 static int goes_past(int i) {
     if (light_grain(i)) return 1; int c = g.cell[i]; if (tree_wood(c) || limb_at(c)) return 1;
-    for (int k = 0; k < 14 && (c += W) < CELLS; k++) { if (tree_wood(c) || limb_at(c)) continue; return k > 0 && !rock[c] && !body_at[c] && g_head[c] < 0; } return 0;
+    for (int k = 0; k < 14 && (c += W) < CELLS; k++) { if (tree_wood(c) ? root_wood(c) : 0) continue; return tree_wood(c) || limb_at(c) || (k > 0 && !rock[c] && !body_at[c] && !resting[c]); } return 0;
 }
 /** Shares its movement with what it's stuck to, so that they travel together. */
 static void together(int i, int x, int y, float cling) {
@@ -314,7 +318,7 @@ static inline float sticks(int i, int other) { const float m = mud(i), s = grain
 /** Lumps of damp ground and blobs of mud fly in one piece, until they land. What only touches them at the side or from above
  * holds them up if it can carry their weight; otherwise they come away. */
 static void lumps(void) {
-    static uint32_t seen[MAX_GRAINS]; static uint32_t mark; static int in[MAX_GRAINS], was[MAX_GRAINS]; static const int nx[4] = { 0, -1, 1, 0 }, ny[4] = { 1, 0, 0, -1 }; mark++;
+    static uint32_t seen[MAX_GRAINS], mine[MAX_GRAINS]; static uint32_t mark, lump; static int in[MAX_GRAINS], was[MAX_GRAINS]; static const int nx[4] = { 0, -1, 1, 0 }, ny[4] = { 1, 0, 0, -1 }; mark++;
     for (int a = 0; a < awake_grains; a++) {
         int s = list[a], n = 0, held = 0; float weight = 0, hold = 0; if (seen[s] == mark || (g.fl[s] & G_HELD) || grain_cling(s) < .15f) continue;
         seen[s] = mark; in[n++] = s;
@@ -328,20 +332,21 @@ static void lumps(void) {
             }
         }
         if (held || n < 2 || hold > weight) continue;
+        lump++; for (int k = 0; k < n; k++) mine[in[k]] = lump; int landed = 0;
         float vx = 0, vy = 0, ox = 0, oy = 0; for (int k = 0; k < n; k++) { int i = in[k]; vx += g.vx[i]; vy += g.vy[i]; ox += g.ox[i]; oy += g.oy[i]; } vx /= n; vy = vy / n + GRAVITY * DT; ox = ox / n + vx * DT; oy = oy / n + vy * DT;
         for (int t = 0; t < 12 && (fabsf(ox) >= 1 || fabsf(oy) >= 1); t++) {
             int up = fabsf(oy) >= fabsf(ox), dx = up ? 0 : ox > 0 ? 1 : -1, dy = up ? oy > 0 ? 1 : -1 : 0, free_ = 1;
-            for (int k = 0; k < n && free_; k++) { int x = g.cell[in[k]] % W + dx, y = g.cell[in[k]] / W + dy; if (!in_world(x, y) || (rock[y * W + x] && !own_tree[y * W + x]) || (body_at[y * W + x] && !limb_at(y * W + x))) free_ = 0; else { int j = g_head[y * W + x]; if (j >= 0) { int own = 0; own = seen[j] == mark && !(g.fl[j] & G_HELD); if (!own) free_ = 0; } } }
-            if (!free_) { if (up) oy = 0; else ox = 0; break; }
+            // A loose grain in its way, or caught inside it, is taken along: they'd hold each other up otherwise.
+            for (int k = 0; k < n && free_; k++) { int x = g.cell[in[k]] % W + dx, y = g.cell[in[k]] / W + dy; if (!in_world(x, y) || (rock[y * W + x] && !own_tree[y * W + x]) || (body_at[y * W + x] && !limb_at(y * W + x))) free_ = 0; else { int j = g_head[y * W + x]; if (j >= 0 && mine[j] != lump) { if (!(g.fl[j] & G_AWAKE) || (g.fl[j] & G_HELD) || seen[j] == mark) free_ = 0; else { seen[j] = mark; mine[j] = lump; in[n++] = j; } } } }
+            // Stopped at the side, it goes on down. Stopped from below, it lands, and each grain finds its own way from there.
+            if (!free_) { if (up) { oy = 0; landed = dy > 0; break; } ox = 0; vx = 0; continue; }
             for (int k = 0; k < n; k++) { was[k] = g.cell[in[k]]; g_head[was[k]] = -1; }
-            int clash = 0; for (int k = 0; k < n; k++) clash |= g_head[was[k] + dy * W + dx] >= 0; // another lump, already counted
-            for (int k = 0; k < n; k++) place(in[k], clash ? was[k] : was[k] + dy * W + dx);
-            if (clash) { ox = oy = 0; break; }
+            for (int k = 0; k < n; k++) place(in[k], was[k] + dy * W + dx);
             for (int k = 0; k < n; k++) if (g_head[was[k]] < 0) grains_cell_freed(was[k], 0);
             if (up) oy -= dy; else ox -= dx;
         }
         float sp = sqrtf(vx * vx + vy * vy); if (sp > VMAX) { vx *= VMAX / sp; vy *= VMAX / sp; }
-        for (int k = 0; k < n; k++) { int i = in[k]; g.vx[i] = vx; g.vy[i] = vy; g.ox[i] = ox; g.oy[i] = oy; g.still[i] = 0; moved_at[i] = now; }
+        for (int k = 0; k < n; k++) { int i = in[k]; g.vx[i] = vx; g.vy[i] = vy; g.ox[i] = ox; g.oy[i] = oy; g.still[i] = 0; if (!landed) moved_at[i] = now; }
     }
 }
 
