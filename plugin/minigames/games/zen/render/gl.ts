@@ -5,6 +5,7 @@
 
 // Draws the core's picture with WebGL2: solids as they are, the liquid with a lit surface.
 
+import { AIR } from "../core";
 import { byName } from "../materials";
 import { HEIGHT, WIDTH } from "../worlds";
 
@@ -16,7 +17,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D image, liquid, lit;
+uniform sampler2D image, liquid, lit, mist;
 uniform vec3 disc, sun;           // where the sun is, and the light of the sky; its colour and strength
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform float down, shimmer, caught, shears;
@@ -91,6 +92,13 @@ void main() {
             c = mix(back, body * shine, wet * .88);
         }
     }
+    // Mist and cloud, in a few soft steps. In front of things it's thinner than against the sky, as they stand in the middle of it.
+    float thick = texture(mist, p / size).r;
+    if (thick > .004) {
+        float veil = (1. - exp(-thick * 2.6)) * (s.a > .5 ? .5 : 1.);
+        veil = floor(veil * 9. + grain * .7 + .15) / 9.;
+        c = mix(c, mix(vec3(.17, .18, .25), vec3(.66, .71, .75), day) + sun * .26 * light.r, veil * .85);
+    }
     if (hand.z > 0. && shears < .5) {
         float r = abs(length(uv * size - hand.xy) - hand.z);
         c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .7, down));
@@ -142,6 +150,9 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     texture(0, WIDTH, HEIGHT, gl.NEAREST);
     texture(1, WIDTH, HEIGHT, gl.LINEAR);
     texture(2, WIDTH, HEIGHT, gl.NEAREST, gl.RG8);
+    texture(3, WIDTH / AIR, HEIGHT / AIR, gl.LINEAR, gl.R8);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.uniform1i(at("mist"), 3);
     gl.uniform1i(at("lit"), 2);
     gl.uniform1i(at("image"), 0);
     gl.uniform1i(at("liquid"), 1);
@@ -149,7 +160,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     const disc = at("disc"), sunColour = at("sun"), hand = at("hand"), down = at("down"), shimmer = at("shimmer"), caught = at("caught"), shears = at("shears"), marks = at("marks"), spots = new Float32Array(15);
 
     return {
-        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, sun: number[], look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, air: Uint8Array, sun: number[], look: HandLook, calm: boolean) {
             gl.viewport(0, 0, canvas.width, canvas.height);
             gl.activeTexture(gl.TEXTURE0);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -157,6 +168,8 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
             gl.activeTexture(gl.TEXTURE2);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RG, gl.UNSIGNED_BYTE, light);
+            gl.activeTexture(gl.TEXTURE3);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / AIR, HEIGHT / AIR, gl.RED, gl.UNSIGNED_BYTE, air);
             gl.uniform3f(disc, sun[0], sun[1], sun[5]);
             gl.uniform3f(sunColour, sun[2], sun[3], sun[4]);
             gl.uniform3f(hand, look.x, look.y, look.radius);

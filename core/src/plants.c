@@ -112,6 +112,8 @@ static void shine(void) {
     if (++shone == WAYS) { shone = 0; memcpy(light, sum, sizeof light); }
 }
 
+/** How fast leaves give off water: by how much more the air around them could hold (Dalton again). */
+static inline float thirst(int c) { return clampf((dries(c) - air_damp(c)) * 2, 0, 2) * air_room(c); }
 // ---- Grass.
 static inline int blade_x(const Blade* l, int k) { return l->x + (int)roundf(l->lean * k * k / 90.f); }
 static void blade_shorten(Blade* l, int h, float vx, float vy) {
@@ -138,7 +140,7 @@ static void grass(void) {
         if (j < 0 || (g.fl[j] & G_HELD)) { blade_end(i); continue; }
         float full = grain_full(j); int top = clampi(l->y - (l->h > 1 ? l->h - 1 : 0), 0, H - 1) * W + clampi(blade_x(l, l->h > 1 ? l->h - 1 : 0), 0, W - 1), buried = rock[top] || firm(top);
         for (int k = 1; k <= 3 && l->sap < .25f && l->y + k < H; k++) { int q = g_head[c + k * W]; if (q < 0) break; float t = fminf(fmaxf(g.wet[q] - .125f * mat[g.mat[q]][P_PORES], 0) * .12f, .03f); g.wet[q] -= t; l->sap += t; }
-        float breath = fminf(l->sap, (.001f + .0008f * l->h) * dt); l->sap -= breath; vapour += breath;
+        float breath = fminf(l->sap, (.001f + .0008f * l->h) * thirst(c) * dt); l->sap -= breath; air_give(c, breath);
         // Thirst, shade and burial dry it out; water brings it back if it isn't too late.
         int bad = l->sap < .012f || buried || light[c] < .03f || (full > .97f && liquid_touch(l->x + .5f, l->y - 4) > .5f);
         l->dry = clampf(l->dry + (bad ? dt / 28 : l->dry < .75f ? -dt / 12 : dt / 28), 0, 1);
@@ -243,7 +245,7 @@ static void flowers(void) {
     for (int i = nfl - 1; i >= 0; i--) {
         Flower* o = &fl[i]; int c = o->y * W + o->x, j = o->y + 1 < H ? g_head[c + W] : -1; if (j < 0 || (g.fl[j] & G_HELD)) { flower_end(i); continue; }
         for (int k = 1; k <= (o->kind == FERN ? 18 : 6) && o->sap < .3f && o->y + k < H; k++) { int q = g_head[c + k * W]; if (q < 0) break; float t = fminf(fmaxf(g.wet[q] - .08f * mat[g.mat[q]][P_PORES], 0) * .12f, .04f); g.wet[q] -= t; o->sap += t; }
-        float breath = fminf(o->sap, .00025f * o->grown * dt); o->sap -= breath; vapour += breath; o->age += dt;
+        float breath = fminf(o->sap, .00025f * o->grown * thirst(c) * dt); o->sap -= breath; air_give(c, breath); o->age += dt;
         const int wild = o->kind >= GREENS; if (o->kind == LILY) ride(o);
         int bad = o->sap < .02f || rock[c] || firm(c) || (wild ? (tick >> 4) % 4 == i % 4 && !suits(o->kind, o->x, o->y) && !(o->kind == REED && depth(o->x, o->y) < 16) : light[c] < .1f), old = o->age > o->life;
         o->dry = clampf(o->dry + (bad || old ? dt / 22 : o->dry < .7f ? -dt / 12 : dt / 22), 0, 1);
@@ -1063,7 +1065,8 @@ static void grow(int ti) {
     int need = 1 + t->wood / 28;
     if (!held || t->nroots < (need > 14 ? 14 : need)) { wake(ti, 0); return; }
     if (t->dirty || t->hit > 0) { wake(ti, 1); return; }
-    float breath = fminf(t->sap, t->leaves * .00005f * dt); t->sap -= breath; vapour += breath;
+    // Its leaves give off water all through the crown.
+    for (int q = 0; q < 9; q++) { const int c = clampi(t->node[0].y - 15 * (1 + q / 3), 0, H - 1) * W + clampi(t->node[0].x + 12 * (q % 3 - 1), 0, W - 1); const float breath = fminf(t->sap, t->leaves * (.00005f / 9) * thirst(c) * dt); t->sap -= breath; air_give(c, breath); }
     int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .13f * sun_now() + 2) * dt, 90); else if (t->sugar < 5) t->sugar += .6f * dt; // reserves in its wood, enough for roots to go on looking for water
     woody_step(ti);
     // Unfinished wood first, then new growth, thicker branches and leaves.
@@ -1263,7 +1266,7 @@ static void fungi(int i, float damp) {
 static void deadwood(void) {
     for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].tree && b[i].mat == timber) {
         Body* o = &b[i]; const float damp = clampf(fmaxf(o->wet / (o->n * FIBRES), soaked(o->x, o->y + fabsf(o->c) * o->hh + fabsf(o->s) * o->hw + 1)), 0, 1);
-        if (o->lying && !o->held && o->touch < .5f) o->wet += (.7f * o->n * FIBRES * damp - o->wet > 0 && vapour > 20) ? ({ float t = fminf((.7f * o->n * FIBRES * damp - o->wet) * .03f, 1); vapour -= t; t; }) : 0; // lying on damp ground, it takes that up
+        if (o->lying && !o->held && o->touch < .5f) o->wet += (.7f * o->n * FIBRES * damp - o->wet > 0 ) ? air_take(clampi(o->y, 0, H - 1) * W + clampi(o->x, 0, W - 1), fminf((.7f * o->n * FIBRES * damp - o->wet) * .03f, 1)) : 0; // lying on damp ground, it takes that up
         fungi(i, damp); if (o->lying) rots(i, damp);
     }
 }

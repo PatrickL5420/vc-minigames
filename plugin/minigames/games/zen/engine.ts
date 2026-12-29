@@ -75,8 +75,8 @@ export function createEngine(send: (m: FromEngine) => void) {
             stepped = true;
         }
         if (stepped || redraw) {
-            const from = performance.now(), { image, liquid, sun } = core.draw();
-            renderer.draw(image, liquid, sun, core.sun, handLook(core), calm);
+            const from = performance.now(), { image, liquid, sun, mist } = core.draw();
+            renderer.draw(image, liquid, sun, mist, core.sun, handLook(core), calm);
             if (statsOn) draws.push(performance.now() - from);
             redraw = false;
         }

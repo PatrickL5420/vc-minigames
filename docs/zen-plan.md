@@ -419,14 +419,17 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] To agree: how strongly each kind leans to the light, and how rounded old crowns get
 
 **Air and water cycle**
-- [ ] Warmth and vapour carried by the air, instead of one shared amount for the whole world
-- [ ] Vapour from open water, soil and leaves; dew and mist where air is cooled
-- [ ] Rising warm air, cooling with height, with a lid of warmer air above
-- [ ] The total of water in ground, pond, plants and sky checked in the tests that already run
+- [x] Warmth and vapour carried by the air, instead of one shared amount for the whole world
+- [x] Vapour from open water, soil and leaves; dew and mist where air is cooled
+- [x] Rising warm air, cooling with height, with a lid of warmer air above
+- [x] The total of water in ground, pond, plants and sky checked in the tests that already run
+- [x] A light drift of air through the garden. Out of sight, what's damper than the country's air rains out, and comes back into the pond
+- [x] A pond that hardly notices day and night, and ground that cools under an open sky
+- [ ] To agree: how misty the nights are, and how the mist is drawn (a placeholder for now)
 
 **Clouds**
-- [ ] Cloud that forms, rises, mixes and fades by the steps above
-- [ ] Sky that goes on past the window's edges
+- [ ] Cloud that forms, rises, mixes and fades by the steps above (it does already, roughly: next are finer boxes, tidier bases and fewer long tails)
+- [x] Sky that goes on past the window's edges, and joins up out of sight
 - [ ] Flat bases, bulging tops and ragged edges, with fair-weather cloud, grey layer and mist all from the same rules
 - [ ] Shaded by the sun, and casting shadows on the garden
 - [ ] Screenshots beside photographs, for you to approve

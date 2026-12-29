@@ -7,12 +7,14 @@ enum { NONE, GROUND_, WOOD_, TREE_, LEAF_, WATER_, KINDS_, EVERY = 6 };
 #define DAY 480.f  // seconds from sunrise to sunset
 #define NIGHT 110.f
 static const float LAT = .611f, DECL = .175f, FACING = -.42f; // radians
-static float hour, sx, sy, up_, power, tint[3], skylight, warm_air; static int tick;
+static float pond, hour, sx, sy, up_, power, tint[3], skylight, warm_air; static int tick;
 static uint8_t kind_[CELLS], out[CELLS * 2]; static float direct[CELLS], around[CELLS], seen_d[CELLS], seen_a[CELLS], heat[CELLS];
 /** How hard warm water tries to leave, against water at 25 degrees (the saturation vapour pressure of water). */
-static float steam[72];
-static float steam_at(float t) { t = clampf(t, 0, 70); const int k = t; return steam[k] + (steam[k + 1] - steam[k]) * (t - k); }
-float dries(int c) { return steam_at(heat[c]); }
+static float steam_[112];
+float steam(float t) { t = clampf(t + 40, 0, 110); const int k = t; return steam_[k] + (steam_[k + 1] - steam_[k]) * (t - k); }
+float dries(int c) { return steam(heat[c]); }
+float sun_air(void) { return warm_air; }
+float sun_warm(int c) { return heat[c]; }
 
 static void place(void) {
     const float a = (hour - 12) * .2618f, e = asinf(clampf(sinf(LAT) * sinf(DECL) + cosf(LAT) * cosf(DECL) * cosf(a), -1, 1));
@@ -33,8 +35,8 @@ void sun_day(int n, const float* way, float* share) {
 /** Daylight now, against its average over day and night together. */
 float sun_now(void) { return skylight * 1.23f; }
 void sun_clear(void) {
-    for (int k = 0; k < 72; k++) steam[k] = expf(17.67f * k / (k + 243.5f)) / expf(17.67f * 25 / 268.5f);
-    hour = 8.6f; tick = 0; place(); for (int c = 0; c < CELLS; c++) { seen_d[c] = seen_a[c] = 1; heat[c] = warm_air; } memset(out, 255, sizeof out);
+    for (int k = 0; k < 112; k++) { const float t = k - 40; steam_[k] = expf(17.67f * t / (t + 243.5f)) / expf(17.67f * 25 / 268.5f); }
+    hour = 8.6f; tick = 0; place(); pond = 17; for (int c = 0; c < CELLS; c++) { seen_d[c] = seen_a[c] = 1; heat[c] = warm_air; } memset(out, 255, sizeof out);
 }
 static void look_(void) {
     for (int c = 0; c < CELLS; c++) {
@@ -66,10 +68,12 @@ static void sky_sweep(void) {
 }
 /** What you see follows in a few moments, and the ground warms and cools slowly. */
 static void settle_(void) {
+    pond += (warm_air + 3 * power - 2 * (1 - skylight) - pond) * EVERY * DT / 300; // deep water hardly notices day and night: cooler than the air at noon, warmer at dawn
     const float dt = EVERY * DT, warm = dt / 25; static const float gains[KINDS_] = { 0, 15, 14, 9, 7, 4 }; // degrees above the air in full sun
     for (int c = 0; c < CELLS; c++) {
         const float a = seen_d[c] += (direct[c] - seen_d[c]) * .35f, e = seen_a[c] += (around[c] - seen_a[c]) * .35f; out[c * 2] = a * 255; out[c * 2 + 1] = e * 255;
-        heat[c] += (warm_air + gains[kind_[c]] * power * a - heat[c]) * warm;
+        // At night what lies open to the sky loses its warmth to it, and ends up colder than the air.
+        const float air = air_warm(c); if (kind_[c] == NONE) heat[c] = air; else if (kind_[c] == WATER_) heat[c] = pond + 1.5f * power * a; else heat[c] += (air + gains[kind_[c]] * power * a - 10 * (1 - skylight) * e - heat[c]) * warm;
     }
 }
 EXPORT void sun_step(void) {

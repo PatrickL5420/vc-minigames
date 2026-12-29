@@ -27,6 +27,8 @@ interface Exports {
     liquid_ptr(): number;
     sun_ptr(): number;
     sun_get(k: number): number;
+    mist_draw(): void;
+    mist_ptr(): number;
     sun_step(): void;
     hand_set(x: number, y: number, down: number, inside: number): void;
     hand_tool(tool: number, m: number, size: number, upright: number): void;
@@ -50,11 +52,14 @@ export async function unpack(packed: string) {
     return WebAssembly.compile(wasm);
 }
 
+/** How many pixels across a box of air is. */
+export const AIR = 4;
+
 const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4, wire: 5, strip: 6 };
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; mist: Uint8Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -83,11 +88,13 @@ export class Core {
     draw() {
         const { x } = this;
         x.render();
+        x.mist_draw();
         if (this.views?.buffer !== x.memory.buffer) this.views = {
             buffer: x.memory.buffer,
             image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4),
             liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4),
-            sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2)
+            sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2),
+            mist: new Uint8Array(x.memory.buffer, x.mist_ptr(), WIDTH * HEIGHT / AIR / AIR)
         };
         return this.views;
     }

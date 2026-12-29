@@ -3,8 +3,6 @@
 // gives it back. Every bit of it moves from one place to another and is never made or lost.
 #include "zen.h"
 #define EVERY 2
-enum { AIR = 800 };   // how much the air can hold, px of water
-double vapour;
 static int tick;
 
 static inline int open_at(int x, int y) { return in_world(x, y) && g_head[y * W + x] < 0 && !rock[y * W + x] && !body_at[y * W + x]; }
@@ -31,7 +29,7 @@ static void curves(void) {
 }
 
 void soak_start(int level) {
-    curves(); tick = 0; vapour = AIR * .4; poured[water] += vapour;
+    curves(); tick = 0; air_start();
     // It starts at rest: ground below open water is full, and above it holds what its pores can lift.
     for (int i = 0; i < g.n; i++) {
         int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : level - g.y[i], s = above <= 0 ? 1 : holds(m, above);
@@ -54,7 +52,6 @@ static void pass(int i, int j, int down) {
 }
 
 static void ground(void) {
-    const float moist = vapour / AIR;
     // Forwards one time and backwards the next, so that water has no favourite direction.
     const int back = tick / EVERY & 1;
     for (int n = 0; n < g.n; n++) {
@@ -73,10 +70,11 @@ static void ground(void) {
         }
         // Drying, or taking up dew when the air is the damper of the two. Sun-warmed ground dries faster (Dalton's law).
         if (liquid_touch(x + .5f, y - .5f) < .1f) {
-            float t = (fminf(1, s * 2) * dries(c) - moist) * .0004f;
-            if (t < 0 && moist > .7f) t *= 1 + 50 * (moist - .7f); // dew: what the trees breathe out comes back down
-            t = t > 0 ? fminf(t, g.wet[i]) : -fminf(fminf(-t, vapour), fmaxf(pores - g.wet[i], 0));
-            g.wet[i] -= t; vapour += t;
+            float t = (fminf(1, s * 2) * dries(c) - air_damp(c)) * .00016f;
+            // Dew needs air damper than the surface can hold, however dry the ground is.
+            const float dew = (air_damp(c) - dries(c)) * .00003f;
+            if (t > 0) { t = fminf(t * air_room(c), g.wet[i]); air_give(c, t); } else t = dew > 0 ? -air_take(c, fminf(dew, fmaxf(pores - g.wet[i], 0))) : 0;
+            g.wet[i] -= t;
         }
         // Wetter or drier ground may no longer stand as it did.
         s = g.wet[i] / pores;
@@ -102,9 +100,12 @@ static void drops(void) {
         if (last >= 0 && d.mass[k] < .03f) { g.wet[last] += d.mass[k]; g.silt[last] += d.silt[k]; drop_drop(k); continue; }
         // Open water dries from its surface.
         if ((k & 7) == (tick & 7) && liquid_touch(d.x[k], d.y[k] - 2.5f) < .05f) {
-            // A pond is cooler than the ground beside it, so once the air is damp enough, it gives moisture back to the pond.
-            float t = fminf((.6f - vapour / AIR) * .006f, d.mass[k] * .5f); if (t > 0) { d.mass[k] -= t; vapour += t; }
-            else if (t < 0) { if (d.mass[k] < 1) { d.mass[k] -= t; vapour += t; } else if ((rnd() & 63) == 0 && open_at(x, y - 1)) { int e = drop_new(d.x[k], y - .5f, water); if (e >= 0) { d.mass[e] = fminf(-t * 64, 1); vapour -= d.mass[e]; } } }
+            // Water does as the soil does: it gives off vapour where the air has room, and takes it back as dew.
+            const int c = y * W + x; float t = (dries(c) - air_damp(c)) * .001f; if (t > 0) { t = fminf(t, d.mass[k] * .5f); d.mass[k] -= t; air_give(c, t); }
+            else *air_due(x) += air_take(c, -t);
+            // What settles on it fills up drops that have shrunk, or adds one.
+            float* due = air_due(x); if (*due > 0 && d.mass[k] < 1) { const float a = fminf(*due, 1 - d.mass[k]); d.mass[k] += a; *due -= a; }
+            else if (*due >= 1 && open_at(x, y - 1)) { const int e = drop_new(d.x[k], y - .5f, water); if (e >= 0) *due -= d.mass[e] = 1; }
         }
         // Fine soil that has gathered at the bottom of still water is ground again.
         if (d.silt[k] >= 1 && fabsf(d.vx[k]) + fabsf(d.vy[k]) < 40 && (y == H - 1 || !open_at(x, y + 1)) && open_at(x, y)) {
@@ -137,7 +138,7 @@ static void timbers(void) {
         if (o->touch > .04f) {
             float want = fminf(o->touch * 1.6f, 1) * dt * (fmaxf(walls - o->wet, 0) / 22 + fmaxf(most - o->wet, 0) / 110); int near_[48], n = drops_near(o->x, o->y, 12, near_, 48);
             for (int q = 0; q < 6 && n && want > 0; q++) { int k = near_[rnd() % n]; if ((d.fl[k] & G_HELD) || d.mat[k] != water) continue; float t = fminf(want, d.mass[k] * .25f); d.mass[k] -= t; o->wet += t; want -= t; }
-        } else { float t = o->wet * (1 - fminf(vapour / AIR, 1)) * dt / 80 * dries(clampi(o->y, 0, H - 1) * W + clampi(o->x, 0, W - 1)); o->wet -= t; vapour += t; }
+        } else { const int c = clampi(o->y, 0, H - 1) * W + clampi(o->x, 0, W - 1); const float t = o->wet * fmaxf(dries(c) - air_damp(c), 0) * dt / 80; o->wet -= t; air_give(c, t); }
         if (fabsf(o->wet - o->weighed) > .012f * o->n) body_weigh(i);
     }
 }
@@ -150,4 +151,3 @@ void soak_step(void) {
 /** For tests: how full the ground's pores are at a pixel, or -1 where there is none; how much soil the water carries. */
 EXPORT float ground_full(int x, int y) { int i = in_world(x, y) ? g_head[y * W + x] : -1; return i < 0 ? -1 : grain_full(i); }
 EXPORT float cloudiness(void) { double t = 0; for (int k = 0; k < d.n; k++) t += d.silt[k]; return t; }
-EXPORT float air_moisture(void) { return vapour / AIR; }

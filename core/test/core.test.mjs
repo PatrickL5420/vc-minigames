@@ -77,10 +77,16 @@ test("a pruned tree buds again below the cut, and weighs what it should", () => 
     const cut = c.plant_stat(3); run(c, 1500); assert.ok(cuts > 1 && cut < before, `${cuts} cuts, ${before} to ${cut}`);
     assert.ok(c.plant_stat(1) === trees && c.plant_stat(3) > cut * .8, `${cut} to ${c.plant_stat(3)}`); assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
     // Wiring and stripping change its shape and its bark, and none of its weight.
-    for (const tool of [5, 6]) { c.hand_tool(tool, 0, 30, 0); for (const x of [40, 90, 140]) { drag(c, x + 6, 125, x + 6, 125, 1); drag(c, x + 6, 125, x + 24, 140, 40); c.hand_set(x, 20, 0, 1); run(c, 100); } }
+    for (const tool of [5, 6]) { c.hand_tool(tool, 0, 30, 0); for (const x of [40, 90, 140]) { let X = x + 6, Y = 125; for (let k = 0; k < 900; k++) { const a = x - 15 + k % 30, b = 108 + (k / 30 | 0); if (Math.abs(a - x) > 4 && c.tree_at(a, b + UP)) { X = a; Y = b; break; } } drag(c, X, Y, X, Y, 1); drag(c, X, Y, X + 18, Y + 15, 40); c.hand_set(x, 20, 0, 1); run(c, 100); } }
     assert.ok(c.plant_stat(14) > 0, "nothing was stripped"); assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
 });
 
+test("a clear night brings mist, a sunny day clears it, and no water is lost", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(90, 150, 230, 175, "Water"); }), mist = () => { let t = 0; for (let x = 2; x < W; x += 4) for (let y = 100; y < 180; y += 4) t += c.air_get(2, x, y + UP); return t; };
+    const colder = () => c.air_get(6, 42, 100 + UP) - c.air_get(6, 42, 146 + UP); // the air by the ground, against the air above it
+    c.sun_set(1); run(c, 60 * 25); const night = mist(), cold = colder(); assert.ok(night > .02 && cold > 1, `mist ${night}, colder by ${cold}`); kept(c);
+    c.sun_set(11); run(c, 60 * 15); assert.ok(mist() < night && colder() < cold * .6, `mist ${night} to ${mist()}, colder by ${cold} to ${colder()}`); kept(c);
+});
 test("shade keeps the ground cooler and damper than the sun does", () => {
     const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(0, 300, W, 330, "Dirt"); put(290, 270, 360, 282, "Bedrock"); put(350, 270, 360, 340, "Bedrock"); }, 3);
     const damp = x => { let t = 0; for (let y = 300; y < 303; y++) t += c.ground_full(x, y); return t; };
