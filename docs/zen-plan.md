@@ -483,8 +483,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Speed check of the drawing on a real graphics card
 
 ### 5. Major water pass
-- [ ] Colour: depth, clarity, reflected light, taken from what's really in the water
-- [ ] Murky against clear: how soil spreads in plumes, layers and settles
+- [x] Colour: depth, clarity, reflected light, taken from what's really in the water
+  - [x] Each colour is lost at its measured rate (Pope and Fry 1997), on the way down and on the way to your eye; the bank shows through the shallows
+  - [x] The surface mirrors the sky, clouds and what stands or floats on it; shadows soften with depth
+- [x] Murky against clear: how soil spreads in plumes, layers and settles
+  - [x] Silt and clay come out of soil that moves through water; the coarse part sinks in seconds, the finest hangs on, and it clears from the top down
+  - [x] It settles as a thin skin on the bed, which fast water stirs up again
+  - [x] Murky water lets less light through to the plants below
 - [ ] Texture: ripples, currents and surface patterns from the real flow
 - [ ] Froth and bubbles made by churning, that drift, gather and pop
 - [ ] Edges: wet shorelines, thin films, drips and droplets that cling
@@ -492,7 +497,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] A still pond keeps its volume: loose water closes up under its own weight, crowded water spreads gently
   - [x] Falling water holds together (surface tension), leaves an edge as a sheet and breaks up lower down
 - [x] No bright line or gap under floating things
-- [ ] Pick a look from three samples: clear mountain pool, garden pond, ink-like
+  - [x] Water is pressed up against whatever floats, also after it has been disturbed
+- [x] Pick a look from three samples: the garden pond, soft green-blue and a little cloudy
 - [ ] Speed check with a full pond
 
 ### 6. The slow world

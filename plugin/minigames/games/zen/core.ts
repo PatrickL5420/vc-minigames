@@ -25,6 +25,7 @@ interface Exports {
     render(): void;
     image_ptr(): number;
     liquid_ptr(): number;
+    path_ptr(): number;
     sun_ptr(): number;
     sun_get(k: number): number;
     mist_draw(): void;
@@ -67,7 +68,7 @@ const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prun
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; path: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -100,6 +101,7 @@ export class Core {
             buffer: x.memory.buffer,
             image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4),
             liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4),
+            path: new Uint8Array(x.memory.buffer, x.path_ptr(), WIDTH * HEIGHT * 4),
             sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2),
             air: new Uint8Array(x.memory.buffer, x.mist_ptr(), WIDTH * HEIGHT / AIR / AIR * 4),
             puffs: new Float32Array(x.memory.buffer, x.puffs_ptr(), PUFFS * 6),

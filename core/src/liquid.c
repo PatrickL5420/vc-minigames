@@ -5,6 +5,7 @@ enum { ITERS = 45 };
 #define SETTLED .012f // px a second
 #define VMAX 420.f
 #define HOLDS_ON 60.f // px/s2 for each px apart
+#define ROOFED 12.f // the same, for a cell under something afloat
 #define CLOSES 5.f // px a second, for a cell with nothing in it
 
 Drops d;
@@ -56,12 +57,13 @@ void liquid_push(float x, float y, float du, float dv) {
     liq_fx[c] += du / m; liq_fy[c] += dv / m;
 }
 
-/** Fine soil in the water: it spreads between drops that move, and sinks through ones that don't. */
+/** Fine soil in the water: it spreads between drops that move, and sinks through ones that don't. How fast a speck sinks goes with its
+ * size squared (Stokes), so the coarse part of a cloud is gone in seconds, and what's left of it, the finest, hangs on: the thinner, the slower. */
 static inline void mix(int k, int o, float dy, float times) {
     float a = d.silt[k], q = d.silt[o]; if (a + q < 1e-4f) return;
     float fast = clampf((fabsf(d.vx[k]) + fabsf(d.vy[k]) + fabsf(d.vx[o]) + fabsf(d.vy[o])) * .012f, .02f, 1), t = (a - q) * .06f * fast;
     int low = dy > 0; float from = low ? a : q, room = 1.3f - (low ? q : a);
-    float sink = fabsf(dy) > .3f && room > 0 ? fminf(from * .05f * (1 - fast), room) : 0;
+    float sink = fabsf(dy) > .3f && room > 0 ? fminf(from * (.0035f + .045f * fminf(from * 2.5f, 1)) * (1 - fast), room) : 0;
     t = (t + (low ? sink : -sink)) * times;
     d.silt[k] = a - t; d.silt[o] = q + t;
 }
@@ -268,7 +270,11 @@ static void solve(void) {
         float r = i < GW - 1 ? liq_u[c + 1] : 0, dn = j < GH - 1 ? liq_v[c + GW] : 0;
         rhs[c] = -(r - liq_u[c] + dn - liq_v[c]);
         // Water that isn't packed full doesn't hold itself up: it closes ranks under its own weight. Without this a layer of scattered drops would lie on every pool.
-        const float o = open_[c]; if (o > .2f && press[c] > 0) { const float under = 1 - dens[c] / (4 * o) - .10f; if (under > 0) rhs[c] -= under * CLOSES; }
+const float o = open_[c]; if (o <= .2f) continue;
+        // Under something afloat no air can get in, so the water around presses it right up against it.
+        const int roof = !wall[c] && j > 0 && j < GH - 1 && (whose[c] || whose[c - GW]) && press[c + GW] > 0;
+        if (roof) { const float under = .6f - cnt[c] / (4 * o); if (under > 0) rhs[c] -= under * ROOFED; }
+        else if (press[c] > 0) { const float under = 1 - dens[c] / (4 * o) - .10f; if (under > 0) rhs[c] -= under * CLOSES; }
     }
     // Pressure from last step is the starting guess, so deep, still water stays supported.
     pressure(press, ITERS);

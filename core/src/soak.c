@@ -34,6 +34,8 @@ void soak_start(int level) {
     for (int i = 0; i < g.n; i++) {
         int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : level - g.y[i], s = above <= 0 ? 1 : holds(m, above);
         g.wet[i] = s * mat[m][P_PORES]; g.seen[i] = s; poured[water] += g.wet[i];
+        // Ponds have a little fine soil on their beds already.
+        const int up = g.cell[i] - W; if (above < 0 && up >= 0 && g_head[up] < 0 && !rock[up]) poured[soil] += g.silt[i] = .25f + .5f * rndf();
     }
 }
 
@@ -107,19 +109,26 @@ static void drops(void) {
             float* due = air_due(x); if (*due > 0 && d.mass[k] < 1) { const float a = fminf(*due, 1 - d.mass[k]); d.mass[k] += a; *due -= a; }
             else if (*due >= 1 && open_at(x, y - 1)) { const int e = drop_new(d.x[k], y - .5f, water); if (e >= 0) *due -= d.mass[e] = 1; }
         }
-        // Fine soil that has gathered at the bottom of still water is ground again.
-        if (d.silt[k] >= 1 && fabsf(d.vx[k]) + fabsf(d.vy[k]) < 40 && (y == H - 1 || !open_at(x, y + 1)) && open_at(x, y)) {
+        // Fine soil settles on the ground below as a thin layer, which is ground again once there's a whole pixel of it. Fast water stirs it up.
+        const int bed = y < H - 1 ? g_head[(y + 1) * W + x] : -1; const float speed = fabsf(d.vx[k]) + fabsf(d.vy[k]);
+        if (bed >= 0 && !(g.fl[bed] & G_HELD)) {
+            if (speed < 18) { const float t = d.silt[k] * .06f; d.silt[k] -= t; g.silt[bed] += t; }
+            else if (speed > 26 && g.silt[bed] > 0 && d.silt[k] < .5f) { const float t = g.silt[bed] * fminf((speed - 26) * .004f, .25f); g.silt[bed] -= t; d.silt[k] += t; }
+            if (g.silt[bed] >= 1 && open_at(x, y) && grain_new(x + .5f, y + .5f, soil) >= 0) g.silt[bed] -= 1;
+        }
+        if (d.silt[k] >= 1 && speed < 40 && (y == H - 1 || !open_at(x, y + 1)) && open_at(x, y)) {
             int i = grain_new(x, y, soil); if (i >= 0) d.silt[k] -= 1;
         }
     }
 }
 
-/** Fast water takes loose soil apart and carries it as cloudiness. */
+/** Water takes loose soil apart and carries it as cloudiness. Over half of loam is silt and clay, which come away as it moves through water; the sandier crumbs need a strong flow. */
 static void cloud(void) {
-    for (int k = awake_grains; k > 0; k--) {
-        int i = rnd() % (g.n ? g.n : 1); if (!g.n || !(g.fl[i] & G_AWAKE) || (g.fl[i] & G_HELD) || g.mat[i] != soil) continue;
+    if (!d.n) return;
+    for (int i = g.n - 1; i >= 0; i--) {
+        if (!(g.fl[i] & G_AWAKE) || (g.fl[i] & G_HELD) || g.mat[i] != soil) continue;
         float u, v, f; liquid_sample(g.x[i], g.y[i], &u, &v, &f); if (f < .4f) continue;
-        float rub = fabsf(u - g.vx[i]) + fabsf(v - g.vy[i]); if (rub < 20 || rndf() > rub * .0025f) continue;
+        float rub = fabsf(u - g.vx[i]) + fabsf(v - g.vy[i]); const int crumb = (g.shade[i] * 157 & 255) > 140; if (rub < (crumb ? 60 : 6) || rndf() > rub * .0014f) continue;
         int near_[40], n = drops_near(g.x[i], g.y[i], 3, near_, 40), ok = 0; float load = 1 + g.silt[i];
         for (int q = 0; q < n; q++) if (d.silt[near_[q]] < .3f && !(d.fl[near_[q]] & G_HELD)) near_[ok++] = near_[q];
         if (ok < 8) continue;

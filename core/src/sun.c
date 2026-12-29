@@ -4,7 +4,7 @@
 // is what you see, and what warms and dries things.
 #include "zen.h"
 #include <wasm_simd128.h>
-enum { NONE, GROUND_, WOOD_, TREE_, LEAF_, WATER_, KINDS_, EVERY = 6 };
+enum { NONE, GROUND_, WOOD_, TREE_, LEAF_, WATER_, MURK_, KINDS_, EVERY = 6 };
 #define DAY 480.f  // seconds from sunrise to sunset
 #define NIGHT 110.f
 static const float LAT = .611f, DECL = .175f, FACING = -.42f; // radians
@@ -46,10 +46,10 @@ static void look_(void) {
         if (rock[c]) k = own_tree[c] ? TREE_ : GROUND_; else if (body_at[c]) k = b[body_at[c] - 1].tree ? TREE_ : mat[b[body_at[c] - 1].mat][P_BEND_HZ] > 0 ? WOOD_ : GROUND_; else if (g_head[c] >= 0) k = light_grain(g_head[c]) ? LEAF_ : GROUND_; else if (veg[c]) k = LEAF_;
         kind_[c] = k;
     }
-    for (int k = 0; k < d.n; k++) { const int c = clampi(d.y[k], 0, H - 1) * W + clampi(d.x[k], 0, W - 1); if (kind_[c] == NONE) kind_[c] = WATER_; }
+    for (int k = 0; k < d.n; k++) { const int c = clampi(d.y[k], 0, H - 1) * W + clampi(d.x[k], 0, W - 1); if (kind_[c] == NONE || kind_[c] == WATER_) kind_[c] = d.silt[k] > .05f ? MURK_ : WATER_; }
 }
 /** What each kind of thing lets through for one pixel of the way. A cut through the ground shows some light going into it. */
-static const float P_SEEN[KINDS_] = { 1, .86f, .8f, .93f, .9f, .988f };
+static const float P_SEEN[KINDS_] = { 1, .86f, .8f, .93f, .9f, .988f, .95f };
 static void passes(float* t, const float* P, int n, float far_) { for (int k = 0; k < n; k++) t[k] = powf(P[k], far_); }
 /** Light from one direction: sx and sy point at where it comes from. P is what each kind of pixel lets through. */
 void light_sweep(float sx, float sy, const uint8_t* kind_, const float* P, int n, float* direct) {
@@ -88,11 +88,11 @@ static void on_clouds_(void) {
 /** What you see follows in a few moments, and the ground warms and cools slowly. */
 static void settle_(void) {
     pond += (warm_air + 3 * power - 2 * (1 - skylight) - pond) * EVERY * DT / 300; // deep water hardly notices day and night: cooler than the air at noon, warmer at dawn
-    const float dt = EVERY * DT, warm = dt / 25; static const float gains[KINDS_] = { 0, 15, 14, 9, 7, 4 }; // degrees above the air in full sun
+    const float dt = EVERY * DT, warm = dt / 25; static const float gains[KINDS_] = { 0, 15, 14, 9, 7, 4, 4 }; // degrees above the air in full sun
     for (int c = 0; c < CELLS; c++) {
         const float a = seen_d[c] += (direct[c] - seen_d[c]) * .35f, e = seen_a[c] += (around[c] - seen_a[c]) * .35f; out[c * 2] = a * 255; out[c * 2 + 1] = e * 255;
         // At night what lies open to the sky loses its warmth to it, and ends up colder than the air.
-        const float air = air_warm(c); if (kind_[c] == NONE) heat[c] = air; else if (kind_[c] == WATER_) heat[c] = pond + 1.5f * power * a; else heat[c] += (air + gains[kind_[c]] * power * a - 10 * (1 - skylight) * e - heat[c]) * warm;
+        const float air = air_warm(c); if (kind_[c] == NONE) heat[c] = air; else if (kind_[c] >= WATER_) heat[c] = pond + 1.5f * power * a; else heat[c] += (air + gains[kind_[c]] * power * a - 10 * (1 - skylight) * e - heat[c]) * warm;
     }
 }
 EXPORT void sun_step(void) {

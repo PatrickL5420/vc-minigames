@@ -71,6 +71,43 @@ static void draw_trees(void) {
     }
 }
 
+/** For the water's colour: how much of it lies above each pixel, how far down the bed is, and how wide the water is there, and whether something floats on it. */
+static uint8_t path[CELLS * 4];
+EXPORT uint8_t* path_ptr(void) { return path; }
+static void reach(void) {
+    enum { AIR_, WET, IN_, BED }; static uint8_t is[CELLS], used[H]; static float up[W + 2], on[W + 2];
+    // Only the rows and columns that have water in or beside them.
+    uint8_t rows[H]; memset(rows, 0, sizeof rows); int x0 = W, x1 = 0;
+    for (int k = 0; k < d.n; k++) { const int x = d.x[k], y = clampi((int)d.y[k], 0, H - 1); rows[y] = 1; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    x0 = clampi(x0 - 5, 0, W); x1 = clampi(x1 + 6, 0, W); uint8_t live[H]; for (int y = 0; y < H; y++) { live[y] = 0; for (int k = -3; k <= 3; k++) if (y + k >= 0 && y + k < H && rows[y + k]) live[y] = 1; }
+    for (int y = 0; y < H; y++) { if (used[y]) memset(path + y * W * 4, 0, W * 4); used[y] = live[y]; if (!live[y]) memset(is + y * W, 0, W); }
+#define ROWS for (int y = 0; y < H; y++) if (live[y])
+    ROWS for (int c = y * W + x0; c < y * W + x1; c++) is[c] = (rock[c] && !own_tree[c]) || resting[c] ? BED : shown[c] > .5f ? WET : body_at[c] && !limb_at(c) ? IN_ : shown[c] > .1f && (img[c] || (y && is[c - W] == IN_)) ? WET : img[c] && y && is[c - W] == IN_ ? IN_ : AIR_; // it's thinner where things float in it
+    // A gap less than a pixel high, under something afloat or between grains on the bed, is full of water too.
+    ROWS if (y && y < H - 1) for (int c = y * W + (x0 ? x0 : 1); c < y * W + (x1 < W ? x1 : W - 1); c++) if (is[c] == AIR_ && !img[c] && is[c - W] != AIR_ && is[c + W] != AIR_ && (is[c - W] == WET || is[c + W] == WET || is[c - 1] == WET || is[c + 1] == WET)) { is[c] = WET; liquid[c * 4] = 255; }
+    ROWS for (int x = x0; x < x1;) {
+        int e = x; while (e < x1 && (is[y * W + e] == WET || is[y * W + e] == IN_)) e++;
+        const int wide = e - x > 63 ? 252 : (e - x) * 4; for (int q = x; q < e; q++) { // near the floor a pool narrows, but it's still the same pool
+            const int over = y ? path[((y - 1) * W + q) * 4 + 2] - 1 : 0; path[(y * W + q) * 4 + 2] = over > wide ? over : wide;
+        }
+        x = e == x ? e + 1 : e;
+    }
+    // Down from the surface, then up from the bed, spreading a little to the sides. What floats is passed through.
+    for (int way = 0; way < 2; way++) {
+        memset(up, 0, sizeof up); memset(on, 0, sizeof on);
+        for (int j = 0; j < H; j++) {
+            const int y = way ? H - 1 - j : j, e = y * W, back = way ? e + W : e - W; if (!live[y]) { memset(up, 0, sizeof up); continue; }
+            for (int x = x0; x < x1; x++) {
+                const uint8_t k = is[e + x]; if (k == AIR_ || k == BED || !j) { on[x + 1] = 0; continue; }
+                float t = 2 * up[x + 1], n = 2; if (x && (way || is[back + x - 1] != BED)) { t += up[x]; n++; } if (x < W - 1 && (way || is[back + x + 1] != BED)) { t += up[x + 2]; n++; }
+                const float v = on[x + 1] = t / n + (k == WET); path[(e + x) * 4 + way] = v > 127 ? 254 : v * 2;
+                if (!way) { const int b_ = back + x, o = is[b_] == AIR_ ? 0 : ((path[b_ * 4 + 3] * 2 + (x ? path[b_ * 4 - 1] : 0) + (x < W - 1 ? path[b_ * 4 + 7] : 0)) >> 2) - 18; path[(e + x) * 4 + 3] = k == IN_ ? 255 : o > 0 ? o : 0; }
+            }
+            memcpy(up, on, sizeof up);
+        }
+    }
+#undef ROWS
+}
 EXPORT void render(void) {
     memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     turn_++;
@@ -91,8 +128,9 @@ EXPORT void render(void) {
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
     for (int i = 0; i < g.n; i++) {
         const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
-        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(g.spare[i] * 60 + .5f) << 14; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
+        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(g.spare[i] * 60 + .5f) << 14 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
         uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i]));
+        if (g.silt[i] > .05f && m != soil) col = mix(col, shade(soil, vary(soil, g.shade[i]) * 1.15f), fminf(g.silt[i], 1) * .55f); // a skin of settled silt
         if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);
         key_[c] = key; img[c] = kept_[c] = col;
     }
@@ -150,4 +188,5 @@ EXPORT void render(void) {
         float full = thick[c] > 0 ? clampf(silt[c] / thick[c] * 3, 0, 1) : 0; cloudy[c] += (full - cloudy[c]) * .15f;
         liquid[c * 4 + 3] = clampf(img[c] ? damp[c] : cloudy[c], 0, 1) * 255;
     }
+    reach();
 }

@@ -12,5 +12,6 @@ EXPORT float* grains_x(void) { return g.x; }
 EXPORT float* grains_y(void) { return g.y; }
 EXPORT float* drops_x(void) { return d.x; }
 EXPORT float* drops_y(void) { return d.y; }
+EXPORT float* drops_silt(void) { return d.silt; }
 /** Average speed of the liquid, px/s. */
 EXPORT float liquid_speed(void) { float e = 0; for (int i = 0; i < d.n; i++) e += d.vx[i] * d.vx[i] + d.vy[i] * d.vy[i]; return d.n ? sqrtf(e / d.n) : 0; }
