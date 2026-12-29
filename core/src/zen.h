@@ -183,7 +183,7 @@ void damp_step(void);
 void damp_clear(void);
 void sun_step(void);
 void sun_clear(void);
-float dries(int c); // how fast a pixel dries where it is: 1 at 25 degrees
+float dries(int c); float sun_now(void); void sun_day(int n, const float* way, float* share); void light_sweep(float sx, float sy, const uint8_t* kind, const float* passes, int n, float* out); // how fast a pixel dries where it is: 1 at 25 degrees
 
 void solids_clear(void);
 void solids_raster(void);

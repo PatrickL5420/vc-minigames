@@ -5,7 +5,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 **Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
 
 - **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
-- **Things grow.** Sow seeds in damp soil and grass spreads; wild flowers come up in fields; trees grow by a published model of how real ones do, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
+- **Things grow.** Sow seeds in damp soil and grass spreads; wild flowers come up in fields; trees grow by a published model of how real ones do, turn to the light, grow round each other, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
 - **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil turns to mud that comes up in blobs, slumps and smears.
 - **Things rot.** Fallen twigs go first and thick wood becomes logs, where moss and mushrooms grow.
 
@@ -54,6 +54,7 @@ After changing `core/`, or anything the thread uses, run `npm run pack`. That ne
 - Water in sand and loam: van Genuchten curves with Carsel and Parrish's 1988 averages. One second is sixteen hours.
 - Mud: how strength falls with water is fitted to [measurements of Chengdu clay](https://www.frontiersin.org/articles/10.3389/fphy.2022.849633/full).
 - Wood gets weaker as it takes up water until its fibres are full, at about 30% ([Wood Handbook](https://issuu.com/nhla/docs/wood_handbook/104)). Keeping three fifths of its strength when wet is a round figure; it varies by species. That thin wood rots faster follows [Harmon and others, 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7227111); how much faster, and how long it takes here, are estimates.
+- Trees and light: directions and the sky's brightness follow [Pirk and others, 2012](https://cs.purdue.edu/homes/bbenes/papers/Pirk12ToG.pdf). Why shoots shorten with height and distance: [Ryan and others, 2006](https://research.fs.usda.gov/download/treesearch/61135.pdf). How much each kind turns to light, and how fast shoots shorten, were set by eye.
 - **Sun:** its path is worked out for late spring at 35° north. Its strength and colour come from how much air its light passes through, and drying from the vapour pressure of water at each surface's warmth. A day takes eight minutes and a night just under two.
 - Gravel, litter, and all colours are estimates.
 

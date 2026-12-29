@@ -155,7 +155,7 @@ One loop, with nothing scripted: the sun warms the ground, warm damp air rises a
 
 ### Trees and the sun
 
-Trees already gather light and avoid each other's shade, but only from straight above. This gives light a direction.
+Trees gather light from seven directions, weighted by how much of the day's light comes from each.
 
 - **Light at a bud:** the light from each part of the sky is added up, strongest around the sun, less whatever blocks it on the way. The same sum gives how much light there is and which way it mostly comes from. The method, including a sky that fades as cos² of the angle from its brightest point, is from Pirk and others, [Plastic Trees](https://cs.purdue.edu/homes/bbenes/papers/Pirk12ToG.pdf) (2012).
 - **The day's average, not the moment's.** A shoot follows where light comes from over a whole day. Otherwise every tree would swing about after the sun.
@@ -163,6 +163,8 @@ Trees already gather light and avoid each other's shade, but only from straight 
 - **Obstacles need no rule of their own.** A rock, bank or roof blocks light and takes up room, so buds beside it get less, and growth goes round or out from under. Move the rock and later growth fills the gap.
 - **Neighbours are the same:** each tree shades the other, so they grow apart, and branches left in the dark are shed.
 - **Gaps between crowns:** why some trees keep them [isn't settled](https://en.wikipedia.org/wiki/Crown_shyness), but there is evidence for branches knocking together in the wind, and wider gaps where trees sway further. Ours already sway, so shoot tips that keep knocking against a neighbour stop growing.
+
+**Getting old.** Trees don't stop at a set height. Water is pulled up from above, and both its weight and the length of its way, [in roots, stems and branches](https://research.fs.usda.gov/download/treesearch/61135.pdf), make it harder to bring to a shoot. How much this explains is still debated, but height growth does slow down as trees get taller, and it may be why [old crowns lose their leader and flatten](https://pmc.ncbi.nlm.nih.gov/articles/PMC8403963/). So here a shoot gets shorter the higher it is and the further its water has come. A branch that went a long way out stops lower than one in the middle, which rounds the crown. How strong each effect is was set by eye.
 
 **Keeping each kind recognisable.** The outline of a crown can come largely from the [balance between light and gravity](https://arxiv.org/pdf/1801.00964), so that balance is a fixed part of each kind, and the surroundings only push it so far:
 - Branching, spacing, leaves and height stay with the kind. Only direction and vigour answer to light.
@@ -396,13 +398,16 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] To decide: drag the sun with the hand to where you want it
 
 **Trees and the sun**
-- [ ] Light with a direction, averaged over a day, blocked by ground, stone, wood and other trees
-- [ ] New shoots turn towards it, by an amount set for each kind; old wood doesn't
-- [ ] Growing round obstacles and away from neighbours, and into gaps when they open
-- [ ] Shoot tips that knock against a neighbour stop growing
-- [ ] Limits that keep each kind recognisable, checked with one picture of all kinds in four places
-- [ ] Prune and Strip suggestions still make sense on leaning trees
-- [ ] Grass, moss and flowers use the same light
+- [x] Light with a direction, averaged over a day, blocked by ground, stone, wood and other trees
+- [x] New shoots turn towards it, by an amount set for each kind; old wood doesn't
+- [x] Growing round obstacles and away from neighbours, and into gaps when they open
+- [x] Shoot tips that knock against a neighbour stop growing
+- [x] Limits that keep each kind recognisable, checked with one picture of all kinds in four places
+- [x] Prune and Strip suggestions still make sense on leaning trees
+- [x] Grass, moss and flowers use the same light
+- [x] Leaves make almost as much of half the light as of all of it, and nothing at night
+- [x] Crowns that round off with age instead of stopping flat at one height
+- [ ] To agree: how strongly each kind leans to the light, and how rounded old crowns get
 
 **Air and water cycle**
 - [ ] Warmth and vapour carried by the air, instead of one shared amount for the whole world

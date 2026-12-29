@@ -12,7 +12,7 @@
 #include "zen.h"
 #include <stdlib.h>
 enum { EVERY = 8, MAX_TREES = 24, MAX_NODES = 5000, MAX_ROOTS = 900, MAX_BLADES = 3000, MAX_KINDS = 8, MAX_SEGS = 420, MAX_WOODY = 420 };
-enum { K_HEIGHT, K_LEAD, K_LEAD_OLD, K_VIGOUR, K_ANGLE, K_ANGLE_2, K_LIGHT, K_WANDER, K_UP, K_UP_1, K_UP_2, K_SHADE, K_CONE, K_BARE, K_SHED, K_PAIRS, K_SHOOT, K_LEAF_SIZE, K_LEAF_FILL, K_LEAF_DEEP, K_TWIG, K_PIPE, K_BACK, K_FALL, K_R, K_G, K_B, K_R2, K_G2, K_B2, K_COUNT };
+enum { K_HEIGHT, K_LEAD, K_LEAD_OLD, K_VIGOUR, K_ANGLE, K_ANGLE_2, K_LIGHT, K_WANDER, K_UP, K_UP_1, K_UP_2, K_SHADE, K_CONE, K_BARE, K_SHED, K_PAIRS, K_SHOOT, K_LEAF_SIZE, K_LEAF_FILL, K_LEAF_DEEP, K_TWIG, K_PIPE, K_BACK, K_FALL, K_SUN, K_LEAN, K_R, K_G, K_B, K_R2, K_G2, K_B2, K_COUNT };
 #define STEP_PX 2.f
 #define U (STEP_PX / 2.5f) // the distances below were found with steps of 2.5 pixels
 enum { SW = W / 2, SH = H / 2, SD = 52, SHADOW = 5 }; // the grid of shade: one box to each node's length
@@ -23,7 +23,7 @@ static uint8_t veg_tree[CELLS];
 static uint16_t veg_node[CELLS], own[CELLS];
 float rock_moss[CELLS];
 double carbon;                 // in the air, px of water by mass
-static float light[CELLS], sky[CELLS]; // light with and without the shade of plants
+static float light[CELLS]; static int shone; static void ways(void);
 static float kinds[MAX_KINDS][K_COUNT]; static int nkinds, tick;
 enum { F_STEM, F_ARCH, F_HEADS, F_GAP, F_FAN, F_SIZE, F_CUP, F_HANG, F_LEAVES, F_PETAL, F_MIDDLE = F_PETAL + 3, F_COUNT = F_MIDDLE + 3 };
 enum { GREENS = 8, FERN = GREENS, REED, LILY, WEED, MAX_WILD = 16 }; // kinds of wild plant from here on aren't meadow flowers: they're made of fronds
@@ -37,6 +37,7 @@ typedef struct {
     float q, qm, ql, lb, v, vl;         // light: all of it, from the stem beyond, from side branches, from its own side bud; what it's given to grow with
     float fx, fy;                       // where the main branch it's on leaves the trunk
     short parent, main, leaves, inner, size; // inner: how many nodes to its furthest twig
+    float path; uint8_t knock; // how far its water has come from the ground, and how much it's been knocking against another tree
     uint8_t order, dead, cut, made, kids, used, age, fine, wake, blunt; float set, wired; uint8_t jin; float ang, spin, lean, bx, by, bear, firm, hx, hy; float turn; // which way round its stem its side bud faces
 } Node;
 /* Pruning, as bonsai growers use it. The tip of a shoot holds back the buds behind it; cut it off and
@@ -60,7 +61,7 @@ EXPORT void set_kind(int k, int p, float v) { if (k >= 0 && k < MAX_KINDS && p >
 void plants_clear(void) {
     memset(trees, 0, sizeof trees); wire_.tree = -1; cut_tree = tip_tree = -1; ntip = 0; nblades = nfl = 0; tick = 0; carbon = 40000;
     memset(veg, 0, sizeof veg); memset(veg_tree, 0, sizeof veg_tree); memset(root_at, 0, sizeof root_at); memset(root_show, 0, sizeof root_show); memset(own_tree, 0, sizeof own_tree); memset(rock_moss, 0, sizeof rock_moss);
-    for (int c = 0; c < CELLS; c++) light[c] = sky[c] = 1;
+    for (int c = 0; c < CELLS; c++) light[c] = 1; ways(); shone = 0;
 }
 
 /* Growing and rotting: matter changing form. A quarter of a plant's weight is water. */
@@ -98,21 +99,17 @@ uint32_t plant_shade(int m, int tone, float dry) {
     return out;
 }
 
-// ---- Light: straight down, spreading a little, and dimmed by what's in the way.
+// ---- Light: what a pixel gets over a whole day, not at the moment, so nothing swings about after the sun. It comes from
+// seven directions, each with its share of the day, less what's in the way. One of them is brought up to date at a time.
+enum { WAYS = 7 }; static float way_x[WAYS], way_y[WAYS], way_w[WAYS], open_x, open_y;
+static void ways(void) { float a[WAYS]; for (int k = 0; k < WAYS; k++) { a[k] = (k - WAYS / 2) * .42f; way_x[k] = sinf(a[k]); way_y[k] = cosf(a[k]); } sun_day(WAYS, a, way_w); open_x = open_y = 0; for (int k = 0; k < WAYS; k++) { open_x += way_w[k] * way_x[k]; open_y += way_w[k] * way_y[k]; } const float l = hypotf(open_x, open_y); open_x /= l; open_y /= l; }
 static void shine(void) {
-    static float row[W + 2]; for (int x = 0; x < W + 2; x++) row[x] = 1;
-    for (int x = 0; x < W; x++) { float k = 1; for (int c = x; c < CELLS; c += W) { sky[c] = k; if ((rock[c] && rock[c] != timber) || (resting[c] && !litter_at(c)) || (body_at[c] && !b[body_at[c] - 1].tree)) k = 0; else if (k < 1) k += .02f; } }
-    for (int y = 0; y < H; y++) {
-        for (int x = 0; x < W; x++) {
-            int c = y * W + x; float s = row[x] * .22f + row[x + 1] * .56f + row[x + 2] * .22f;
-            light[c] = s;
-        }
-        for (int x = 0; x < W; x++) {
-            int c = y * W + x; float k = 1; if (rock[c]) k = own_tree[c] ? .985f : 0; else if (resting[c]) k = litter_at(c) ? .8f : 0; else if (body_at[c]) k = b[body_at[c] - 1].tree ? .985f : 0; if (k > 0 && veg[c] == leafy) k *= .98f; // light passes in front of a crown and behind it too
-            row[x + 1] = light[c] * k;
-        }
-        row[0] = row[1]; row[W + 1] = row[W];
-    }
+    enum { AIR, SOLID, LITTER, STEM, LEAVES }; static const float P[] = { 1, 0, .8f, .985f, .982f }; // light passes in front of a crown and behind it too
+    static uint8_t what[CELLS]; static float one[CELLS], sum[CELLS];
+    for (int c = 0; c < CELLS; c++) what[c] = rock[c] ? own_tree[c] ? STEM : SOLID : resting[c] ? litter_at(c) ? LITTER : SOLID : body_at[c] ? b[body_at[c] - 1].tree ? STEM : SOLID : veg[c] == leafy ? LEAVES : AIR;
+    light_sweep(way_x[shone], -way_y[shone], what, P, 5, one); const float w = way_w[shone]; if (!shone) memset(sum, 0, sizeof sum);
+    for (int c = 0; c < CELLS; c++) sum[c] += one[c] * w;
+    if (++shone == WAYS) { shone = 0; memcpy(light, sum, sizeof light); }
 }
 
 // ---- Grass.
@@ -283,7 +280,7 @@ static int node_new(Tree* t, int parent, float dx, float dy, float dz, int order
     float l = sqrtf(dx * dx + dy * dy + dz * dz); if (l < 1e-3f) return -1;
     const Node* p = &t->node[parent]; Node* o = &t->node[t->n]; memset(o, 0, sizeof *o);
     const float step = STEP_PX * (1 - .07f * p->fine); // refined shoots are shorter between leaves
-    o->dx = dx / l; o->dy = dy / l; o->dz = dz / l; o->z = p->z + o->dz * step; o->x = p->x + o->dx * step; o->y = p->y + o->dy * step; o->parent = parent; o->order = order; o->main = -1; o->want = t->p[K_TWIG]; o->fine = p->fine; o->turn = p->turn + 2.4f; // leaves and buds go round by the golden angle
+    o->dx = dx / l; o->dy = dy / l; o->dz = dz / l; o->z = p->z + o->dz * step; o->path = p->path + step; o->x = p->x + o->dx * step; o->y = p->y + o->dy * step; o->parent = parent; o->order = order; o->main = -1; o->want = t->p[K_TWIG]; o->fine = p->fine; o->turn = p->turn + 2.4f; // leaves and buds go round by the golden angle
     if (o->x < 3 || o->x > W - 3 || o->y < 4 || fabsf(o->z) > SD * STEP_PX / 2 - 3) return -1;
     if (order == 1 && p->order == 0) { o->fx = p->x; o->fy = p->y; } else { o->fx = p->fx; o->fy = p->fy; }
     return t->n++;
@@ -353,9 +350,36 @@ static void shadows(int near_) {
         }
     }
 }
+/** What a leaf makes of its light: it levels off well below full sun, so half the light is much more than half as good. */
+static inline float use_of(float l) { return l * 1.35f / (l + .35f); }
+/* What reaches each place round a tree over a day, past ground, stone, timber and other trees, and which way most of it
+ * comes from. The tree's own shade is the business of shadows(). */
+enum { DW = 130 }; static struct { float sum, x, y; } day[SH][DW]; static int day_x;
+static void daylight(int ti) {
+    static float open_[SH][DW], in[SH][DW], out[SH + 1][DW + 2]; day_x = clampi((int)(trees[ti].base % W / STEP_PX) - DW / 2, 0, SW - DW);
+    for (int y = 0; y < SH; y++) for (int x = 0; x < DW; x++) { float k = 1; for (int q = 0; q < 4; q++) { const int c = (y * 2 + (q >> 1)) * W + (x + day_x) * 2 + (q & 1); if (own_tree[c] && rock[c]) k -= own_tree[c] == ti + 1 ? 0 : .05f; else if (rock[c] || (resting[c] && !litter_at(c)) || (body_at[c] && !b[body_at[c] - 1].tree)) k -= .25f; else if (veg[c] == leafy && veg_tree[c] != ti + 1) k -= .009f; } open_[y][x] = k; }
+    memset(day, 0, sizeof day);
+    for (int w = 0; w < WAYS; w++) {
+        const float vx = way_x[w], vy = way_y[w], ax = fabsf(vx);
+        if (vy >= ax) { const float k = ax / vy; const int s = vx > 0 ? 1 : -1; for (int x = 0; x < DW + 2; x++) out[0][x] = 1;
+            for (int y = 0; y < SH; y++) { const float *a = out[y]; for (int x = 0; x < DW; x++) { in[y][x] = a[x + 1] + (a[x + 1 + s] - a[x + 1]) * k; out[y + 1][x + 1] = in[y][x] * open_[y][x]; } out[y + 1][0] = out[y + 1][1]; out[y + 1][DW + 1] = out[y + 1][DW]; }
+        } else { const float k = vy / ax; const int s = vx > 0 ? -1 : 1, from = vx > 0 ? DW - 1 : 0; static float col[SH + 1], next[SH + 1]; col[0] = next[0] = 1; for (int y = 0; y < SH; y++) col[y + 1] = col[y] * open_[y][from];
+            for (int n = 0, x = from; n < DW; n++, x += s) { for (int y = 0; y < SH; y++) { in[y][x] = col[y + 1] + (col[y] - col[y + 1]) * k; next[y + 1] = in[y][x] * open_[y][x]; } memcpy(col, next, sizeof col); }
+        }
+        for (int y = 0; y < SH; y++) for (int x = 0; x < DW; x++) { const float l = in[y][x] * way_w[w]; day[y][x].sum += l; day[y][x].x += l * vx; day[y][x].y += l * vy; }
+    }
+}
+#define DAY_AT(X, Y) day[clampi((Y) / STEP_PX, 0, SH - 1)][clampi((int)((X) / STEP_PX) - day_x, 0, DW - 1)]
+/* Why trees stop getting taller. Water is pulled up from above, and both its weight and the length of the way it comes
+ * leave less push for a new shoot to stretch with. So shoots get shorter little by little, not all at one height, and a branch
+ * that has gone a long way out stops lower than one near the middle: old crowns round off. 0 to 1. */
+static float stretch(const Tree* t, const Node* o) {
+    const float h = t->base / W + 1 - o->y, s = (h + 1.15f * fmaxf(o->path - h, 0)) / (t->p[K_HEIGHT] * (1.95f + .16f * sinf(o->fx * 3.3f + o->fy * 7.1f))), f = clampf((1 - s) * 2.2f, 0, 1);
+    return t->hurt > 0 ? fmaxf(f, .85f * clampf((1.05f - s) * 4, 0, 1)) : f;
+}
 static float bright(const Tree* t, float x, float y, float z) {
     if (x < 2.5f || x >= W - 2.5f || fabsf(z) >= SD * STEP_PX / 2) return 0; if (y < 0) return 1; if (y >= H) return 0;
-    return fmaxf(1 - dark[(int)(z / STEP_PX + SD / 2)][(int)(y / STEP_PX)][(int)(x / STEP_PX)] + t->p[K_SHADE], 0) * sky[(int)y * W + (int)x];
+    return fmaxf(1 - dark[(int)(z / STEP_PX + SD / 2)][(int)(y / STEP_PX)][(int)(x / STEP_PX)] + t->p[K_SHADE], 0) * use_of(DAY_AT(x, y).sum);
 }
 /** A direction leaning `a` away from a stem, `turn` of the way round it. */
 static void aside(const Node* o, float a, float turn, float* x, float* y, float* z) {
@@ -372,12 +396,17 @@ static void lose(Tree* t, int k) { // a node and everything beyond it
 /** A bud opens into a few nodes, turning a little with each. */
 static void shoot(Tree* t, int k, float dx, float dy, float dz, int order, float v, int lateral, float topy) {
     const float* p = t->p; int m = (int)(v + rndf() * .5f), most = clampi((lateral ? 2 : (int)p[K_SHOOT]) - t->node[k].fine / 3, 1, 9); if (m > most) m = most;
+    m = m * stretch(t, &t->node[k]) + rndf();
     for (int q = 0; q < m; q++) {
         float x = t->node[k].x, y = t->node[k].y, z = t->node[k].z, l = p[K_LIGHT], w = p[K_WANDER];
         const float e4 = 4 * U; float gx = bright(t, x + e4, y - U, z) - bright(t, x - e4, y - U, z), gz = bright(t, x, y - U, z + e4) - bright(t, x, y - U, z - e4), gy = bright(t, x, y - e4, z) - bright(t, x, y + e4, z);
         float up = order == 0 ? p[K_UP] : order == 1 ? p[K_UP_1] : p[K_UP_2], lean = order == 0 ? .004f / U : 0;
-        int c = node_new(t, k, dx + (rndf() - .5f) * 2 * w + gx * l + (t->node[0].x - x) * lean, dy + (rndf() - .5f) * w - gy * l * .6f - up, dz + (rndf() - .5f) * 2 * w + gz * l - z * lean, order); if (c < 0) return;
-        const Node* o = &t->node[c]; int ok = (!order || o->y < t->base / W - 3) && t->base / W + 1 - o->y < p[K_HEIGHT] * 1.04f; // water can only be lifted so high
+        /* It turns to where most light comes from, by an amount that belongs to its kind. How much its kind rises was found
+         * in the open, so only the difference from an open sky counts upwards. A trunk leans so far and no further. */
+        const float ex = DAY_AT(x, y).x, ey = DAY_AT(x, y).y, el = hypotf(ex, ey), sun = el > .02f ? p[K_SUN] : 0, tx = el > .02f ? ex / el : 0, ty = el > .02f ? ey / el - open_y : 0;
+        if (!order) { const float off = fabsf(x - t->node[0].x) / fmaxf(t->base / W + 1 - y, 6); lean += .03f * clampf(off / p[K_LEAN] - .6f, 0, 1); up *= 1 + clampf(off / p[K_LEAN], 0, 1.5f); }
+        int c = node_new(t, k, dx + (rndf() - .5f) * 2 * w + gx * l + (t->node[0].x - x) * lean + tx * sun, dy + (rndf() - .5f) * w - gy * l * .6f - up - ty * sun, dz + (rndf() - .5f) * 2 * w + gz * l - z * lean, order); if (c < 0) return;
+        const Node* o = &t->node[c]; int ok = !order || o->y < t->base / W - 3;
         // The leading shoot holds back the branches below it: how far they may reach grows with how far down they are.
         if (order && p[K_CONE] > 0 && hypotf(o->x - o->fx, o->z) > fmaxf(4 * U, p[K_CONE] * (o->fy - topy) + 2 * U)) ok = 0;
         for (int e = 1; e < c && ok && order; e++) if (e != k && !t->node[e].dead && fabsf(t->node[e].x - o->x) < 2.1f * U && fabsf(t->node[e].y - o->y) < 2.1f * U && fabsf(t->node[e].z - o->z) < 2.1f * U) ok = 0;
@@ -395,8 +424,8 @@ static void girth(Tree* t) {
 static int branch_off(int ti, int k);
 /** One season: light flows down the tree as sugar, and is shared out again among the buds. */
 static void season(int ti) {
-    Tree* t = &trees[ti]; const float* p = t->p; shadows(t->base % W); girth(t); t->seasons++;
-    float lead = p[K_LEAD] + (p[K_LEAD_OLD] - p[K_LEAD]) * clampf(t->seasons / 16.f, 0, 1), topy = H, top = H; int was = t->n; const float foot = t->base / W + 1;
+    Tree* t = &trees[ti]; const float* p = t->p; shadows(t->base % W); daylight(ti); girth(t); t->seasons++;
+    float lead = p[K_LEAD] + (p[K_LEAD_OLD] - p[K_LEAD]) * fmaxf(clampf(t->seasons / 16.f, 0, 1), t->ripe > 0 ? 1 - t->ripe : 0), topy = H, top = H; int was = t->n; const float foot = t->base / W + 1;
     for (int k = 0; k < t->n; k++) { Node* o = &t->node[k]; o->qm = o->ql = 0; o->size = 1; o->lb = 0; if (!o->order && o->y < topy) topy = o->y; if (o->y < top) top = o->y; }
     float tall = (foot - top) / p[K_HEIGHT], vig = clampf(1 - tall * tall * tall * tall, 0, 1); // the higher, the harder it is to lift water
     if (t->ripe <= 0) t->ripe = 1; const float ripe = t->ripe = fmaxf(fminf(t->ripe, vig), .02f); // an old tree cut short is still old: it doesn't start shedding like a sapling
@@ -423,7 +452,7 @@ static void season(int ti) {
         int from = t->n; shoot(t, k, x, y, z, lead_ ? o->order : clampi(o->order + 1, 0, 5), 1.6f, !lead_, topy); if (t->n > from) { if (!lead_) o->wake = 0; }
     }
     for (int k = 0; k < was; k++) {
-        Node* o = &t->node[k]; if (o->age < 250) o->age++; float v = o->v * (o->order ? 1 : vig);
+        Node* o = &t->node[k]; if (o->age < 250) o->age++; float v = o->knock > 40 ? 0 : o->v; // knocking against another tree wears its buds away
         if (o->main < 0 && !o->blunt && !o->jin && k && v >= .5f) shoot(t, k, o->dx, o->dy, o->dz, o->order, v, 0, topy);
         if (o->lb > 0 && o->vl >= .75f) for (int two = 0; two <= (p[K_PAIRS] > 0 && !o->order); two++) {
             float a = p[o->order ? K_ANGLE_2 : K_ANGLE] * (.8f + rndf() * .4f), x, y, z; aside(o, a, o->turn + two * 3.1416f, &x, &y, &z);
@@ -1035,12 +1064,16 @@ static void grow(int ti) {
     if (!held || t->nroots < (need > 14 ? 14 : need)) { wake(ti, 0); return; }
     if (t->dirty || t->hit > 0) { wake(ti, 1); return; }
     float breath = fminf(t->sap, t->leaves * .00005f * dt); t->sap -= breath; vapour += breath;
-    int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .13f + 2) * dt, 90); else if (t->sugar < 5) t->sugar += .6f * dt; // reserves in its wood, enough for roots to go on looking for water
+    int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .13f * sun_now() + 2) * dt, 90); else if (t->sugar < 5) t->sugar += .6f * dt; // reserves in its wood, enough for roots to go on looking for water
     woody_step(ti);
     // Unfinished wood first, then new growth, thicker branches and leaves.
     if (!(rnd() & 3)) girth(t);
     int todo = 1 + (t->sugar > 6) + (t->sugar > 12) + (t->sugar > 18) + (t->sugar > 24) + (t->sugar > 30) + (int)fmaxf(t->sugar - 34, 0) / 5, raw = 0;
-    for (int k = 1; k < t->n; k++) raw += !t->node[k].made && !t->node[k].dead;
+    for (int k = 1; k < t->n; k++) {
+        Node* o = &t->node[k]; raw += !o->made && !o->dead; if (o->main >= 0 || o->dead || !o->made) continue;
+        const int x = clampi(o->x + o->bx * 1.5f, 1, W - 2), y = clampi(o->y + o->by * 1.5f, 1, H - 2); int hit = 0; for (int v = -W; v <= W; v += W) for (int u = -1; u <= 1; u++) { const int c = y * W + x + v + u; hit |= veg_tree[c] && veg[c] && veg_tree[c] != ti + 1; }
+        if (hit) o->knock = clampi(o->knock + 3, 0, 120); else if (o->knock) o->knock--;
+    }
     for (int k = 1; k < t->n && todo > 0; k++) if (!t->node[k].made && !t->node[k].dead && t->node[t->node[k].parent].made) {
         int c[16], n = spine(t, k, c), all = 1;
         for (int q = 0; q < n; q++) if (wood_at(ti, c[q])) { if (t->node[own[c[q]]].z < t->node[k].z - .6f) mark_wood(t, k, c[q]); } else { int r = in_world(c[q] % W, c[q] / W) ? lay(ti, k, c[q]) : -1; todo--; all = 0; if (r < 0 && (t->node[k].main >= 0 || t->node[k].kids)) t->node[k].made = 1; /* a gap in an old branch, with something in the way */ else if (r < 0) { lose(t, k); t->shed = 1; } break; }
@@ -1092,7 +1125,7 @@ static void foliage(void) {
     for (int i = 0; i < MAX_TREES; i++) trees[i].lit = 0;
     for (int c = (tick >> 4 & 7); c < CELLS; c += 8) if (own_tree[c] && rock[c] == timber && rock_shade[c] < 200) { const int is = rock_shade[c], to = wood_tone(&trees[own_tree[c] - 1], own[c], c); rock_shade[c] = to > is + 3 ? is + 3 : to < is - 3 ? is - 3 : to; }
     for (int c = 0; c < CELLS; c++) if (veg[c] && veg_tree[c]) {
-        Tree* t = &trees[veg_tree[c] - 1]; t->lit += light[c]; int d0 = veg_dry[c];
+        Tree* t = &trees[veg_tree[c] - 1]; t->lit += use_of(light[c]); int d0 = veg_dry[c];
         int bad = t->sap < .1f || light[c] < .03f || (rock[c] && !own_tree[c]) || resting[c];
         const Node* o = &t->node[veg_node[c]]; if ((rnd() & 7) == 0) { const int is = veg_tone[c] & 31, to = leaf_tone(o, c % W, c / W); if (to != is) veg_tone[c] += to > is ? 1 : -1; } // the crown grows, and what was lit is shaded
         if (o->jin && (rnd() & 3) == 0) { leaf_off(c, 1); continue; }
