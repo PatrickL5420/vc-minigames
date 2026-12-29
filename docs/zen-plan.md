@@ -30,6 +30,7 @@ What that means in practice:
 - Leaves and grass shade the ground and weigh something, but loose matter passes through them.
 - What falls from a tree slips past its branches in small jumps, because the grid itself has no depth.
 - Roots and moss are finer than a pixel: they drink, hold and spread, but aren't weighed.
+- The sky is a miniature: real rules and proportions, not real sizes.
 - Chemistry is limited to what the materials list describes.
 - Glow, shading and sound are not matter, but they are always worked out from the matter's real state.
 
@@ -136,6 +137,97 @@ You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed
 - **Stone** breaks into blocks you can stack. **Mud** seals gaps and stiffens as it dries.
 
 Dams, rafts, bridges, roofs and chutes aren't features. They're just what these rules allow.
+
+## Sun, air and weather
+
+One loop, with nothing scripted: the sun warms the ground, warm damp air rises and cools, cloud forms, rain falls, the ground dries, and round again. Trees follow the same light that casts the shadows.
+
+### The sun
+
+- **It's really there:** a disc that crosses the sky slowly, low and warm at the ends of the day, high and pale in the middle. Dusk and night are short and soft, never too dark to garden by.
+- **It has its own pace.** Soil runs at sixteen hours a second, which would make a day flash past in a second and a half. A day takes minutes instead. How many is to be tried and agreed.
+- **It leans to one side,** as it does anywhere outside the tropics, so one side of the garden is a little sunnier. Damp, moss and growth follow from that.
+- **Shadows are the light that didn't get through.** Each step, light is swept across the whole grid along the sun's direction, one row handing on to the next. Stone, soil and wood stop it, leaves and cloud let part of it through, and water dims it with depth. That is one pass over the grid, not a ray for every pixel.
+- **Light from the whole sky fills the shadows,** so they stay soft and nothing goes black. Under a cloud only that light is left.
+- **One light for everything:** what you see, what plants live on, what dries the soil, and what warms the air.
+- **Basic for now:** plain, soft-edged shade. Colour of light, glow and finer shadows belong to step 7.
+
+### Trees and the sun
+
+Trees already gather light and avoid each other's shade, but only from straight above. This gives light a direction.
+
+- **Light at a bud:** the light from each part of the sky is added up, strongest around the sun, less whatever blocks it on the way. The same sum gives how much light there is and which way it mostly comes from. The method, including a sky that fades as cos² of the angle from its brightest point, is from Pirk and others, [Plastic Trees](https://cs.purdue.edu/homes/bbenes/papers/Pirk12ToG.pdf) (2012).
+- **The day's average, not the moment's.** A shoot follows where light comes from over a whole day. Otherwise every tree would swing about after the sun.
+- **Each new piece** points in a mix of three directions: the one its bud had, the way to the light, and up or down as its kind prefers. That is the model the trees [already use](https://www.algorithmicbotany.org/papers/selforg.sig2009.html). The three trees tested in Plastic Trees have pulls of 0.03 to 0.45 for light and 0.12 to 0.44 for gravity. Ours start in that range, one pair for each kind.
+- **Obstacles need no rule of their own.** A rock, bank or roof blocks light and takes up room, so buds beside it get less, and growth goes round or out from under. Move the rock and later growth fills the gap.
+- **Neighbours are the same:** each tree shades the other, so they grow apart, and branches left in the dark are shed.
+- **Gaps between crowns:** why some trees keep them [isn't settled](https://en.wikipedia.org/wiki/Crown_shyness), but there is evidence for branches knocking together in the wind, and wider gaps where trees sway further. Ours already sway, so shoot tips that keep knocking against a neighbour stop growing.
+
+**Keeping each kind recognisable.** The outline of a crown can come largely from the [balance between light and gravity](https://arxiv.org/pdf/1801.00964), so that balance is a fixed part of each kind, and the surroundings only push it so far:
+- Branching, spacing, leaves and height stay with the kind. Only direction and vigour answer to light.
+- Only young, thin shoots turn. Old wood keeps its shape.
+- A trunk leans only up to a limit set for its kind, and its upward pull grows as it leans.
+- Checked with one picture: each kind in the open, by a wall, under a ledge and beside a neighbour. All four should be the same kind of tree at a glance.
+
+### Air with warmth and water in it
+
+The air that already moves gains three things carried along with it: warmth, vapour and cloud water. The method is Harris, [Real-Time Cloud Simulation and Rendering](https://techreports.cs.unc.edu/papers/03-040.pdf) (2003), whose flat version ran on a 128 × 128 grid. Each step:
+
+1. The air carries its warmth, vapour, cloud and own movement along.
+2. Warm air and vapour lift it. The weight of cloud water pulls it down.
+3. Small curls that a coarse grid smooths away are put back (vorticity confinement), which keeps clouds puffy.
+4. Vapour beyond what the air can hold becomes cloud. Where there's room, cloud turns back to vapour.
+5. Condensing gives off heat, which pushes the cloud higher. Evaporating takes it back.
+6. As much air flows out of every box as into it.
+
+| Real values to start from | |
+|---|---|
+| Vapour the air can hold | 380.16 / p × exp(17.67 T / (T + 243.5)), T in °C, p in Pa |
+| Heat from condensing | 2.5 million J per kg |
+| Rising air cools | 9.8 °C per km until cloud forms, then more slowly |
+| Still air cools with height | about 6.5 °C per km on average |
+| Height of a cloud's base | 125 m for each °C between the air's temperature and its dew point |
+
+**The sky is a miniature.** Fair-weather cloud sits 1 to 2 km up and the garden's sky is about 20 m at the garden's scale. So the sky gets its own scale: heights, cooling and speeds are shrunk together, and each pixel of cloud stands for more water than it would really hold. The rules and the proportions are real; the sizes aren't.
+
+**Nothing appears or vanishes.** The air's water comes from the pond, soil and leaves, and rain gives it back. The sky goes on past both edges of the window and joins up out of sight, so a cloud that drifts off is still counted and can return. The same gatekeeper checks the total.
+
+### Clouds
+
+They should look like real ones because they form like real ones. No cloud pictures, and no noise shaped like clouds.
+
+| You'd see | Because |
+|---|---|
+| **Flat bases, all at one level** | Air from the same ground reaches its dew point at the same height |
+| **Bulging, cauliflower tops** | Condensing gives off heat, so the middle keeps rising and curls over |
+| **Ragged, dissolving edges** | Dry air mixes in, and cloud there turns back to vapour |
+| **Growing, leaning, fading** | Each lives on the warm air under it, and higher wind pushes its top along |
+| **Small fair-weather clouds or towers** | How much warm damp air there is, and how high a lid of warmer air lies |
+| **A flat grey layer** | Damp air spreading out under a low lid, with little sun on the ground |
+| **Mist in hollows and over water at dawn** | Ground cools at night and the air next to it reaches its dew point |
+
+- **Shading:** sunlight is dimmed on its way through the cloud, so the sunny side is bright and the base is grey. Cloud drops send most light onwards, so thin edges in front of the sun glow. Harris's shortcut for that is the starting point.
+- **On the pixel grid,** in a few soft tones, slow and quiet. The first try is boxes of air 2 pixels wide in the sky, against 4 for the wind now, as 4 may look blocky.
+- **They cast shadows** that drift over the garden, cool the ground, and slow what feeds them.
+- **Agreed with you before it's finished:** screenshots beside photographs of the real thing, for fair-weather cloud, grey layer, rain cloud and mist.
+
+### Rain
+
+Cloud becomes rain in the standard way (Kessler's scheme, as [written out here](https://erf-pkj.readthedocs.io/en/latest/theory/Microphysics.html)):
+
+- **Starting:** droplets merge once there's more than 1 g of cloud water per kg of air, at 0.001 of the excess each second. So thin cloud never rains.
+- **Growing:** falling drops sweep up cloud on the way: 2.2 × cloud × rain^0.875.
+- **Falling:** heavier rain falls faster, up to about 10 m a second, and drags air down with it.
+- **Drying:** in dry air below the cloud, rain shrinks and cools the air. Light rain may never land.
+- **Landing:** it becomes the same water as in the pond. It wets leaves and drips from them, soaks in, runs off, pools, and rings the pond.
+- **After:** the ground dries, vapour rises again, and mist can form where it's cool.
+- Those rates are per real second in a full-sized sky, so they're sped up to fit the miniature one, all by the same amount.
+
+Rain here is gentle and passes. Thunderstorms aren't planned, though a tall cloud in very damp air should still behave like one. Cold clouds and snow would follow the same rules with ice added, as in [Thunderscapes](https://arxiv.org/pdf/2412.00703) (2025).
+
+### What it may cost
+
+A step takes about 5 ms at rest and 10 ms in a busy scene, out of 16.7. Sun, air and cloud together get **2 ms**. Weather changes slowly, so cloud can be worked out on every third or fourth step and drawn smoothly between. If it's still too much, the sky gets coarser before anything in the garden does.
 
 ## The slow world
 
@@ -286,12 +378,45 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
 - [x] The hand's wind follows close behind the cursor: a breeze from a slow hand, a gust from a fast one
 - [x] Every branch moves by itself: jointed pieces with weight, stiffness from the load they grew to carry, the wind where they are, and knocks from falling water. Wood thickens as it's loaded, so growing branches don't droop; take weight off and they spring up
-- [ ] Wet leaves and lying snow weigh branches down
 - [ ] Wind of its own: soft breezes and the odd gust that come and go, using the same air
 - [ ] Air pushed by falling and moving solids
-- [ ] Moisture carried by the air instead of one shared amount
-- [ ] Warmth from the sun, mist, gentle rain, dew
 - [ ] Falling things slowed by the air
+
+**The sun**
+- [ ] A sun that crosses the sky, with soft dawn, dusk and night, at a pace to agree
+- [ ] Shadows from everything: ground, stone, wood, leaves, floating things, and dimming under water
+- [ ] Light from the whole sky, so shade is soft
+- [ ] Sunlight warms and dries what it falls on, and shade stays damp
+- [ ] To decide: drag the sun with the hand to where you want it
+
+**Trees and the sun**
+- [ ] Light with a direction, averaged over a day, blocked by ground, stone, wood and other trees
+- [ ] New shoots turn towards it, by an amount set for each kind; old wood doesn't
+- [ ] Growing round obstacles and away from neighbours, and into gaps when they open
+- [ ] Shoot tips that knock against a neighbour stop growing
+- [ ] Limits that keep each kind recognisable, checked with one picture of all kinds in four places
+- [ ] Prune and Strip suggestions still make sense on leaning trees
+- [ ] Grass, moss and flowers use the same light
+
+**Air and water cycle**
+- [ ] Warmth and vapour carried by the air, instead of one shared amount for the whole world
+- [ ] Vapour from open water, soil and leaves; dew and mist where air is cooled
+- [ ] Rising warm air, cooling with height, with a lid of warmer air above
+- [ ] The total of water in ground, pond, plants and sky checked in the tests that already run
+
+**Clouds**
+- [ ] Cloud that forms, rises, mixes and fades by the steps above
+- [ ] Sky that goes on past the window's edges
+- [ ] Flat bases, bulging tops and ragged edges, with fair-weather cloud, grey layer and mist all from the same rules
+- [ ] Shaded by the sun, and casting shadows on the garden
+- [ ] Screenshots beside photographs, for you to approve
+
+**Rain**
+- [ ] Rain that starts, grows, falls and dries by the published rates, and lands as ordinary water
+- [ ] Rings and splashes on water, drips from leaves, run-off
+- [ ] Wet leaves weigh branches down
+- [ ] Later, if you want winter: snow, and lying snow that weighs branches down
+- [ ] Speed check: sun, air and cloud within 2 ms a step
 
 ### 5. Major water pass
 - [ ] Colour: depth, clarity, reflected light, taken from what's really in the water
@@ -345,7 +470,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] **Water:** joined up with the water pass above, so it belongs to the same palette
 
 **Light and sound**
-- [ ] Soft light and shadow, time of day
+- [ ] Richer light and shadow, building on the basic sun from step 4: colour through the day, glow, finer shadows and clouds
 - [ ] Quiet sounds made from what's happening, off by default
 
 ### 8. Discord
@@ -372,6 +497,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 | Moving grains cost too much | Done in stage 1: they're cheap on the grid |
 | Joining water, grains and solids causes leaks or jitter | The core of stage 1, with its own tests |
 | Emergent worlds misbehave in odd ways | Mass checks, repeatable runs, and playing it |
+| Clouds look like boxes or smoke, or cost too much | Try the cloud on its own first, beside photographs, before joining it to the garden |
+| Leaning towards light spoils the trees | Limits for each kind, and one comparison picture |
 | Strict realism is dull | Tune strengths and speeds for feel, never the mass rules |
 | Uses too much processor in calls | Sleeping, lower detail, measured on your PC |
 | It's a large project | Every stage is playable, so you can stop at any point |
