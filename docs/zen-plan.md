@@ -209,7 +209,7 @@ They should look like real ones because they form like real ones. No cloud pictu
 | **A flat grey layer** | Damp air spreading out under a low lid, with little sun on the ground |
 | **Mist in hollows and over water at dawn** | Ground cools at night and the air next to it reaches its dew point |
 
-- **Shading:** sunlight is dimmed on its way through the cloud, so the sunny side is bright and the base is grey. Cloud drops send most light onwards, so thin edges in front of the sun glow. Harris's shortcut for that is the starting point.
+- **Shading:** sunlight is dimmed on its way through the cloud, so the side facing the sun is bright and the base a little greyer. Cloud drops send most light onwards, so thin edges in front of the sun glow. Harris's shortcut for that is the starting point.
 - **On the pixel grid,** in a few soft tones, slow and quiet. The first try is boxes of air 2 pixels wide in the sky, against 4 for the wind now, as 4 may look blocky.
 - **They cast shadows** that drift over the garden, cool the ground, and slow what feeds them.
 - **Agreed with you before it's finished:** screenshots beside photographs of the real thing, for fair-weather cloud, grey layer, rain cloud and mist.
@@ -433,7 +433,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Flat bases, bulging tops and ragged edges, with fair-weather cloud, grey layer and mist all from the same rules
 - [ ] Shaded by the sun, and casting shadows on the garden
 - [x] Clouds on their own first, away from the garden: fair-weather cloud, grey layer, rain cloud and mist, all from the same rules (`mockup/clouds`)
-- [ ] Screenshots beside photographs, for you to approve (third set shown: soft and see-through, not solid)
+- [ ] Screenshots beside photographs, for you to approve (fourth set shown: lit by the garden's sun at any hour, with brighter undersides)
 - [ ] Once approved: the same into the garden's air, on 2 px boxes and fast enough
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides
@@ -441,6 +441,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - Air from in front and behind, which a flat sky hasn't got, mixes into whatever isn't rising, so old cloud wears away
   - Softness: a cloud has no surface, so it's drawn as a volume that light passes through, never as a lit shell (Harris, section 1.1.3). Ragged puffs drift with the air at different depths, so edges are feathered and thin parts are see-through. The puffs are for drawing only; where there's cloud is always worked out by the air
   - Light inside: sunlight fades on its way in. Light scattered many times still gets deep, by [Wrenninge's method](https://blog.selfshadow.com/publications/s2020-shading-course/hillaire/s2020_pbs_hillaire_slides.pdf), and spreads sideways into the shade
+  - Undersides: through a thick cloud, light falls off as 1 / (1.07 + 0.11 × thickness), far more slowly than ordinary fading ([Kokhanovsky and others](https://www.iup.uni-bremen.de/eng/downloads/3josaa20052419.pdf)). They also get light back from the ground ([Frostbite's clouds](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016_pbs_frostbite_sky_clouds.pdf), section 5.5.1). In the photographs, undersides are 0.86 to 0.95 as bright as tops; ours were 0.74 to 0.80 and are now 0.91 to 0.94
+  - The sun: clouds use the garden's own sun, its place and its colour. Each is brightest on the side facing the disc, so a low sun lights them from below. High up they catch the light a little before sunrise and after sunset
 
 **Rain**
 - [ ] Rain that starts, grows, falls and dries by the published rates, and lands as ordinary water
