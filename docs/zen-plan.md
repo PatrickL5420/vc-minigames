@@ -221,11 +221,11 @@ They should look like real ones because they form like real ones. No cloud pictu
 
 ### Rain
 
-Cloud becomes rain in the standard way (Kessler's scheme, as [written out here](https://erf-pkj.readthedocs.io/en/latest/theory/Microphysics.html)):
+Cloud becomes rain much as in Kessler's scheme ([written out here](https://erf-pkj.readthedocs.io/en/latest/theory/Microphysics.html)), but with real drops:
 
-- **Starting:** droplets merge once there's more than 1 g of cloud water per kg of air, at 0.001 of the excess each second. So thin cloud never rains.
-- **Growing:** falling drops sweep up cloud on the way: 2.2 × cloud × rain^0.875.
-- **Falling:** heavier rain falls faster, up to about 10 m a second, and drags air down with it.
+- **Starting:** droplets join into drops once there's more than about 100 g of cloud over a square metre. So thin cloud never rains.
+- **Growing:** left out. In a sky this small a drop crosses the cloud before it could sweep up much, so drops start at full size, and most of their water comes from the country's air.
+- **Falling:** big drops fall faster, up to about 10 m a second, and drag air down with them.
 - **Drying:** in dry air below the cloud, rain shrinks and cools the air. Light rain may never land.
 - **Landing:** it becomes the same water as in the pond. It wets leaves and drips from them, soaks in, runs off, pools, and rings the pond.
 - **After:** the ground dries, vapour rises again, and mist can form where it's cool.
@@ -475,8 +475,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Showers from clouds that have grown a little bigger and greyer. Drops have the sizes ([Marshall and Palmer, 1948](https://doi.org/10.1175/1520-0469(1948)005%3C0165:TDORWS%3E2.0.CO;2)) and speeds ([Atlas and others, 1973](https://doi.org/10.1029/RG011i001p00001)) of real ones, on the sky's scale
 - [x] It lands as ordinary water: it wets the soil, runs off, and ripples the pond. Good drops throw up a splash of their own water
 - [x] Leaves catch drops, sag a little under them, and let them drip
-- [ ] Rain drying on its way down through dry air
-- [ ] To agree: how often it rains, and how hard
+- [x] Rain starts by itself in any cloud with more than about 100 g of water over a square metre, and in no thinner one. A very thick fair-weather cloud can spit a few drops
+- [x] Rain dries on its way down, the smallest drops fastest, so light rain may never land. That cools and dampens the air, and the rain's weight drags it down
+- [ ] To agree: how often it rains, and how hard (now a light shower of about two minutes, four times an hour on average, by day only)
 - [ ] Later, if you want winter: snow, and lying snow that weighs branches down
 - [x] Speed check: sun, air and cloud within 2 ms a step (now about 1.3 ms, waving or not. Before there were clouds, sun and air alone took 1.5 and 3.4)
 - [ ] Speed check of the drawing on a real graphics card

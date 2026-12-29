@@ -20,6 +20,7 @@ enum { A = 4, AW = W / A, AH = H / A, HIDDEN = 40, AN = AW + HIDDEN, AS = AN + 8
 #define APART 150.f   // px between the crests of a wave behind a hill: 2 pi x the wind / how fast stable air bobs (Stull, 17.7), 1 km
 #define HOP 20.f      // px the first of them lifts the air: 130 m
 #define SLIDE 11.f    // px/s between two winds that slide over each other: 0.8 m/s
+#define THICK .15f    // cloud over one spot, box upon box, before it rains: about 100 g over a square metre
 #define LATENT 50.f   // degrees gained when all that air at 25 degrees can hold condenses: 2.5 MJ/kg x 0.020 / 1005
 #define HOLDS .4f     // px of water that a box holds at 25 degrees
 #define AWAY 3000.f   // px of water in the sky of the country round the garden, to begin with
@@ -102,7 +103,7 @@ float air_warm(int c) { const int i = c % W / A, j = c / W / A; return open_[j][
 /** Dew and mist that have settled on the pond by this column: its surface takes them up. */
 float* air_due(int x) { return &due[clampi(x / A, 0, AW - 1)]; }
 static double held(void) { double t = 0; for (int j = 0; j < AH; j++) { float a = 0; EACH a += q[j][i] + c_[j][i]; t += a; } return t; }
-static float brim[AW]; // rain that has gathered over each place, as a share of the next drop
+static float brim[AW], next[AW]; // rain that has gathered over each place, as a share of the next drop
 double air_water(void) { double t = vapour + away + held() + rain_water() + ice_water(); for (int i = 0; i < AW; i++) t += due[i]; return t; }
 
 static void walls(void) {
@@ -139,7 +140,7 @@ void air_start(void) {
 }
 void air_clear(void) {
     memset(u_all, 0, sizeof u_all); memset(v_all, 0, sizeof v_all); memset(q_all, 0, sizeof q_all); memset(c__all, 0, sizeof c__all); memset(p__all, 0, sizeof p__all); memset(o__all, 0, sizeof o__all); memset(open_, 0, sizeof open_); memset(due, 0, sizeof due);
-    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = gusty = 0; memset(gust, 0, sizeof gust); memset(more_, 0, sizeof more_); memset(extra_, 0, sizeof extra_); puffs_clear(); rain_clear(); ice_clear(); memset(brim, 0, sizeof brim);
+    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = gusty = 0; memset(gust, 0, sizeof gust); memset(more_, 0, sizeof more_); memset(extra_, 0, sizeof extra_); puffs_clear(); rain_clear(); ice_clear(); memset(brim, 0, sizeof brim); memset(next, 0, sizeof next);
 }
 
 /** What the air takes from what it touches, and gives back. */
@@ -222,10 +223,10 @@ static void layer(float dt) {
     away -= got;
 }
 
-/** Warm and damp air is light, and mist weighs it down. */
+/** Warm and damp air is light, and mist and rain weigh it down. */
 static void rise(float dt) {
-    static float light[2][AN]; int now = 0;
-    for (int j = 0; j < AH; j++, now ^= 1) { float *l = light[now], *above = light[now ^ 1], all = 0, n = 0; FAST EACH { l[i] = th[j][i] + (3.5f * q[j][i] - 6 * c_[j][i]) * (1 / HOLDS); all += l[i] * o_[j][i]; n += o_[j][i]; } all = n ? all / n : 0; FAST EACH l[i] -= all;
+    static float light[2][AN], load[AH][AN]; int now = 0; memset(load, 0, sizeof load); rain_load(load[0], A, AN);
+    for (int j = 0; j < AH; j++, now ^= 1) { float *l = light[now], *above = light[now ^ 1], all = 0, n = 0; FAST EACH { l[i] = th[j][i] + (3.5f * q[j][i] - 6 * (c_[j][i] + load[j][i])) * (1 / HOLDS); all += l[i] * o_[j][i]; n += o_[j][i]; } all = n ? all / n : 0; FAST EACH l[i] -= all;
         const float lift = LIFT * dt * pace[j] * pace[j];
         if (j) FAST EACH v[j][i] -= fminf(fmaxf((l[i] + above[i]) * .5f, -6), 6) * lift * fv[j][i]; }
 }
@@ -326,15 +327,17 @@ static void stir_things(void) {
     for (int k = tick & 3; k < d.n; k += 4) { if (d.fl[k] & G_HELD) continue; float a, e; air_sample(d.x[k], d.y[k] - 5, &a, &e); if (fabsf(a) < 15 || liquid_touch(d.x[k], d.y[k] - 2.5f) > .05f) continue; d.vx[k] += (a * .12f - d.vx[k]) * .06f; }
 }
 static int rows_(void);
-/** When a cloud has grown thick enough, its droplets join into drops and fall. A flat sky's cloud holds far too little for a shower, so most of the
- * water comes from the country's damp air streaming into it, and is counted there. */
+/** Where there's more than about 100 g of cloud over a square metre, its droplets join into drops and fall: any cloud that thick rains, and no thinner one does.
+ * A flat sky's cloud holds far too little for a shower, so most of the water comes from the country's damp air streaming into it, and is counted there. */
 static void shed(float dt) {
-    if (sky.wet <= 0 || away < 600) return; const int rows = rows_(); static float next[AW];
+    if (away < 600) return; const int rows = rows_(); static float over[AW + 2]; static short low[AW];
+    for (int i = 0; i < AW; i++) { float all = 0; low[i] = 0; for (int j = 2; j < rows; j++) if (c_[j][i] > .003f * HOLDS) { all += c_[j][i]; low[i] = j; } over[i + 1] = fmaxf(all - THICK * HOLDS, 0); }
+    over[0] = over[1]; over[AW + 1] = over[AW];
     for (int i = 0; i < AW; i++) {
-        float all = 0; int low = 0; for (int j = 2; j < rows; j++) if (c_[j][i] > .006f * HOLDS) { all += c_[j][i]; low = j; } if (all <= 0) continue;
-        brim[i] += all * .95f * sky.wet * dt; if (next[i] == 0) next[i] = rain_size(); if (brim[i] < next[i]) continue;
-        const float m = next[i]; if (!rain_drop((i + dice()) * A, low * A + 2, m)) { brim[i] = 0; continue; } brim[i] -= m; next[i] = rain_size();
-        const float own = fminf(m * .15f, all * .3f); for (int j = 2; j < rows; j++) if (c_[j][i] > .006f * HOLDS) c_[j][i] *= 1 - own / all; away -= m - own;
+        const float all = (over[i] + over[i + 1] * 2 + over[i + 2]) * .25f; if (all <= 0 || !low[i]) { brim[i] *= 1 - .2f * dt; continue; }
+        brim[i] += all * 5 * dt; if (next[i] == 0) next[i] = rain_size(); if (brim[i] < next[i]) continue;
+        const float m = next[i]; if (!rain_drop((i + dice()) * A, low[i] * A + 2, m)) { brim[i] = 0; continue; } brim[i] -= m; next[i] = rain_size();
+        float have = 0; for (int j = 2; j < rows; j++) if (c_[j][i] > .003f * HOLDS) have += c_[j][i]; const float own = fminf(m * .2f, have * .3f); for (int j = 2; j < rows; j++) if (c_[j][i] > .003f * HOLDS) c_[j][i] *= 1 - own / have; away -= m - own;
     }
 }
 /** The weather changes slowly: it takes turns over three steps. */
@@ -389,6 +392,8 @@ void sky_wind(float x, float y, float* a, float* e) { *a = at_u(x / A, y / A); *
 float sky_damp(float x, float y) { const int i = WRAP((int)(x / A)), j = clampi(y / A, 0, AH - 1); return q[j][i] / (HOLDS * steam(temp(i, j))); }
 float sky_cloud(float x, float y) { const int i = WRAP((int)(x / A)), j = clampi(y / A, 0, AH - 1); return open_[j][i] ? c_[j][i] : 0; }
 void sky_take(float x, float y, float m) { c_[clampi(y / A, 0, AH - 1)][WRAP((int)(x / A))] -= m; }
+/** A drop dries: its water goes into the air, which it cools. */
+void sky_dry(float x, float y, float m) { const int i = WRAP((int)(x / A)), j = clampi(y / A, 0, AH - 1); if (!open_[j][i]) { away += m; return; } q[j][i] += m; th[j][i] -= LATENT / HOLDS * m; }
 void sky_give(float x, float y, float m) { const int i = WRAP((int)(x / A)), j = clampi(y / A, 0, AH - 1); if (open_[j][i]) q[j][i] += m; else away += m; }
 float sky_floor(void) { return ground_; }
 /** For drawing: x, y, size, depth, how thick, and a number of its own, for each puff in the picture. */
