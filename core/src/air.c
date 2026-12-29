@@ -6,28 +6,55 @@
 // The sky is a miniature, all on one scale: a pixel of it stands for 6.7 m and a second for 97, as the sun's
 // day does. So lift, cooling with height and warming from the ground have their real strengths. The water isn't to
 // scale: the air holds far more of it than real air would, or a garden this small could never fill a sky.
+//
+// Speed: every field has a margin that repeats the other end of the sky, and what's solid is a 0 or 1 to multiply by. So
+// the loops have no special cases, and the compiler works through them four boxes at a time.
 #include "zen.h"
-enum { A = 4, AW = W / A, AH = H / A, HIDDEN = 40, AN = AW + HIDDEN }; // the size of a box of air, in pixels; and the sky out of sight, where its two ends join
+#include <wasm_simd128.h>
+enum { A = 4, AW = W / A, AH = H / A, HIDDEN = 40, AN = AW + HIDDEN, AS = AN + 8 }; // the size of a box of air, in pixels; and the sky out of sight, where its two ends join
 #define LIFT 47.f     // px/s2 for each degree warmer than the air beside it: 9.8 m/s2 / 293 K
 #define COOLS (.0098f * 6.67f) // degrees lost for each px it rises
 #define LATENT 50.f   // degrees gained when all that air at 25 degrees can hold condenses: 2.5 MJ/kg x 0.020 / 1005
-#define HOLDS .4f    // px of water that a box holds at 25 degrees
-#define DRIFT 9.f     // px/s at the lid: a light breeze of 0.6 m/s, on the sky's scale
-#define DEWPOINT 9.f // degrees: how damp the country's air is. It stays the same all day while warmth comes and goes, so dawn is misty and noon is clear
-#define FLOOR 300     // the height that warmth is measured from
-static float u[AH][AN], v[AH + 1][AN], leafy_[AH][AW], th[AH][AN], q[AH][AN], c_[AH][AN]; // movement; warmth, as it would be at the FLOOR; vapour and mist, px
-static uint8_t open_[AH][AN], seen_[AW * AH]; static short under[AH][AW]; // the surface under a box, where there is one
-static uint8_t pond_[AW]; static int tick, blowing, fast; static float lid = 120, due[AW]; double vapour; // vapour given off, on its way into the air
+#define HOLDS .4f     // px of water that a box holds at 25 degrees
+#define AWAY 3000.f   // px of water in the sky of the country round the garden, to begin with
+#define FIELD(n) static float n##_all[(AH + 5) * AS] __attribute__((aligned(16))); static float (*const n)[AS] = (float (*)[AS])(n##_all + 2 * AS + 4)
+FIELD(u); FIELD(v); FIELD(th); FIELD(q); FIELD(c_); FIELD(p_);  // movement; warmth, as it would be at the ground's height; vapour and mist, px; pressure
+FIELD(o_); FIELD(fu); FIELD(fv); FIELD(is_); FIELD(slow);       // whether a box is open; whether air can pass between two; 1 / its open sides; what leaves let through
+static float leafy_[AH][AW]; static uint8_t open_[AH][AN]; static short under[AH][AW]; // the surface under a box, where there is one
+static uint8_t pond_[AW]; static int tick, blowing, fast; static float ground_ = 275, due[AW]; double vapour, away; // vapour given off, on its way into the air; and the water in the sky of the country round about
 #define WRAP(i) ((i) < 0 ? (i) + AN : (i) >= AN ? (i) - AN : (i))
 #define OPEN(i, j) ((j) >= 0 && (j) < AH && open_[j][i])
-static inline float temp(int i, int j) { return th[j][i] - COOLS * (FLOOR - (j * A + A / 2)); }
-/** What the rest of the sky, out of the picture, is like: well mixed below the lid, warmer above it. */
-static float usual(int j) { const float y = j * A + A / 2; return sun_air() + (y > lid ? 0 : fminf((lid - y) / 24, 1) * 5 + fmaxf(lid - 24 - y, 0) * .022f); }
+#define EACH for (int i = 0; i < AN; i++)
+#define FAST _Pragma("clang loop vectorize(assume_safety) interleave(disable)")
+static inline float temp(int i, int j) { return th[j][i] - COOLS * (ground_ - (j * A + A / 2)); }
+static inline float mixf(float a, float b2, float k) { return a + (b2 - a) * k; }
+static void ends(float (*f)[AS], int from, int to) { for (int j = from; j < to; j++) { memcpy(&f[j][-4], &f[j][AN - 4], 16); memcpy(&f[j][AN], &f[j][0], 16); } }
+
+/* The sky, by height. It has three parts: air that's stirred by the ground, up to where cloud forms; the air that clouds grow in, a little
+ * warmer the higher it is; and a lid of warmer, dry air. How damp it is, how high the lid lies and how strongly the air rises all drift slowly: that's the weather. */
+static struct { float dew, base, lid, rise, reach, wide, wind, tall, when, drift; } sky; void puffs_clear(void), puffs_step(float dt); static uint32_t luck = 7; static float dice(void) { luck ^= luck << 13; luck ^= luck >> 17; luck ^= luck << 5; return (luck >> 8) * (1 / 16777216.f); } static float eth[AH], eq[AH], ew[AH];
+static float wave(float x) { const float f = floorf(x); float a = x - f; const int k = f; a = a * a * (3 - 2 * a); uint32_t h = (k * 374761393u) ^ 0x5bf03635u, g_ = ((k + 1) * 374761393u) ^ 0x5bf03635u; h = (h ^ h >> 13) * 1274126177u; g_ = (g_ ^ g_ >> 13) * 1274126177u; return mixf((h >> 16) / 65535.f, (g_ >> 16) / 65535.f, a); }
+static void weather(float dt) {
+    sky.when += dt; const float t = sky.when, sun = fminf(sun_now(), 1), air = sun_air();
+    sky.tall = clampf((wave(t / 170 + 40) - .55f) * 3.2f, 0, 1) * sun;
+    sky.dew = 13.3f + .1f * (air - 17.5f) + 1.4f * (wave(t / 130) - .5f) + 1.2f * sky.tall; // the country's air
+    sky.base = clampf((air - sky.dew) * 18.7f - 6, 75, 165);  // 125 m for each degree between its warmth and its dew point
+    sky.lid = fminf(sky.base + mixf(70, 170, sky.tall), 225); sky.wide = mixf(1, 1.7f, sky.tall); sky.reach = mixf(42, 80, sky.tall);
+    sky.rise = mixf(42, 70, sky.tall) * clampf((sun - .25f) * 2.2f, 0, 1) * clampf(wave(t / 80 + 9) * 2.6f - .35f + sky.tall, 0, 1.2f); sky.wind = 5 + 7 * wave(t / 200 + 20);
+    const float dewy = steam(sky.dew);
+    for (int j = 0; j < AH; j++) {
+        const float z = ground_ - (j * A + A / 2), up = fmaxf(z - sky.base, 0), k = clampf(up / (sky.lid - sky.base), 0, 1), dry = clampf((z - sky.lid) / 20, 0, 1);
+        eth[j] = air + fminf(up, 45) * .006f + up * .025f + 3.5f * clampf((z - sky.lid) / 16, 0, 1) + (1 - sun) * clampf(z, 0, 60) * .04f; // on a clear night the coldest air lies at the bottom
+        // Up there the air is as damp as it can be at that height, or a little less. Set any other way, high air would be cloud already.
+        eq[j] = HOLDS * fminf(dewy, mixf(1, .67f, k) * (1 - .5f * dry) * (1 - .16f * clampf((z - 25) / 40, 0, 1) * (1 - clampf(sun * 1.5f, 0, 1))) * steam(eth[j] - COOLS * z)); // at night nothing sends air up, and cloud dries out
+        ew[j] = sky.wind * (.4f + .6f * sun) * clampf(z / 150, .1f, 1.6f);
+    }
+}
 
 int air_moving(void) { return blowing; }
-static inline float mixf(float a, float b2, float k) { return a + (b2 - a) * k; }
-static float at_u(float x, float y) { x = x < 0 ? x + AN : x >= AN ? x - AN : x; y = clampf(y - .5f, 0, AH - 1.001f); int i = clampi(x, 0, AN - 1), j = y, k = WRAP(i + 1); float a = x - i, e = y - j; return mixf(mixf(u[j][i], u[j][k], a), mixf(u[j + 1][i], u[j + 1][k], a), e); }
-static float at_v(float x, float y) { x -= .5f; x = x < 0 ? x + AN : x >= AN ? x - AN : x; y = clampf(y, 0, AH - .001f); int i = clampi(x, 0, AN - 1), j = y, k = WRAP(i + 1); float a = x - i, e = y - j; return mixf(mixf(v[j][i], v[j][k], a), mixf(v[j + 1][i], v[j + 1][k], a), e); }
+static float at_(float (*f)[AS], float x, float y, int rows) { y = clampf(y, 0, rows - 1.001f); x = x < 0 ? x + AN : x >= AN ? x - AN : x; const int i = x, j = y; const float a = x - i, e = y - j; return mixf(mixf(f[j][i], f[j][i + 1], a), mixf(f[j + 1][i], f[j + 1][i + 1], a), e); }
+static inline float at_u(float x, float y) { return at_(u, x, y - .5f, AH); }
+static inline float at_v(float x, float y) { return at_(v, x - .5f, y, AH + 1); }
 /** The wind at a point, px a second. */
 void air_sample(float x, float y, float* a, float* e) { if (!blowing) { *a = *e = 0; return; } x = clampf(x, 0, W - 1); *a = at_u(x / A, y / A); *e = at_v(x / A, y / A); }
 
@@ -41,20 +68,22 @@ void air_push(float x, float y, float r, float vx, float vy, float k) {
 }
 
 /** The box of air at a pixel, or the nearest one above it. */
-static int box_at(int c) { const int i = c % W / A; for (int j = c / W / A; j >= 0; j--) if (open_[j][i]) return j * AN + i; return -1; }
+static float *const Q = &q_all[2 * AS + 4], *const C = &c__all[2 * AS + 4]; // the same, as one long row
+static int box_at(int c) { const int i = c % W / A; for (int j = c / W / A; j >= 0; j--) if (open_[j][i]) return j * AS + i; return -1; }
 /** Vapour given off at a pixel. */
-void air_give(int c, float px) { const int k = c >= 0 && c < CELLS ? box_at(c) : -1; if (k < 0) vapour += px; else (*q)[k] += px; }
+void air_give(int c, float px) { const int k = c >= 0 && c < CELLS ? box_at(c) : -1; if (k < 0) vapour += px; else Q[k] += px; }
 /** Vapour taken out of the air there: as much as there is, up to px. */
-float air_take(int c, float px) { const int k = box_at(c); if (k < 0) return 0; px = fminf(px, (*q)[k] * .5f); (*q)[k] -= px; return px; }
+float air_take(int c, float px) { const int k = box_at(c); if (k < 0) return 0; px = fminf(px, Q[k] * .5f); Q[k] -= px; return px; }
 /** How damp the air is there, as a share of what air at 25 degrees can hold. */
-float air_damp(int c) { const int k = box_at(c); return k < 0 ? .6f : (*q)[k] / HOLDS; }
+float air_damp(int c) { const int k = box_at(c); return k < 0 ? .6f : Q[k] / HOLDS; }
 /** How much more the air there can still take up, 0 to 1. */
-float air_room(int c) { const int k = box_at(c); return k < 0 ? 0 : clampf((1.02f - (*q)[k] / (HOLDS * steam(temp(k % AN, k / AN)))) * 4, 0, 1); }
+float air_room(int c) { const int k = box_at(c); return k < 0 ? 0 : clampf((1.02f - Q[k] / (HOLDS * steam(temp(k % AS, k / AS)))) * 4, 0, 1); }
 /** How warm the air is there; inside the ground, what it is on the whole. */
 float air_warm(int c) { const int i = c % W / A, j = c / W / A; return open_[j][i] ? temp(i, j) : sun_air(); }
 /** Dew and mist that have settled on the pond by this column: its surface takes them up. */
 float* air_due(int x) { return &due[clampi(x / A, 0, AW - 1)]; }
-double air_water(void) { double t = vapour; for (int k = 0; k < AN * AH; k++) t += (*q)[k] + (*c_)[k]; for (int i = 0; i < AW; i++) t += due[i]; return t; }
+static double held(void) { double t = 0; for (int j = 0; j < AH; j++) { float a = 0; EACH a += q[j][i] + c_[j][i]; t += a; } return t; }
+double air_water(void) { double t = vapour + away + held(); for (int i = 0; i < AW; i++) t += due[i]; return t; }
 
 static void walls(void) {
     static int surface[AN];
@@ -65,7 +94,7 @@ static void walls(void) {
         const int is = full < A && liquid_touch(i * A + A / 2, j * A + A / 2) < .5f; leafy_[j][i] = leaves / (2 * A);
         if (is && !open_[j][i]) { // it has just opened: air like that beside it moves in
             float t = 0, damp = 0; int n = 0; const int at[3][2] = { { i, j - 1 }, { i - 1, j }, { i + 1, j } }; for (int k = 0; k < 3; k++) if (at[k][0] >= 0 && at[k][0] < AW && OPEN(at[k][0], at[k][1])) { t += th[at[k][1]][at[k][0]]; damp += q[at[k][1]][at[k][0]]; n++; }
-            th[j][i] = n ? t / n : usual(j); if (n) { q[j][i] = damp / n; vapour -= damp / n; }
+            th[j][i] = n ? t / n : eth[j]; if (n) { q[j][i] = damp / n; vapour -= damp / n; }
         }
         open_[j][i] = is;
         // Filled by something: the air it held makes room by moving everything else a little, not by being squeezed into the next box.
@@ -74,18 +103,24 @@ static void walls(void) {
     }
     // Out of sight, the ground runs from the height it has at one edge to the height at the other.
     for (int k = 0; k < HIDDEN; k++) { const int i = AW + k; surface[i] = clampi(surface[AW - 1] + (surface[0] - surface[AW - 1]) * (k + 1) / (HIDDEN + 1), 4, AH);
-        for (int j = 0; j < AH; j++) { const int is = j < surface[i]; if (is && !open_[j][i]) th[j][i] = usual(j); open_[j][i] = is; if (!is) { vapour += q[j][i] + c_[j][i]; q[j][i] = c_[j][i] = 0; } } }
+        for (int j = 0; j < AH; j++) { const int is = j < surface[i]; if (is && !open_[j][i]) th[j][i] = eth[j]; open_[j][i] = is; if (!is) { vapour += q[j][i] + c_[j][i]; q[j][i] = c_[j][i] = 0; } } }
+    for (int j = 0; j < AH; j++) EACH o_[j][i] = open_[j][i]; ends(o_, 0, AH);
+    for (int j = 0; j <= AH; j++) for (int i = 0; i <= AN; i++) { fu[j][i] = j < AH ? o_[j][i] * o_[j][i - 1] : 0; fv[j][i] = o_[j][i] * o_[j - 1][i]; if (!fv[j][i]) v[j][i] = 0; if (!fu[j][i]) u[j][i] = 0; }
+    for (int j = 0; j < AH; j++) EACH { const float n = fu[j][i] + fu[j][i + 1] + fv[j][i] + fv[j + 1][i]; is_[j][i] = o_[j][i] && n ? 1 / n : 0; slow[j][i] = i < AW ? leafy_[j][i] : ground_ - j * A < 40 ? .33f : 0; } memcpy(slow[AH], slow[AH - 1], AN * sizeof(float));
     // The surface each box touches: the first thing below it, if that's near.
     for (int j = 0; j < AH; j++) for (int i = 0; i < AW; i++) { under[j][i] = 0; if (!j) pond_[i] = 0; if (!open_[j][i] || OPEN(i, j + 1)) continue; for (int y = j * A + 1; y < (j + 2) * A && y < H; y++) { const int c = y * W + i * A + A / 2; if ((rock[c] && !own_tree[c]) || resting[c] || liquid_touch(i * A + A / 2, y) > .4f) { under[j][i] = y; pond_[i] = !rock[c] && !resting[c]; break; } } }
 }
 
-/** A new world's air: well mixed under the lid, and dry above it. */
+/** A new world's air. */
 void air_start(void) {
     int top = 0; for (int x = 0; x < W; x += 8) { int y = 0; while (y < H - 1 && !solid_at(x, y)) y++; top += y; }
-    lid = clampf(top / (W / 8) - 135.f, 40, 260); memset(open_, 0, sizeof open_); walls();
-    for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) { th[j][i] = usual(j); if (open_[j][i]) { q[j][i] = HOLDS * steam(DEWPOINT) * (j * A > lid ? 1 : .4f); poured[water] += q[j][i]; } }
+    ground_ = clampf(top / (W / 8), 160, 340); sky.when = (int)(rndf() * 4000); weather(0); memset(open_, 0, sizeof open_); walls();
+    for (int j = 0; j < AH; j++) EACH { th[j][i] = eth[j]; u[j][i] = ew[j] * fu[j][i]; if (open_[j][i]) { q[j][i] = eq[j] * .98f; poured[water] += q[j][i]; } } away = AWAY; poured[water] += AWAY; ends(u, 0, AH);
 }
-void air_clear(void) { memset(u, 0, sizeof u); memset(v, 0, sizeof v); memset(q, 0, sizeof q); memset(c_, 0, sizeof c_); memset(open_, 0, sizeof open_); memset(due, 0, sizeof due); vapour = 0; tick = blowing = fast = 0; }
+void air_clear(void) {
+    memset(u_all, 0, sizeof u_all); memset(v_all, 0, sizeof v_all); memset(q_all, 0, sizeof q_all); memset(c__all, 0, sizeof c__all); memset(p__all, 0, sizeof p__all); memset(o__all, 0, sizeof o__all); memset(open_, 0, sizeof open_); memset(due, 0, sizeof due);
+    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = fast = 0; puffs_clear();
+}
 
 /** What the air takes from what it touches, and gives back. */
 static void touch(float dt) {
@@ -101,81 +136,121 @@ static void touch(float dt) {
         if (leafy_[j][i] > 0) { const int e = (j * A + A / 2) * W + i * A + A / 2; th[j][i] += (sun_warm(e) - temp(i, j)) * .03f * leafy_[j][i] * dt; }
     }
     if (n) for (int i = AW; i < AN; i++) for (int j = AH - 1; j >= 0; j--) if (open_[j][i]) { th[j][i] += (ground / n - temp(i, j)) * .05f * dt; break; }
-    // The rest of the sky keeps it, slowly, to the time of day.
-    for (int j = 0; j < AH; j++) { const float t = usual(j); for (int i = 0; i < AN; i++) if (open_[j][i]) th[j][i] += (t - th[j][i]) * dt / 90; }
 }
 
-/** The country round the garden. Air drifts through, faster higher up. Out of sight, and high up where the picture ends, what's damper than usual rains out over the
- * hills, and that water comes back through the ground into the pond; so the air that arrives is as dry as the air of the day. */
+/** The country round the garden. What the sky is like there is kept up by air from in front, behind and out of sight, and its water is counted: what the
+ * garden's air takes in comes out of the country's sky, and what the country gets too much of runs back into the pond. */
 static void beyond(float dt) {
-    for (int j = 0; j < AH; j++) { const float want = DRIFT * (.4f + .6f * fminf(sun_now(), 1)) * clampf((lid + 150 - j * A) / 150, 0, 1.3f), k = dt / 12 * clampf((lid + 110 - j * A) / 60, 0, 1); for (int i = 0; i < AN; i++) if (open_[j][i] && open_[j][WRAP(i - 1)]) u[j][i] += (want - u[j][i]) * k; }
-    if (d.n < 60) return; float rain = 0; const float most = HOLDS * steam(DEWPOINT), k = dt / 14;
-    for (int j = 0; j < AH; j++) for (int i = j < 14 ? 0 : AW + 4; i < (j < 14 ? AN : AN - 4); i++) if (open_[j][i]) { const float t = fmaxf(q[j][i] + c_[j][i] - most * (j * A > lid ? 1 : .4f), 0) * k, m = fminf(t, c_[j][i]); c_[j][i] -= m; q[j][i] -= t - m; rain += t; }
-    int n = 0; for (int i = 0; i < AW; i++) n += pond_[i]; if (!n) vapour += rain; else for (int i = 0; i < AW; i++) if (pond_[i]) due[i] += rain / n;
+    weather(dt); double got = 0; const float night = fmaxf(1 - sun_now(), .8f * clampf(1 - sky.rise / 35, 0, 1)); /* when nothing lifts the air, by night or in a quiet spell, stray plumes are soon worn away */ const float plenty = clampf(away / 300, 0, 1);
+    for (int j = 0; j < AH; j++) {
+        const float z = ground_ - (j * A + A / 2), high = clampf((z - 30) / 40, 0, 1); float n = 0, warm = 0, damp = 0, along = 0, in = 0;
+        FAST EACH { n += o_[j][i]; warm += th[j][i] * o_[j][i]; damp += q[j][i] + c_[j][i]; along += u[j][i]; } if (!n) continue; warm /= n; damp /= n; along /= AN;
+        // The sky as a whole is kept to the time of day, not each cloud.
+        float more = (eq[j] - damp) * (high / 14 + 1 / 60.f) * dt; if (more > 0) more *= plenty; const float t = (eth[j] - warm) * dt / 14 * high, near = dt / 90, want = ew[j], w1 = (want - along) * dt / 6 * high, w2 = dt / 12 * (1 - high), e = eth[j], damp_ = eq[j];
+        // Air from in front and behind, which a flat sky hasn't got, mixes into whatever isn't rising: old cloud is worn away, and what feeds it is spared.
+        const float up = fmaxf(z - sky.base, 0), side = (z < sky.base ? .35f * mixf(.12f, 1, fminf(sun_now(), 1)) * clampf((z - 12) / 20, 0, 1) : mixf(.06f, .1f, sky.tall) * clampf(up / 60, .5f, 2.2f) + .25f * high * night) * dt, spare = z < sky.base ? 0 : .85f * (1 - night), hard = 1 / (5 + .22f * up);
+        FAST EACH {
+            const float is = o_[j][i], r = fminf(fmaxf(-.5f * (v[j][i] + v[j + 1][i]) * hard, 0), 1), k = side * (1 - spare * r) * is, had = q[j][i] + c_[j][i], a = fmaxf(q[j][i] + more * is, 0);
+            q[j][i] = a + (damp_ - a) * k * (damp_ > a ? plenty : 1); c_[j][i] *= 1 - k; in += q[j][i] + c_[j][i] - had;
+            th[j][i] += t + (e - th[j][i]) * (near + k); u[j][i] += (w1 + (want - u[j][i]) * w2) * fu[j][i];
+        }
+        got += in;
+    }
+    away -= got; const double over = away - AWAY; if (over > 0) { int n = 0; for (int i = 0; i < AW; i++) n += pond_[i]; if (n) { const float r = over * fminf(dt / 20, 1); for (int i = 0; i < AW; i++) if (pond_[i]) due[i] += r / n; away -= r; } }
+    // Warm ground sends air up in broad, gentle currents, which drift with the wind, grow and die. Cloud forms at the top of each.
+    static float way[AN]; sky.drift += sky.wind * .6f * dt; const float R = AN / 4.f; for (int i = 0; i < AN; i++) { float x = (i * A - sky.drift) / A; x -= floorf(x / AN) * AN; const int k = x / R; const float size = clampf(.62f + .5f * sinf(sky.when * (.05f + .013f * k) + k * 2.1f), 0, 1.1f), y = (x / R - k - .5f) * 2.9f / sky.wide; const float g_ = (x - AN * .45f) / 52; way[i] = mixf(size * expf(-y * y * y * y), expf(-g_ * g_), clampf(sky.tall * 2, 0, 1)); } /* the tallest clouds stand on one broad current */
+    if (sky.rise > 0) for (int j = 1; j < AH; j++) { const float z = ground_ - j * A, up = sky.rise * clampf((z - 14) / 40, 0, 1) * clampf((sky.base + sky.reach - z) / 20, 0, 1), k = fminf(1, 1.2f * dt); if (up > 0) FAST EACH v[j][i] += (-up * way[i] - v[j][i]) * way[i] * k * fv[j][i]; }
 }
 
 /** Warm and damp air is light, and mist weighs it down. */
 static void rise(float dt) {
-    static float light[AH][AN];
-    for (int j = 0; j < AH; j++) { float all = 0; int n = 0; for (int i = 0; i < AN; i++) if (open_[j][i]) { light[j][i] = th[j][i] + (3.5f * q[j][i] - 6 * c_[j][i]) / HOLDS; all += light[j][i]; n++; } if (n) all /= n; for (int i = 0; i < AN; i++) light[j][i] -= all; }
-    for (int j = 1; j < AH; j++) for (int i = 0; i < AN; i++) if (open_[j][i] && open_[j - 1][i]) v[j][i] -= clampf((light[j][i] + light[j - 1][i]) * .5f, -4, 4) * LIFT * dt;
+    static float light[2][AN]; int now = 0;
+    for (int j = 0; j < AH; j++, now ^= 1) { float *l = light[now], *above = light[now ^ 1], all = 0, n = 0; FAST EACH { l[i] = th[j][i] + (3.5f * q[j][i] - 6 * c_[j][i]) * (1 / HOLDS); all += l[i] * o_[j][i]; n += o_[j][i]; } all = n ? all / n : 0; FAST EACH l[i] -= all;
+        if (j) FAST EACH v[j][i] -= fminf(fmaxf((l[i] + above[i]) * .5f, -6), 6) * LIFT * dt * fv[j][i]; }
+}
+
+/** One row of a field, moved along: each place gets what was upstream of it. a and e are the wind there, times the time. */
+static void upstream(float (*f)[AS], float* out, int j, const float* a, const float* e, int rows) {
+    const v128_t top = wasm_f32x4_splat(rows - 1.001f), most = wasm_f32x4_splat(2.9f), least = wasm_f32x4_splat(-2.9f), wide = wasm_i32x4_splat(AS), four = wasm_f32x4_splat(4), row = wasm_f32x4_splat(j); const float* base = &f[0][-4];
+    v128_t at = wasm_f32x4_make(4, 5, 6, 7);
+    for (int i = 0; i < AN; i += 4, at = wasm_f32x4_add(at, four)) {
+        const v128_t x = wasm_f32x4_sub(at, wasm_f32x4_pmax(least, wasm_f32x4_pmin(most, wasm_v128_load(a + i)))), y = wasm_f32x4_pmax(wasm_f32x4_splat(0), wasm_f32x4_pmin(top, wasm_f32x4_sub(row, wasm_v128_load(e + i))));
+        const v128_t X = wasm_i32x4_trunc_sat_f32x4(x), Y = wasm_i32x4_trunc_sat_f32x4(y), k = wasm_i32x4_add(X, wasm_i32x4_mul(Y, wide)), s = wasm_f32x4_sub(x, wasm_f32x4_convert_i32x4(X)), t = wasm_f32x4_sub(y, wasm_f32x4_convert_i32x4(Y));
+        const float *p0 = base + wasm_i32x4_extract_lane(k, 0), *p1 = base + wasm_i32x4_extract_lane(k, 1), *p2 = base + wasm_i32x4_extract_lane(k, 2), *p3 = base + wasm_i32x4_extract_lane(k, 3);
+        const v128_t a0 = wasm_v128_load64_lane(p1, wasm_v128_load64_zero(p0), 1), a1 = wasm_v128_load64_lane(p3, wasm_v128_load64_zero(p2), 1), b0 = wasm_v128_load64_lane(p1 + AS, wasm_v128_load64_zero(p0 + AS), 1), b1 = wasm_v128_load64_lane(p3 + AS, wasm_v128_load64_zero(p2 + AS), 1);
+        const v128_t l = wasm_i32x4_shuffle(a0, a1, 0, 2, 4, 6), r = wasm_i32x4_shuffle(a0, a1, 1, 3, 5, 7), bl = wasm_i32x4_shuffle(b0, b1, 0, 2, 4, 6), br = wasm_i32x4_shuffle(b0, b1, 1, 3, 5, 7);
+        const v128_t m = wasm_f32x4_add(l, wasm_f32x4_mul(wasm_f32x4_sub(r, l), s)), n = wasm_f32x4_add(bl, wasm_f32x4_mul(wasm_f32x4_sub(br, bl), s));
+        wasm_v128_store(out + i, wasm_f32x4_add(m, wasm_f32x4_mul(wasm_f32x4_sub(n, m), t)));
+    }
 }
 
 static void flow(float dt) {
-    const float d_ = dt / A, die = expf(-.45f * dt); float most = 0;
+    const float d_ = dt / A; ends(u, 0, AH); ends(v, 0, AH + 1);
     // It carries its own movement along,
-    static float nu[AH][AN], nv[AH + 1][AN];
-    for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) { float a = u[j][i], e = at_v(i, j + .5f); nu[j][i] = at_u(i - a * d_, j + .5f - e * d_) * die; }
-    for (int j = 0; j <= AH; j++) for (int i = 0; i < AN; i++) { float a = at_u(i + .5f, j), e = v[j][i]; nv[j][i] = at_v(i + .5f - a * d_, j - e * d_) * die; }
-    // stops at whatever is solid, and is slowed by leaves,
-    const float drag = 3 * dt; for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) { float k = i < AW ? 1 - drag * leafy_[j][i] : 1 - dt; u[j][i] = OPEN(WRAP(i - 1), j) && OPEN(i, j) ? nu[j][i] * k : 0; }
-    for (int j = 0; j <= AH; j++) for (int i = 0; i < AN; i++) { float k = i < AW ? 1 - drag * leafy_[clampi(j, 0, AH - 1)][i] : 1 - dt; v[j][i] = OPEN(i, j - 1) && OPEN(i, j) ? nv[j][i] * k : 0; }
-    // and as much flows out of every box as into it.
-    for (int n = 0; n < 14; n++) for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) if (open_[j][i]) {
-        const int R = WRAP(i + 1), l = OPEN(WRAP(i - 1), j), r = OPEN(R, j), t = OPEN(i, j - 1), e = OPEN(i, j + 1), s = l + r + t + e; if (!s) continue;
-        float p = -(u[j][R] - u[j][i] + v[j + 1][i] - v[j][i]) / s * 1.75f;
-        if (l) u[j][i] -= p; if (r) u[j][R] += p; if (t) v[j][i] -= p; if (e) v[j + 1][i] += p;
+    static float nu[AH][AN] __attribute__((aligned(16))), nv[AH + 1][AN] __attribute__((aligned(16))), a[AN] __attribute__((aligned(16))), e[AN] __attribute__((aligned(16)));
+    for (int j = 0; j < AH; j++) { FAST EACH { a[i] = u[j][i] * d_; e[i] = (v[j][i - 1] + v[j][i] + v[j + 1][i - 1] + v[j + 1][i]) * .25f * d_; } upstream(u, nu[j], j, a, e, AH); }
+    for (int j = 0; j <= AH; j++) { const int t = j ? j - 1 : 0, b_ = j < AH ? j : AH - 1; FAST EACH { a[i] = (u[t][i] + u[t][i + 1] + u[b_][i] + u[b_][i + 1]) * .25f * d_; e[i] = v[j][i] * d_; } upstream(v, nv[j], j, a, e, AH + 1); }
+    // stops at whatever is solid, is slowed by leaves, and dies away: by the ground soon, high up hardly at all.
+    for (int j = 0; j <= AH; j++) { const float high = clampf((ground_ - j * A - 30) / 40, 0, 1), die = expf(-mixf(.45f, .06f, high) * dt), drag = 3 * dt, still = j < 7 ? 1 - 2 * dt : 1;
+        if (j < AH) FAST EACH u[j][i] = nu[j][i] * fu[j][i] * die * (1 - drag * slow[j][i]); FAST EACH v[j][i] = nv[j][i] * fv[j][i] * die * still * (1 - drag * slow[j][i]); }
+    // Small curls, which boxes this big smooth away, are put back (vorticity confinement).
+    static float curl[3][AS]; float *w[3] = { curl[0] + 4, curl[1] + 4, curl[2] + 4 }; ends(u, 0, AH); ends(v, 0, AH + 1);
+    const int low = clampi((ground_ - 45) / A, 4, AH - 2);
+    for (int j = 0; j < low + 1; j++) { float* t = w[0]; w[0] = w[1]; w[1] = w[2]; w[2] = t; const int t_ = j ? j - 1 : 0;
+        FAST EACH t[i] = .25f * (v[j][i + 1] + v[j + 1][i + 1] - v[j][i - 1] - v[j + 1][i - 1]) - .25f * (u[j + 1][i] + u[j + 1][i + 1] - u[t_][i] - u[t_][i + 1]); t[-1] = t[AN - 1]; t[AN] = t[0];
+        if (j >= 2) { const float *up = w[0], *m = w[1], *b_ = w[2]; const int y = j - 1; const float k = dt; FAST EACH { const float gx = fabsf(m[i + 1]) - fabsf(m[i - 1]), gz = fabsf(b_[i]) - fabsf(up[i]), l = k * m[i] * (c_[y][i] > 4e-5f ? .5f : .15f) / sqrtf(gx * gx + gz * gz + 1e-6f); u[y][i] += gz * l * fu[y][i]; v[y][i] -= gx * l * fv[y][i]; } }
     }
-    for (int j = 0; j < AH; j++) for (int i = 0; i < AW; i++) most = fmaxf(most, fabsf(u[j][i]) + fabsf(v[j][i]));
-    blowing = most > 1.5f;
+    // Tumbling in the third direction, which a flat sky can't have: small eddies that come and go inside cloud, as strong as the air there moves. They only stir.
+    { static float coarse[2][28][52], wide_[2][28][AN], ed[AH][AN], P[AH + 1][AS]; const float keep = expf(-dt / .35f), add = 1.4f * sqrtf(1 - keep * keep), k = mixf(.13f, .3f, sky.tall) * 8 * dt;
+        for (int o = 0; o < 2; o++) { const int s_ = o ? 8 : 4, m = AN / s_, rows = AH / s_ + 2; for (int j = 0; j < rows; j++) { float* n = coarse[o][j]; for (int i = 0; i < m; i++) n[i] = n[i] * keep + (dice() + dice() + dice() - 1.5f) * add; n[m] = n[0]; for (int i = 0; i < AN; i++) { float t = (i % s_) / (float)s_; t = t * t * (3 - 2 * t); wide_[o][j][i] = mixf(n[i / s_], n[i / s_ + 1], t); } } }
+        for (int j = 0; j <= low; j++) { FAST EACH { const float g_ = c_[j][i] > 2e-4f ? fminf(.5f * fabsf(v[j][i] + v[j + 1][i]), 60) : 0; ed[j][i] += (g_ - ed[j][i]) * 3 * dt; }
+            float s4 = (j & 3) / 4.f, s8 = (j & 7) / 8.f; s4 = s4 * s4 * (3 - 2 * s4); s8 = s8 * s8 * (3 - 2 * s8); const float *a4 = wide_[0][j / 4], *b4 = wide_[0][j / 4 + 1], *a8 = wide_[1][j / 8], *b8 = wide_[1][j / 8 + 1]; float* p = &P[j][4];
+            FAST EACH p[i] = (a4[i] + (b4[i] - a4[i]) * s4 + 1.5f * (a8[i] + (b8[i] - a8[i]) * s8)) * 2 * ed[j][i]; p[AN] = p[0]; }
+        for (int j = 0; j < low; j++) { const float *p = &P[j][4], *n = &P[j + 1][4]; FAST EACH { u[j][i] += k * (n[i] - p[i]) * fu[j][i]; v[j][i] -= k * (p[i + 1] - p[i]) * fv[j][i]; } } }
+    // As much flows out of every box as into it. The pressure that sees to that changes little from one time to the next, so it starts from the last one.
+    static float div_[AH][AN] __attribute__((aligned(16))), even[2][AN]; if (!even[0][0]) EACH { even[0][i] = i & 1 ? 0 : 1.7f; even[1][i] = i & 1 ? 1.7f : 0; } static float last; const float keep = last ? fminf(dt / last, 1) * .96f : 0; last = dt;
+    ends(u, 0, AH); for (int j = 0; j < AH; j++) FAST EACH { div_[j][i] = u[j][i + 1] - u[j][i] + v[j + 1][i] - v[j][i]; p_[j][i] *= keep * o_[j][i]; } ends(p_, 0, AH);
+    const int goes = dt < .03f ? 10 : 20; for (int n = 0; n < goes; n++) for (int j = 0; j < AH; j++) { const float* k = even[(n + j) & 1]; float *p = p_[j], *t = p_[j - 1], *b_ = p_[j + 1];
+        FAST EACH p[i] += k[i] * ((p[i - 1] * fu[j][i] + p[i + 1] * fu[j][i + 1] + t[i] * fv[j][i] + b_[i] * fv[j + 1][i] - div_[j][i]) * is_[j][i] - p[i]); p[-1] = p[AN - 1]; p[AN] = p[0]; }
+    for (int j = 0; j < AH; j++) { FAST EACH u[j][i] -= (p_[j][i] - p_[j][i - 1]) * fu[j][i]; if (j) FAST EACH v[j][i] -= (p_[j][i] - p_[j - 1][i]) * fv[j][i]; }
+    float most = 0; for (int j = clampi((ground_ - 70) / A, 0, AH); j < AH; j++) FAST for (int i = 0; i < AW; i++) most = fmaxf(most, fabsf(u[j][i]) + fabsf(v[j][i])); blowing = most > 1.5f;
 }
 
 /** What passes between two boxes: carried along (van Leer's scheme, which keeps edges without making ripples), and mixed. */
 static inline float passes(float a, float ll, float l, float r, float rr, float mix) {
-    float s, f; if (a > 0) { const float x = l - ll, y = r - l; s = x * y > 0 ? 2 * x * y / (x + y) : 0; f = a * (l + .5f * (1 - a) * s); } else { const float x = r - l, y = rr - r; s = x * y > 0 ? 2 * x * y / (x + y) : 0; f = a * (r - .5f * (1 + a) * s); }
-    return f + mix * (l - r);
+    const float m = r - l, x1 = l - ll, x2 = rr - r, s1 = x1 * m > 0 ? 2 * x1 * m / (x1 + m) : 0, s2 = m * x2 > 0 ? 2 * m * x2 / (m + x2) : 0;
+    return (a > 0 ? a * (l + .5f * (1 - a) * s1) : a * (r - .5f * (1 + a) * s2)) - mix * m;
 }
+/** The same as steam() in sun.c, without looking it up. */
+static inline float holds(float t) { const float x = (17.67f * t / (t + 243.5f) - 1.6452f) * .125f, y = 1 + x * (1 + x * (.5f + x * (1 / 6.f + x * (1 / 24.f + x / 120)))), a = y * y, b_ = a * a; return b_ * b_; }
 /* The eddies too small for these boxes stir clear air well; at the edge of a cloud that would only blur it. */
 static void carry_once(float dt, float d_) {
-    static float fx[3][AH][AN], fy[3][AH + 1][AN]; float (*const f[3])[AN] = { th, q, c_ };
-#define NEAR(z, i_, j_, own) (OPEN(i_, j_) ? f[z][j_][i_] : own)
-    for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) {
-        const int L = WRAP(i - 1); if (!open_[j][i] || !open_[j][L]) { fx[0][j][i] = fx[1][j][i] = fx[2][j][i] = 0; continue; }
-        const float a = u[j][i] * d_; const int LL = WRAP(i - 2), R = WRAP(i + 1); for (int z = 0; z < 3; z++) { const float l = f[z][j][L], r = f[z][j][i]; fx[z][j][i] = passes(a, NEAR(z, LL, j, l), l, r, NEAR(z, R, j, r), (c_[j][L] + c_[j][i] > 1e-4f ? .3f : 2.2f) * dt); }
-    }
-    for (int j = 0; j <= AH; j++) for (int i = 0; i < AN; i++) {
-        if (!OPEN(i, j) || !OPEN(i, j - 1)) { fy[0][j][i] = fy[1][j][i] = fy[2][j][i] = 0; continue; }
+    static float fx[3][AS] __attribute__((aligned(16))), fy[2][3][AN] __attribute__((aligned(16))); float (*const f[3])[AS] = { th, q, c_ };
+    for (int z = 0; z < 3; z++) ends(f[z], 0, AH); ends(u, 0, AH); ends(v, 0, AH + 1); memset(fy, 0, sizeof fy);
+    // Row by row from the top: what comes in from above was worked out with the row above, before that row changed.
+    static float was2[3][AN], was1[3][AN]; int now = 0; memset(was1, 0, sizeof was1); memset(was2, 0, sizeof was2);
+    for (int j = 0; j < AH; j++, now ^= 1) {
+        const float *o = o_[j], *U = u[j], *V = v[j + 1], *c = c_[j], *cb = c_[j + 1], *t0 = th[j], *t1 = th[j + 1]; static float mx[AS], my[AN]; const float M = 1.7f * dt, N = .6f * dt;
+        FAST for (int i = 0; i <= AN; i++) mx[i] = c[i - 1] + c[i] > 1e-4f ? N : M;
         // Air that's warm underneath stirs itself; a cold layer under a warm one lies still.
-        const float up = th[j][i] - th[j - 1][i], mix = (c_[j][i] + c_[j - 1][i] > 1e-4f ? .3f : up > -.02f ? 2.4f : fmaxf(.5f + up * .8f, .06f)) * dt, a = v[j][i] * d_;
-        for (int z = 0; z < 3; z++) { const float l = f[z][j - 1][i], r = f[z][j][i]; fy[z][j][i] = passes(a, NEAR(z, i, j - 2, l), l, r, NEAR(z, i, j + 1, r), mix); }
-    }
-    double had = 0; for (int k = 0; k < AN * AH; k++) had += (*q)[k] + (*c_)[k];
-    for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) if (open_[j][i]) {
-        const int R = WRAP(i + 1); const float out = u[j][R] * d_ * (open_[j][R]) - u[j][i] * d_ * (open_[j][WRAP(i - 1)]) + v[j + 1][i] * d_ * OPEN(i, j + 1) - v[j][i] * d_ * OPEN(i, j - 1), was = th[j][i];
-        for (int z = 0; z < 3; z++) f[z][j][i] += fx[z][j][i] - fx[z][j][R] + fy[z][j][i] - fy[z][j + 1][i];
-        th[j][i] += was * out; // warmth isn't an amount: a box that's squeezed a little is no hotter
+        FAST EACH { const float up = t1[i] - t0[i], m = up > -.02f ? 2.2f : fmaxf(.5f + up * .8f, .06f); my[i] = c[i] + cb[i] > 1e-4f ? N : m * dt; }
+        for (int z = 0; z < 3; z++) { const float *g_ = f[z][j], *b1 = f[z][j + 1], *b2 = f[z][j + 2], *t = was1[z]; float *X = fx[z], *Y = fy[now][z];
+            FAST for (int i = 0; i <= AN; i++) { const float l = g_[i - 1], r = g_[i]; X[i] = passes(U[i] * d_, l + (g_[i - 2] - l) * o[i - 2], l, r, r + (g_[i + 1] - r) * o[i + 1], mx[i]) * fu[j][i]; }
+            FAST EACH { const float l = g_[i], r = b1[i]; Y[i] = passes(V[i] * d_, l + (t[i] - l) * o_[j - 1][i], l, r, r + (b2[i] - r) * o_[j + 2][i], my[i]) * fv[j + 1][i]; } }
+        static float out[AN]; FAST EACH out[i] = 1 + (U[i + 1] - U[i] + V[i] - v[j][i]) * d_; // warmth isn't an amount: a box that's squeezed a little is no hotter
+        for (int z = 0; z < 3; z++) { float *g_ = f[z][j], *k = was1[z]; const float *X = fx[z], *Y = fy[now][z], *T = fy[now ^ 1][z]; if (z) FAST EACH { k[i] = g_[i]; g_[i] += X[i] - X[i + 1] + T[i] - Y[i]; } else FAST EACH { k[i] = g_[i]; g_[i] = o[i] > 0 ? g_[i] * out[i] + X[i] - X[i + 1] + T[i] - Y[i] : g_[i]; } }
         // More vapour than it can hold becomes mist, and where there's room mist turns back. Either way heat changes hands.
-        const float t = temp(i, j), most = HOLDS * steam(t), slope = most * 17.67f * 243.5f / ((t + 243.5f) * (t + 243.5f)); float d = (q[j][i] - most) / (1 + LATENT / HOLDS * slope); if (d < -c_[j][i]) d = -c_[j][i];
-        if (d != 0) { q[j][i] -= d; c_[j][i] += d; th[j][i] += LATENT / HOLDS * d; }
+        float *T = th[j], *Q_ = q[j], *C_ = c_[j]; const float cool = COOLS * (ground_ - (j * A + A / 2));
+        FAST EACH { const float t = T[i] - cool, most = HOLDS * holds(t), k = t + 243.5f, slope = most * 17.67f * 243.5f / (k * k), d = fmaxf((Q_[i] - most) / (1 + LATENT / HOLDS * slope), -C_[i]) * o[i]; Q_[i] -= d; C_[i] += d; T[i] += LATENT / HOLDS * d; }
     }
-    for (int k = 0; k < AN * AH; k++) had -= (*q)[k] + (*c_)[k]; vapour += had; // what rounding lost
 }
 
-/** Fast air is carried in several short moves, so that no box is emptied in one. In the strongest gusts it falls a little behind. */
+/** Fast air is carried in two moves, so that no box is emptied in one. In the strongest gusts it falls a little behind. */
 static void carry_all(float dt) {
-    float most = 0; for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) { const float s = fabsf(u[j][i]) + fabsf(v[j][i]); if (s > most) most = s; }
-    most *= dt / A; const int n = clampi(ceilf(most / .7f), 1, 4); const float slow = fminf(1, .7f * n / fmaxf(most, 1e-6f));
-    for (int k = 0; k < n; k++) carry_once(dt / n, dt / n / A * slow);
+    float most = 0; for (int j = 0; j < AH; j++) FAST EACH most = fmaxf(most, fabsf(u[j][i]) + fabsf(v[j][i])); const double had = held();
+    most *= dt / A; const int n = most > 1.1f ? 2 : 1; const float slow_ = fminf(1, .95f * n / fmaxf(most, 1e-6f));
+    for (int k = 0; k < n; k++) carry_once(dt / n, dt / n / A * slow_);
+    vapour += had - held(); // what rounding lost
 }
 
 /** Things lying about, and the pond, feel it. */
@@ -189,19 +264,81 @@ static void stir_things(void) {
     // Wind on open water starts a ripple: the surface follows it at a small part of its speed.
     for (int k = tick & 3; k < d.n; k += 4) { if (d.fl[k] & G_HELD) continue; float a, e; air_sample(d.x[k], d.y[k] - 5, &a, &e); if (fabsf(a) < 15 || liquid_touch(d.x[k], d.y[k] - 2.5f) > .05f) continue; d.vx[k] += (a * .12f - d.vx[k]) * .06f; }
 }
-/** A gust from the hand is worked out at every step. The weather changes slowly: it takes turns over three. */
+/** The weather changes slowly: it takes turns over three steps. A gust from the hand is followed at every one. */
 void air_step(void) {
     enum { SLOW = 3 }; const int turn = tick % SLOW; if (tick % 6 == 0) walls(); tick++;
     if (turn == 0) { touch(SLOW * DT); rise(SLOW * DT); beyond(SLOW * DT); }
-    if (fast) { fast--; flow(DT); carry_all(DT); } else if (turn == 1) flow(SLOW * DT); else if (turn == 2) carry_all(SLOW * DT);
+    if (fast) { fast--; flow(DT); } else if (turn == 1) flow(SLOW * DT);
+    if (turn == 2) { carry_all(SLOW * DT); puffs_step(SLOW * DT); }
     if (blowing) stir_things();
 }
 
-/** For drawing: how thick the mist is in each box, 0 to 255. Beside the ground it goes on into it, so that it doesn't fade out there. */
-EXPORT uint8_t* mist_ptr(void) { return seen_; }
+// Puffs. Boxes of air say where there's cloud and how much; puffs give it its shape. They're round lumps that drift with the air, born where there's cloud
+// and too few of them, and they fade where it dries out. Big ones carry the body, small ones the edge. They're only for drawing.
+enum { PUFFS = 2400 }; static struct { float x, y, r, z, on, thick, deep; int k; } pf[PUFFS]; static int npf; static float puff_out[PUFFS * 6]; static uint8_t sky_out[AW * AH * 4];
+static const float SIZE[3] = { 24, 12, 5.5f }, NEED[3] = { .0035f * HOLDS, .0025f * HOLDS, .002f * HOLDS }, TAKES[3] = { 1.6f, 1.1f, .8f }; static float body_[AH][AN], round_[AH][AN], base_[AN];
+void puffs_clear(void) { npf = 0; luck = 7; memset(body_, 0, sizeof body_); memset(round_, 0, sizeof round_); memset(base_, 0, sizeof base_); }
+static void blur(float (*o)[AN], float (*in)[AS], int rx, int ry, int rows) {
+    static float t[AH][AN]; const float kx = 1.f / (2 * rx + 1), ky = 1.f / (2 * ry + 1);
+    for (int j = 0; j < rows; j++) { float m = 0; for (int i = -rx; i <= rx; i++) m += in[j][WRAP(i)]; EACH { t[j][i] = m * kx; m += in[j][WRAP(i + rx + 1)] - in[j][WRAP(i - rx)]; } }
+    static float s[AN]; FAST EACH s[i] = t[0][i] * (ry + 1); for (int j = 1; j <= ry; j++) FAST EACH s[i] += t[j][i];
+    for (int j = 0; j < rows; j++) { const float *a = t[j + ry + 1 < rows ? j + ry + 1 : rows - 1], *b_ = t[j - ry > 0 ? j - ry : 0]; FAST EACH { o[j][i] = s[i] * ky; s[i] += a[i] - b_[i]; } }
+}
+static int rows_(void) { return clampi((ground_ - 30) / A, 8, AH); } // the sky above the garden
+/** Where the cloud over each place begins. It follows gradually, so that nothing jumps when a cloud drifts from box to box. */
+static void bases(int rows, float dt) {
+    static float base[AN], next[AN]; const float in = 1 / HOLDS;
+    EACH { int j = rows - 1; while (j > 0 && body_[j][i] * in < .0025f) j--; base[i] = j; }
+    EACH { next[i] = base[i]; for (int k = -8; k <= 8; k++) { const float t = base[WRAP(i + k)]; if (t > next[i] && (t < base[i] + 11 || base[i] < 1)) next[i] = t; } }
+    for (int t = 0; t < 3; t++) { memcpy(base, next, sizeof base); EACH { float m = 0; int n = 0; for (int k = -2; k <= 2; k++) { const float e = base[WRAP(i + k)]; if (e > .5f) m += e, n++; } next[i] = n ? m / n : 0; } }
+    for (int t = 0; t < 10; t++) { memcpy(base, next, sizeof base); EACH if (base[i] < 1) next[i] = fmaxf(base[WRAP(i - 1)], base[WRAP(i + 1)]); } // puffs reach out past the cloud's end
+    const float k = fminf(dt, 1); EACH base_[i] = next[i] < 1 || base_[i] < 1 ? next[i] : base_[i] + (next[i] - base_[i]) * k;
+}
+static float at_box(float (*f)[AN], float x, float y, int rows) { x = x / A - .5f; y = clampf(y / A - .5f, 0, rows - 1.001f); const float g_ = floorf(x); const int i = WRAP((int)g_), k = WRAP(i + 1), j = y; const float a = x - g_, e = y - j; return mixf(mixf(f[j][i], f[j][k], a), mixf(f[j + 1][i], f[j + 1][k], a), e); }
+void puffs_step(float dt) {
+    const int rows = rows_(); blur(round_, c_, 4, 3, rows); blur(body_, c_, 2, 1, rows); float any = 0; for (int j = 0; j < rows; j++) FAST EACH any = fmaxf(any, c_[j][i]); if (any < 1e-4f && !npf) { memset(base_, 0, sizeof base_); return; } bases(rows, dt); const float in = 1 / HOLDS, ease = fminf(dt / .35f, 1);
+    static uint8_t many[3][80][160]; memset(many, 0, sizeof many);
+    for (int n = 0; n < npf; n++) {
+        const int k = pf[n].k, i = clampi(pf[n].x / A, 0, AN - 1), j = clampi(pf[n].y / A, 0, rows - 1); const float g_ = .9f * SIZE[k], here = k == 0 ? round_[j][i] : k == 1 ? body_[j][i] : c_[j][i]; uint8_t* m = &many[k][clampi(pf[n].y / g_, 0, 79)][clampi(pf[n].x / g_, 0, 159)];
+        const int want = here > NEED[k] && *m < 3; if (want) ++*m; pf[n].on = fminf(pf[n].on + (want ? dt : -dt) / TAKES[k], 1); if (pf[n].on <= 0) { pf[n--] = pf[--npf]; continue; }
+        const float X = pf[n].x / A, Y = pf[n].y / A; pf[n].x += at_u(X, Y) * dt; pf[n].y += at_v(X, Y) * dt; if (pf[n].x < 0) pf[n].x += AN * A; if (pf[n].x >= AN * A) pf[n].x -= AN * A;
+        // How thick it is, and how far in front or behind the cloud reaches there, follow what the air says gradually.
+        const float b_ = at_box(body_, pf[n].x, pf[n].y, rows) * in, r_ = at_box(round_, pf[n].x, pf[n].y, rows) * in, t = (k == 1 ? .62f : .42f) * fminf(b_ / .0286f, 1.1f) * clampf(r_ / .01f, .15f, 1) * clampf((ground_ - 45 - pf[n].y) / 35, 0, 1), d_ = 56 * powf(clampf(r_ / .022f, 0, 1), .8f) * clampf(b_ / .006f, 0, 1) + 1;
+        if (pf[n].deep == 0) { pf[n].thick = t; pf[n].deep = d_; } else { pf[n].thick += (t - pf[n].thick) * ease; pf[n].deep += (d_ - pf[n].deep) * ease; }
+    }
+    for (int t = 0; t < 1500 && npf < PUFFS; t++) { const int i = dice() * AN, j = dice() * rows, e = dice() * 8, k = e < 1 ? 0 : e < 3 ? 1 : 2; const float here = k == 0 ? round_[j][i] : k == 1 ? body_[j][i] : c_[j][i]; if (here < NEED[k] * 1.3f) continue;
+        if (k == 2) { const float e = NEED[2]; if (c_[j][WRAP(i + 3)] > e && c_[j][WRAP(i - 3)] > e && c_[j < 3 ? 0 : j - 3][i] > e && c_[clampi(j + 2, 0, AH - 1)][i] > e) continue; } // small ones are only seen at the edge
+        const float g_ = .9f * SIZE[k]; uint8_t* m = &many[k][clampi(j * A / g_, 0, 79)][clampi(i * A / g_, 0, 159)]; if (*m) continue; ++*m; pf[npf].x = (i + dice()) * A; pf[npf].y = (j + dice()) * A; pf[npf].k = k; pf[npf].r = SIZE[k] * (.72f + .6f * dice()); pf[npf].z = dice() * 2 - 1; pf[npf].on = .01f; pf[npf].deep = 0; npf++; }
+}
+/** How much sunlight gets past the clouds, box by box: a thick one lets some through, scattered many times over (Kokhanovsky and others, 2005). sx and sy point at the sun. */
+const float* air_shade(float sx, float sy) {
+    static float shade[AH][AW + 2], t[2][AS]; float any = 0; const int rows = rows_(); for (int j = 0; j < rows; j++) FAST EACH any = fmaxf(any, body_[j][i]); if (any < 1e-4f) return 0;
+    const float ay = fmaxf(-sy, .2f), k = clampf(sx / ay, -3.9f, 3.9f), way = sqrtf(1 + k * k) * A * .75f; const int f = floorf(k); const float r = k - f; int now = 0; memset(t, 0, sizeof t);
+    for (int j = 0; j < AH; j++) { float *a = t[now] + 4, *b_ = t[now ^= 1] + 4; if (j < rows) { const float* m = body_[j]; const float in = 1 / (HOLDS * .03f); FAST EACH b_[i] = a[i + f] + (a[i + f + 1] - a[i + f]) * r + fminf(m[i] * in, 1) * way; } else FAST EACH b_[i] = a[i + f] + (a[i + f + 1] - a[i + f]) * r;
+        memcpy(b_ - 4, b_ + AN - 4, 16); memcpy(b_ + AN, b_, 16); float* o = &shade[j][1]; for (int i = -1; i <= AW; i++) { const float d_ = b_[i]; o[i] = .3f + .7f * (.52f / (1 + .144f * d_ + .0104f * d_ * d_) + .48f * 1.07f / (1.07f + .101f * d_)); } }
+    return shade[0];
+}
+/** For drawing: x, y, size, depth, how thick, and a number of its own, for each puff in the picture. */
+EXPORT float* puffs_ptr(void) { return puff_out; }
+EXPORT int puffs_draw(void) {
+    int n = 0;
+    for (int k = 0; k < npf; k++) { const float r = pf[k].r * pf[k].on * (2 - pf[k].on) * (pf[k].k > 1 ? 1.6f : 1.25f); float x = pf[k].x; if (x > AN * A - 60) x -= AN * A; if (r < 1.2f || x - r > W) continue; if (pf[k].thick < .01f) continue;
+        float* o = &puff_out[n++ * 6]; o[0] = x; o[1] = pf[k].y; o[2] = r; o[3] = pf[k].z * pf[k].deep * .8f; o[4] = pf[k].thick; o[5] = pf[k].z * 977; }
+    return n;
+}
+/** For drawing, box by box: cloud, how deep it goes, mist by the ground, and the height of the cloud's base there. */
+EXPORT uint8_t* mist_ptr(void) { return sky_out; }
 EXPORT void mist_draw(void) {
-    for (int j = 0; j < AH; j++) for (int i = 0; i < AW; i++) { float m = c_[j][i]; if (!open_[j][i]) { float t = 0; int n = 0; if (OPEN(i, j - 1)) t += c_[j - 1][i], n++; if (i && open_[j][i - 1]) t += c_[j][i - 1], n++; if (i < AW - 1 && open_[j][i + 1]) t += c_[j][i + 1], n++; m = n ? t / n : 0; } seen_[j * AW + i] = clampf(m / HOLDS * 2550, 0, 255); }
+    const int rows = rows_(); const float in = 1 / HOLDS;
+    for (int j = 0; j < AH; j++) for (int i = 0; i < AW; i++) {
+        float m = c_[j][i]; if (!open_[j][i]) { float t = 0; int n = 0; if (OPEN(i, j - 1)) t += c_[j - 1][i], n++; if (i && open_[j][i - 1]) t += c_[j][i - 1], n++; if (i < AW - 1 && open_[j][i + 1]) t += c_[j][i + 1], n++; m = n ? t / n : 0; }
+        uint8_t* o = &sky_out[(j * AW + i) * 4]; const int up = j < rows; const float b_ = up ? body_[j][i] * in : 0, z = ground_ - (j * A + 2);
+        o[0] = clampf(b_ / .03f, 0, 1) * 255; o[1] = up && b_ > 0 ? 255 * powf(clampf(round_[j][i] * in / .022f, 0, 1), .8f) * clampf(b_ / .006f, 0, 1) : 0; o[2] = clampf(m * in * 2550 * clampf((80 - z) / 35, 0, 1), 0, 255); o[3] = clampf(base_[i] * A * (255.f / H), 0, 255);
+    }
 }
 /** For tests. 0: degrees; 1: how damp, against what it can hold; 2: mist; 3, 4: wind; 5: whether it's open; 6: warmth as at the floor. */
 EXPORT float air_get(int k, int x, int y) { const int i = x / A, j = y / A; if (!in_world(x, y)) return 0; return k == 0 ? temp(i, j) : k == 1 ? q[j][i] / (HOLDS * steam(temp(i, j))) : k == 2 ? c_[j][i] / HOLDS : k == 3 ? u[j][i] : k == 4 ? v[j][i] : k == 5 ? open_[j][i] : th[j][i]; }
-EXPORT float air_moisture(void) { double t = 0; int n = 0; for (int j = 0; j < AH; j++) for (int i = 0; i < AN; i++) if (open_[j][i]) { t += q[j][i] / (HOLDS * steam(temp(i, j))); n++; } return n ? t / n : 0; }
+EXPORT float air_moisture(void) { double t = 0; int n = 0; for (int j = 0; j < AH; j++) EACH if (open_[j][i]) { t += q[j][i] / (HOLDS * steam(temp(i, j))); n++; } return n ? t / n : 0; }
+/** For tests: the weather. 0: the dew point; 1: height of the clouds' base; 2: of the lid; 3: how strongly air rises; 4: how tall clouds can grow; 5: puffs; 6: the height of the ground. Set k to 4 or more to try a moment. */
+EXPORT float sky_get(int k) { return k == 0 ? sky.dew : k == 1 ? sky.base : k == 2 ? sky.lid : k == 3 ? sky.rise : k == 4 ? sky.tall : k == 5 ? npf : ground_; }
+EXPORT void sky_set(float when) { sky.when = when; }

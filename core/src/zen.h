@@ -262,6 +262,7 @@ float air_warm(int c); float air_room(int c);
 float* air_due(int x);
 double air_water(void); // all the water in it
 void air_step(void);
+const float* air_shade(float sx, float sy); // sunlight that gets past the clouds
 int air_moving(void);
 void air_sample(float x, float y, float* u, float* v); // px a second
 void air_push(float x, float y, float r, float vx, float vy, float k);

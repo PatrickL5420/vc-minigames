@@ -3,12 +3,14 @@
 // one row (or column) at a time: each pixel gets what the one before it, towards the sun, let through. The same light
 // is what you see, and what warms and dries things.
 #include "zen.h"
+#include <wasm_simd128.h>
 enum { NONE, GROUND_, WOOD_, TREE_, LEAF_, WATER_, KINDS_, EVERY = 6 };
 #define DAY 480.f  // seconds from sunrise to sunset
 #define NIGHT 110.f
 static const float LAT = .611f, DECL = .175f, FACING = -.42f; // radians
 static float pond, hour, sx, sy, up_, power, tint[3], skylight, warm_air; static int tick;
 static uint8_t kind_[CELLS], out[CELLS * 2]; static float direct[CELLS], around[CELLS], seen_d[CELLS], seen_a[CELLS], heat[CELLS];
+static void on_clouds_(void);
 /** How hard warm water tries to leave, against water at 25 degrees (the saturation vapour pressure of water). */
 static float steam_[112];
 float steam(float t) { t = clampf(t + 40, 0, 110); const int k = t; return steam_[k] + (steam_[k + 1] - steam_[k]) * (t - k); }
@@ -23,7 +25,7 @@ static void place(void) {
     // The lower it is, the more air its light comes through: that takes strength from it, and blue before red.
     const float deg = fmaxf(e * 57.3f, 0), air = 1 / (sinf(fmaxf(e, 0)) + .50572f * powf(deg + 6.07995f, -1.6364f)); static const float thick_[3] = { .05f, .1f, .23f };
     power = powf(.7f, powf(air, .678f)) / .7f * clampf(up_ * 14 + .5f, 0, 1); for (int k = 0; k < 3; k++) tint[k] = power * expf(-thick_[k] * (air - 1));
-    skylight = clampf((e * 57.3f + 9) / 24, 0, 1); skylight *= skylight * (3 - 2 * skylight); warm_air = 16 + 6 * cosf((hour - 15) * .2618f);
+    skylight = clampf((e * 57.3f + 9) / 24, 0, 1); skylight *= skylight * (3 - 2 * skylight); warm_air = 17.5f + 3.5f * cosf((hour - 15) * .2618f);
 }
 /** How much of a whole day's light comes from each of n directions, given as angles from straight up; adds up to 1. A clear
  * sky is brightest round the sun, and fades from there as the square of the cosine (Pirk and others, Plastic Trees, 2012). */
@@ -36,7 +38,7 @@ void sun_day(int n, const float* way, float* share) {
 float sun_now(void) { return skylight * 1.23f; }
 void sun_clear(void) {
     for (int k = 0; k < 112; k++) { const float t = k - 40; steam_[k] = expf(17.67f * t / (t + 243.5f)) / expf(17.67f * 25 / 268.5f); }
-    hour = 8.6f; tick = 0; place(); pond = 17; for (int c = 0; c < CELLS; c++) { seen_d[c] = seen_a[c] = 1; heat[c] = warm_air; } memset(out, 255, sizeof out);
+    hour = 8.6f; tick = 0; place(); on_clouds_(); pond = 17; for (int c = 0; c < CELLS; c++) { seen_d[c] = seen_a[c] = 1; heat[c] = warm_air; } memset(out, 255, sizeof out);
 }
 static void look_(void) {
     for (int c = 0; c < CELLS; c++) {
@@ -66,6 +68,23 @@ static void sky_sweep(void) {
     float t[KINDS_]; passes(t, P_SEEN, KINDS_, 1.15f); static float row[W + 2]; for (int x = 0; x < W + 2; x++) row[x] = 1;
     for (int y = 0; y < H; y++) { float* o = &around[y * W]; const uint8_t* q = &kind_[y * W]; for (int x = 0; x < W; x++) o[x] = row[x] * .3f + row[x + 1] * .4f + row[x + 2] * .3f; for (int x = 0; x < W; x++) row[x + 1] = o[x] * t[q[x]]; row[0] = row[1]; row[W + 1] = row[W]; }
 }
+/** Clouds cast their shadows on everything below: the light that got through them, spread smoothly over the pixels of each box of air. */
+static void clouds_(void) {
+    const float* s = up_ > 0 ? air_shade(sx, sy) : 0; if (!s) return; enum { A = 4, N = W / A + 2 }; const v128_t w = wasm_f32x4_make(.125f, .375f, .625f, .875f); static float row[N], line[W + 8];
+    for (int y = 0; y < H; y++) {
+        const float at = (y + .5f) / A - .5f; const int j = clampi(floorf(at), 0, H / A - 2); const float f = clampf(at - j, 0, 1), *a = &s[j * N], *e = a + N; for (int i = 0; i < N; i++) row[i] = a[i] + (e[i] - a[i]) * f;
+        for (int i = 0; i < N - 1; i++) wasm_v128_store(line + i * 4, wasm_f32x4_add(wasm_f32x4_splat(row[i]), wasm_f32x4_mul(wasm_f32x4_splat(row[i + 1] - row[i]), w)));
+        float* o = &direct[y * W]; for (int x = 0; x < W; x++) o[x] *= line[x + 2];
+    }
+}
+/* The light on the clouds. High up, the sun sets a little later: they keep its last light when the garden has lost it. Eyes get used to a low sun, so
+ * it looks dimmer, but not as much as it is. From below, the clouds are lit by the ground, which sends a fifth of the light back up. */
+static float on_cloud[9];
+static void on_clouds_(void) {
+    const float e = asinf(up_) * 57.3f, c = fmaxf(e + 3, 1.2f), air = 1 / (sinf(c / 57.3f) + .50572f * powf(c + 6.07995f, -1.6364f)), p = powf(.7f, powf(air, .678f)) / .7f; static const float w[3] = { .05f, .148f, .235f }, dusk[3] = { .013f, .0125f, .030f }, noon[3] = { .27f, .325f, .47f }, gives[3] = { .21f, .205f, .165f };
+    float t = clampf((e + 9) / 21, 0, 1), s[3]; for (int k = 0; k < 3; k++) s[k] = p * expf(-w[k] * (air - 1)); const float lum = s[0] * .3f + s[1] * .59f + s[2] * .11f + 1e-6f, seen = fminf(powf(lum, -.8f), 30) * powf(t * t * (3 - 2 * t), 2.4f) * 1.06f;
+    for (int k = 0; k < 3; k++) { const float a = on_cloud[k] = s[k] * seen, y = on_cloud[3 + k] = dusk[k] + (noon[k] - dusk[k]) * skylight * (.3f + .7f * fminf(lum * 2, 1)) + a * .05f; on_cloud[6 + k] = gives[k] * (a * fmaxf(up_, .06f) + y * 1.2f) * 1.15f; }
+}
 /** What you see follows in a few moments, and the ground warms and cools slowly. */
 static void settle_(void) {
     pond += (warm_air + 3 * power - 2 * (1 - skylight) - pond) * EVERY * DT / 300; // deep water hardly notices day and night: cooler than the air at noon, warmer at dawn
@@ -78,12 +97,12 @@ static void settle_(void) {
 }
 EXPORT void sun_step(void) {
     hour += DT * (up_ > 0 ? 13.f / DAY : 11.f / NIGHT); if (hour >= 24) hour -= 24; if (tick % EVERY == 0) place();
-    switch (tick++ % EVERY) { case 0: look_(); break; case 1: light_sweep(sx, sy, kind_, P_SEEN, KINDS_, direct); break; case 3: sky_sweep(); break; case 4: settle_(); break; }
+    switch (tick++ % EVERY) { case 0: look_(); break; case 1: light_sweep(sx, sy, kind_, P_SEEN, KINDS_, direct); break; case 2: clouds_(); break; case 3: sky_sweep(); break; case 4: settle_(); break; case 5: on_clouds_(); break; }
 }
 EXPORT uint8_t* sun_ptr(void) { return out; }
-/** For drawing: 0 and 1 where its disc is, 2 to 4 its colour and strength, 5 the light of the sky, 6 the time of day; for tests, 7 its height. */
-EXPORT float sun_get(int k) { return k == 0 ? W / 2 + sx * 285 : k == 1 ? 285 + sy * 285 : k < 5 ? tint[k - 2] : k == 5 ? skylight : k == 6 ? hour : up_; }
-EXPORT void sun_set(float h) { hour = h; place(); }
+/** For drawing: 0 and 1 where its disc is, 2 to 4 its colour and strength, 5 the light of the sky, 6 the time of day, 7 its height; from 8, the light on clouds: 3 of the sun, 3 of the sky, 3 of the ground. */
+EXPORT float sun_get(int k) { return k == 0 ? W / 2 + sx * 285 : k == 1 ? 285 + sy * 285 : k < 5 ? tint[k - 2] : k == 5 ? skylight : k == 6 ? hour : k == 7 ? up_ : on_cloud[k - 8]; }
+EXPORT void sun_set(float h) { hour = h; place(); on_clouds_(); }
 /** For tests: how warm a pixel is, and how much sun reaches it. */
 EXPORT float warmth(int x, int y) { return in_world(x, y) ? heat[y * W + x] : 0; }
 EXPORT float sunlit(int x, int y) { return in_world(x, y) ? direct[y * W + x] : 0; }

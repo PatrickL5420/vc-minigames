@@ -433,10 +433,10 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] To agree: how misty the nights are, and how the mist is drawn (a placeholder for now)
 
 **Clouds**
-- [ ] Cloud that forms, rises, mixes and fades by the steps above (it does already, roughly: next are finer boxes, tidier bases and fewer long tails)
+- [x] Cloud that forms, rises, mixes and fades by the steps above, in the garden's own air and from the garden's own water
 - [x] Sky that goes on past the window's edges, and joins up out of sight
-- [ ] Flat bases, bulging tops and ragged edges, with fair-weather cloud, grey layer and mist all from the same rules
-- [ ] Shaded by the sun, and casting shadows on the garden
+- [x] Flat bases, bulging tops and ragged edges, with fair-weather cloud, towering cloud and mist all from the same rules
+- [x] Shaded by the sun, and casting soft shadows on the garden, which cool the ground and slow its drying
 - [x] Clouds on their own first, away from the garden: fair-weather cloud, grey layer, rain cloud and mist, all from the same rules (`mockup/clouds`)
 - [ ] Screenshots beside photographs, for you to approve (fourth set shown: lit by the garden's sun at any hour, with brighter undersides)
 - [x] Shapes other than heaps, in the study: high streaks, rows, flat sheet, lenses and breaking waves, each from its own cause
@@ -447,7 +447,12 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - Side by side with photographs: streaks, lenses and breaking waves are close. Rows are the weakest, as people know them from below and the garden is seen from the side
   - In the garden, which kinds appear should follow from the day's layers of air: how damp, how stable and how windy each is
   - The study draws up to 700,000 crystals. The garden needs a far cheaper way, such as a few hundred strands
-- [ ] Once approved: the same into the garden's air, on 2 px boxes and fast enough
+- [x] Weather that drifts slowly: how damp the air is, how high the lid lies, how strongly air rises, and the wind up there. Clear spells, fair-weather clouds and towering ones follow from it, and nights clear up and bring mist by the ground
+- [x] The country's sky keeps its own count of water. What the garden's clouds take comes from there, and too much runs back into the pond
+- [x] Drawn by the graphics card, a new picture of the sky 20 times a second, a third of the work in each frame
+- [ ] To agree: how cloudy the days are, how big the tallest clouds get, and how dark their shadows are
+- [ ] Next: flat sheets and rows, then streaks, lenses and breaking waves, with water from the wider sky
+- [x] The study's clouds in the garden's air. They still look right on 4 px boxes, which cost about a sixth of 2 px ones
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides
   - The sky's dampness is set by how much air at that height can hold. Set any other way, the high air is cloud already and everything hangs from a ceiling
@@ -462,7 +467,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Rings and splashes on water, drips from leaves, run-off
 - [ ] Wet leaves weigh branches down
 - [ ] Later, if you want winter: snow, and lying snow that weighs branches down
-- [ ] Speed check: sun, air and cloud within 2 ms a step
+- [x] Speed check: sun, air and cloud within 2 ms a step (now 1.3 ms at rest and 1.8 ms in a gust. Before there were clouds, sun and air alone took 1.5 and 3.4)
+- [ ] Speed check of the drawing on a real graphics card
 
 ### 5. Major water pass
 - [ ] Colour: depth, clarity, reflected light, taken from what's really in the water
