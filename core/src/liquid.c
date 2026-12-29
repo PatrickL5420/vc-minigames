@@ -4,6 +4,8 @@
 enum { ITERS = 45 };
 #define SETTLED .012f // px a second
 #define VMAX 420.f
+#define HOLDS_ON 60.f // px/s2 for each px apart
+#define CLOSES 5.f // px a second, for a cell with nothing in it
 
 Drops d;
 static inline int blocked(int x, int y) { if (!in_world(x, y)) return 1; const int c = y * W + x; return resting[c] || (rock[c] && !own_tree[c]); }
@@ -13,7 +15,7 @@ static uint8_t wall[GN], wet[GN];
 static int cells[GN], ncell;
 static uint8_t open_sides[GN]; // which neighbours aren't walls: left, right, up, down
 static const float inv[16] = { 0, 1, 1, .5f, 1, .5f, .5f, 1 / 3.f, 1, .5f, .5f, 1 / 3.f, .5f, 1 / 3.f, 1 / 3.f, .25f };
-static int first[CELLS + 1], ids[MAX_DROPS];
+static int first[CELLS + 1], ids[MAX_DROPS], top_ = 0, foot = 0; // only the rows from top_ to foot hold any, and only they are kept up to date
 /* Only the part of the grid that has liquid, or had some a moment ago, is worked on. */
 static int J0, J1 = -1, I0, I1 = -1, at_[4] = { 0, -1, 0, -1 };
 static void where(void) {
@@ -55,40 +57,42 @@ void liquid_push(float x, float y, float du, float dv) {
 }
 
 /** Fine soil in the water: it spreads between drops that move, and sinks through ones that don't. */
-static inline void mix(int k, int o, float dy) {
+static inline void mix(int k, int o, float dy, float times) {
     float a = d.silt[k], q = d.silt[o]; if (a + q < 1e-4f) return;
     float fast = clampf((fabsf(d.vx[k]) + fabsf(d.vy[k]) + fabsf(d.vx[o]) + fabsf(d.vy[o])) * .012f, .02f, 1), t = (a - q) * .06f * fast;
     int low = dy > 0; float from = low ? a : q, room = 1.3f - (low ? q : a);
     float sink = fabsf(dy) > .3f && room > 0 ? fminf(from * .05f * (1 - fast), room) : 0;
-    t += low ? sink : -sink;
+    t = (t + (low ? sink : -sink)) * times;
     d.silt[k] = a - t; d.silt[o] = q + t;
 }
 /** Drops around a point, as they stood when they were last sorted. */
 int drops_near(float x, float y, int r, int* out, int most) {
     int n = 0, cx = x, cy = y;
-    for (int j = clampi(cy - r, 0, H - 1); j <= clampi(cy + r, 0, H - 1); j++) for (int m = first[j * W + clampi(cx - r, 0, W - 1)], e = first[j * W + clampi(cx + r, 0, W - 1) + 1]; m < e && n < most; m++) if (ids[m] < d.n) out[n++] = ids[m];
+    for (int j = clampi(cy - r, top_, H - 1); j <= clampi(cy + r, 0, foot - 1); j++) for (int m = first[j * W + clampi(cx - r, 0, W - 1)], e = first[j * W + clampi(cx + r, 0, W - 1) + 1]; m < e && n < most; m++) if (ids[m] < d.n) out[n++] = ids[m];
     return n;
 }
 
 static void separate(void) {
     // Keeps drops from bunching up inside a cell.
     int joined = 0;
-    memset(first, 0, sizeof first);
+    top_ = H; foot = 0; for (int k = 0; k < d.n; k++) { const int y = clampi((int)d.y[k], 0, H - 1); if (y < top_) top_ = y; if (y >= foot) foot = y + 1; }
+    memset(first + top_ * W, 0, sizeof(int) * ((foot - top_) * W + 1));
 #define CELL(k) (clampi((int)d.y[k], 0, H - 1) * W + clampi((int)d.x[k], 0, W - 1))
     for (int k = 0; k < d.n; k++) first[CELL(k)]++;
-    int acc = 0;
-    const int from = clampi(J0 * HC - 2, 0, H) * W, to = clampi((J1 + 1) * HC + 2, 0, H) * W; // no drops above or below these rows
-    for (int i = from; i < to; i++) { acc += first[i]; first[i] = acc; } for (int i = to; i < CELLS; i++) first[i] = acc;
-    first[CELLS] = acc;
+    int acc = 0; for (int i = top_ * W; i < foot * W; i++) { acc += first[i]; first[i] = acc; } first[foot * W] = acc;
     for (int k = 0; k < d.n; k++) ids[--first[CELL(k)]] = k;
+#define LC(k) (clampi(d.y[k] / HC, 0, GH - 1) * GW + clampi(d.x[k] / HC, 0, GW - 1))
+    static int turn; turn ^= 1;
     for (int k = 0; k < d.n; k++) {
+        const float fast = fabsf(d.vx[k]) + fabsf(d.vy[k]); if (fast < 6 && ((k ^ turn) & 1)) continue; // calm drops need it only every other time
+        const int loose = fast > 20 && press[LC(k)] <= 0;
         int cx = clampi((int)d.x[k], 0, W - 1), cy = clampi((int)d.y[k], 0, H - 1), a = cx ? cx - 1 : 0, z = cx < W - 1 ? cx + 1 : cx;
-        for (int j = cy ? cy - 1 : 0; j <= (cy < H - 1 ? cy + 1 : cy); j++) for (int m = first[j * W + a], e = first[j * W + z + 1]; m < e; m++) {
+        for (int j = cy > top_ ? cy - 1 : cy; j <= (cy < foot - 1 ? cy + 1 : cy); j++) for (int m = first[j * W + a], e = first[j * W + z + 1]; m < e; m++) {
             int o = ids[m]; if (o <= k) continue;
             float dx = d.x[o] - d.x[k], dy = d.y[o] - d.y[k], d2 = dx * dx + dy * dy, both = d.mass[k] + d.mass[o];
             // Part-used drops take up less room, and join into whole ones.
             float md = both >= 2 ? .92f : .46f * (sqrtf(d.mass[k]) + sqrtf(d.mass[o]));
-            if (d2 < 1.7f && d.mass[k] > 0 && d.mass[o] > 0) mix(k, o, dy);
+            if (d2 < 1.7f && d.silt[k] + d.silt[o] > 1e-4f && d.mass[k] > 0 && d.mass[o] > 0) mix(k, o, dy, fast < 6 ? 2 : 1);
             if (d2 < 1 && both <= 1 && d.mass[k] > 0 && d.mass[o] > 0 && d.mat[k] == d.mat[o] && !((d.fl[k] | d.fl[o]) & G_HELD)) {
                 float a = d.mass[o] / both;
                 if (a > .5f) { d.x[k] = d.x[o]; d.y[k] = d.y[o]; }
@@ -96,7 +100,13 @@ static void separate(void) {
                 d.mass[k] = both; d.silt[k] += d.silt[o]; d.mass[o] = d.silt[o] = 0; joined = 1;
                 continue;
             }
-            if (d2 >= md * md || d.mass[k] <= 0 || d.mass[o] <= 0) continue;
+            if (d2 >= md * md || d.mass[k] <= 0 || d.mass[o] <= 0) {
+                // Falling water holds together: neighbours pull on each other a little and take on each other's speed. That's surface tension, and it keeps a stream in one piece until it's fast and thin.
+                if (loose && d2 < 3.2f && d.mass[k] > 0 && d.mass[o] > 0 && press[LC(o)] <= 0 && !((d.fl[k] | d.fl[o]) & G_HELD)) {
+                    const float pull = HOLDS_ON * DT, du = (d.vx[o] - d.vx[k]) * .06f + dx * pull, dv = (d.vy[o] - d.vy[k]) * .03f; const float mk = 2 * d.mass[o] / both, mo = 2 * d.mass[k] / both; d.vx[k] += du * mk; d.vx[o] -= du * mo; d.vy[k] += dv * mk; d.vy[o] -= dv * mo;
+                }
+                continue;
+            }
             if (d2 < 1e-8f) { dx = .01f; dy = (k & 1) ? .01f : -.01f; d2 = 2e-4f; }
             float l = sqrtf(d2), f = .4f * (md - l) / l; dx *= f; dy *= f;
             float ax = d.x[k] - dx, ay = d.y[k] - dy, bx = d.x[o] + dx, by = d.y[o] + dy;
@@ -171,7 +181,7 @@ static void from_grid(float* q, const float* f, const float* old, const float* w
         if (s <= 0) continue;
         float n = (f[a] * w0 + f[a + 1] * w1 + f[a + GW] * w2 + f[a + GW + 1] * w3) / s, o = (old[a] * w0 + old[a + 1] * w1 + old[a + GW] * w2 + old[a + GW + 1] * w3) / s;
         // Slow water loses its last ripples sooner; fast water keeps its swirls.
-        float keep = fabsf(d.vx[k]) + fabsf(d.vy[k]) > 25 ? .965f : .9f;
+        float keep = fabsf(d.vx[k]) + fabsf(d.vy[k]) > 25 ? .965f : .8f;
         q[k] = (1 - keep) * n + keep * (q[k] + n - o);
     }
 }
@@ -250,12 +260,15 @@ static void sides(int solids) {
         open_sides[c] = (i > 0 && !SHUT(c - 1)) | (i < GW - 1 && !SHUT(c + 1)) << 1 | (j > 0 && !SHUT(c - GW)) << 2 | (j < GH - 1 && !SHUT(c + GW)) << 3;
     }
 }
+static float near_[GN], dens[GN];
 static void solve(void) {
     sides(0);
     for (int q = 0; q < ncell; q++) {
         int c = cells[q], i = c % GW, j = c / GW;
         float r = i < GW - 1 ? liq_u[c + 1] : 0, dn = j < GH - 1 ? liq_v[c + GW] : 0;
         rhs[c] = -(r - liq_u[c] + dn - liq_v[c]);
+        // Water that isn't packed full doesn't hold itself up: it closes ranks under its own weight. Without this a layer of scattered drops would lie on every pool.
+        const float o = open_[c]; if (o > .2f && press[c] > 0) { const float under = 1 - dens[c] / (4 * o) - .10f; if (under > 0) rhs[c] -= under * CLOSES; }
     }
     // Pressure from last step is the starting guess, so deep, still water stays supported.
     pressure(press, ITERS);
@@ -267,7 +280,6 @@ static void solve(void) {
     }
 }
 
-static float near_[GN], dens[GN];
 /** How much liquid is about, counted smoothly: a drop that crosses into the next cell doesn't
  * make either of them jump, so still water is left alone. */
 static void crowding(void) {
@@ -294,9 +306,9 @@ static void spread(void) {
     memset(p, 0, sizeof p); memset(mu, 0, sizeof mu); memset(mv, 0, sizeof mv);
     for (int q = 0; q < ncell; q++) {
         int c = cells[q]; float o = open_[c] > .25f ? open_[c] : .25f, over = (dens[c] + extra[c]) / (4 * o) - 1.f;
-        rhs[c] = over > .05f && !solid_in[c] ? (over > 1 ? 1 : over) * HC * .3f : 0; if (rhs[c] > most) most = rhs[c];
+        rhs[c] = over > 0 && !solid_in[c] ? (over > 1 ? 1 : over) * HC * (over > .4f ? .3f : .15f) : 0; if (rhs[c] > most) most = rhs[c];
     }
-    if (most <= 0) return;
+    static int rest; if (most <= 0 || (most < .12f && (rest ^= 1))) return; // when little is wrong, every other time will do
     sides(1);
     pressure(p, 24);
     for (int j = J0; j <= J1; j++) for (int i = I0; i <= I1; i++) {

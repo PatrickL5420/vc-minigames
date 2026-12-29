@@ -488,8 +488,11 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Texture: ripples, currents and surface patterns from the real flow
 - [ ] Froth and bubbles made by churning, that drift, gather and pop
 - [ ] Edges: wet shorelines, thin films, drips and droplets that cling
-- [ ] Behaviour: smoother surface at rest, better streams and small waterfalls
-- [ ] No bright line or gap under floating things
+- [x] Behaviour: smoother surface at rest, better streams and small waterfalls
+  - [x] A still pond keeps its volume: loose water closes up under its own weight, crowded water spreads gently
+  - [x] Falling water holds together (surface tension), leaves an edge as a sheet and breaks up lower down
+- [x] No bright line or gap under floating things
+- [ ] Pick a look from three samples: clear mountain pool, garden pond, ink-like
 - [ ] Speed check with a full pond
 
 ### 6. The slow world
