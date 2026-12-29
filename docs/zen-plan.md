@@ -454,7 +454,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] No more clouds cut off along a straight line: undersides now fade by how much cloud is there, instead of being trimmed at a height
 - [ ] To agree: how many clouds there are, and how dark their shadows are
 - [x] Calmer: the sky runs on its own slow time, so clouds keep their shape as they drift, and grow and fade gently
-- [ ] Next: flat sheets and rows, then streaks, lenses and breaking waves, all kept small like the others, with water from the wider sky
+- [x] Flat sheets and rows of small clouds, higher up than the puffy ones. Only damp air drifts in, never cloud. The layer loses heat to the clear sky, which condenses it into a thin sheet; waves passing along it lift and lower the air, so cloud forms on each crest and clears in each trough
+- [ ] Next: streaks, lenses and breaking waves, all kept small like the others. These too must condense from damp air that's lifted or cooled, never be drawn from a formula
+- [ ] To agree: how often sheets and rows come, and whether they should also come by night
 - [x] The study's clouds in the garden's air. They still look right on 4 px boxes, which cost about a sixth of 2 px ones
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides

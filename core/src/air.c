@@ -14,6 +14,9 @@
 enum { A = 4, AW = W / A, AH = H / A, HIDDEN = 40, AN = AW + HIDDEN, AS = AN + 8 }; // the size of a box of air, in pixels; and the sky out of sight, where its two ends join
 #define LIFT 47.f     // px/s2 for each degree warmer than the air beside it: 9.8 m/s2 / 293 K
 #define COOLS (.0098f * 6.67f) // degrees lost for each px it rises
+#define SWING 12.f    // px/s: how hard the high waves push the air up and down
+#define GIVES .15f    // degrees a second a damp layer loses to a clear sky: 5 or 6 an hour
+#define RH 1.f        // how much of what it can hold the damp air up there comes in with
 #define LATENT 50.f   // degrees gained when all that air at 25 degrees can hold condenses: 2.5 MJ/kg x 0.020 / 1005
 #define HOLDS .4f     // px of water that a box holds at 25 degrees
 #define AWAY 3000.f   // px of water in the sky of the country round the garden, to begin with
@@ -32,7 +35,8 @@ static void ends(float (*f)[AS], int from, int to) { for (int j = from; j < to; 
 
 /* The sky, by height. It has three parts: air that's stirred by the ground, up to where cloud forms; the air that clouds grow in, a little
  * warmer the higher it is; and a lid of warmer, dry air. How damp it is, how high the lid lies and how strongly the air rises all drift slowly: that's the weather. */
-static struct { float dew, base, lid, rise, reach, wind, tall, wet, when, drift; } sky; void puffs_clear(void), puffs_step(float dt); static uint32_t luck = 7; static float dice(void) { luck ^= luck << 13; luck ^= luck >> 17; luck ^= luck << 5; return (luck >> 8) * (1 / 16777216.f); } static float eth[AH], eq[AH], ew[AH], pace[AH]; // pace: the sky's own time. High up everything happens at a tenth of the speed it does near the ground, so clouds come and go gently
+static struct { float dew, base, lid, rise, reach, wind, tall, wet, when, drift, layer, sheet, high, far_, waves; } sky; void puffs_clear(void), puffs_step(float dt); static uint32_t luck = 7; static float dice(void) { luck ^= luck << 13; luck ^= luck >> 17; luck ^= luck << 5; return (luck >> 8) * (1 / 16777216.f); } static float eth[AH], eq[AH], ew[AH], pace[AH]; // pace: the sky's own time. High up everything happens at a tenth of the speed it does near the ground, so clouds come and go gently
+static float more_[AH], extra_[AH][AN]; static int layered; // how much damper than usual the high damp layer is, at each height and in each box
 static float wave(float x) { const float f = floorf(x); float a = x - f; const int k = f; a = a * a * (3 - 2 * a); uint32_t h = (k * 374761393u) ^ 0x5bf03635u, g_ = ((k + 1) * 374761393u) ^ 0x5bf03635u; h = (h ^ h >> 13) * 1274126177u; g_ = (g_ ^ g_ >> 13) * 1274126177u; return mixf((h >> 16) / 65535.f, (g_ >> 16) / 65535.f, a); }
 static void weather(float dt) {
     sky.when += dt; const float t = sky.when, sun = fminf(sun_now(), 1), air = sun_air();
@@ -41,6 +45,8 @@ static void weather(float dt) {
     sky.base = clampf((air - sky.dew) * 18.7f - 6, 95, 165);  // 125 m for each degree between its warmth and its dew point
     sky.wet = clampf(sky.tall * 2.2f - 1, 0, 1); sky.lid = fminf(sky.base + 18 + 16 * sky.tall + 26 * sky.wet, 215); sky.reach = 16 + 10 * sky.tall + 14 * sky.wet; // the lid is low, so clouds stay small
     sky.rise = mixf(38, 46, sky.tall) * clampf((sun - .45f) * 2.4f, 0, 1) * clampf(wave(t / 200 + 9) * 2.6f - .35f + sky.tall, 0, 1.2f); sky.wind = 4 + 4 * wave(t / 300 + 20);
+    // Now and then a thin layer of damp air drifts in above the other clouds. Lying still, it makes a flat sheet; rippled by waves, it makes rows. It keeps some sun off the ground, so less air rises under it.
+    sky.layer = clampf((wave(t / 210 + 77) - .42f) * 4, 0, 1) * sun * (1 - sky.wet); sky.sheet = clampf((wave(t / 260 + 55) - .5f) * 6 + .5f, 0, 1); { const float to = clampf(sky.lid + 36, 185, ground_ - 60); sky.high += (to - sky.high) * (sky.layer > .01f && sky.high > 1 ? dt / 90 : 1); } sky.rise *= 1 - sky.layer * mixf(.35f, .6f, sky.sheet);
     const float dewy = steam(sky.dew);
     for (int j = 0; j < AH; j++) {
         const float z = ground_ - (j * A + A / 2), up = fmaxf(z - sky.base, 0), k = clampf(up / (sky.lid - sky.base), 0, 1), dry = clampf((z - sky.lid) / 20, 0, 1);
@@ -127,7 +133,7 @@ void air_start(void) {
 }
 void air_clear(void) {
     memset(u_all, 0, sizeof u_all); memset(v_all, 0, sizeof v_all); memset(q_all, 0, sizeof q_all); memset(c__all, 0, sizeof c__all); memset(p__all, 0, sizeof p__all); memset(o__all, 0, sizeof o__all); memset(open_, 0, sizeof open_); memset(due, 0, sizeof due);
-    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = gusty = 0; memset(gust, 0, sizeof gust); puffs_clear(); rain_clear(); memset(brim, 0, sizeof brim);
+    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = gusty = 0; memset(gust, 0, sizeof gust); memset(more_, 0, sizeof more_); memset(extra_, 0, sizeof extra_); puffs_clear(); rain_clear(); memset(brim, 0, sizeof brim);
 }
 
 /** What the air takes from what it touches, and gives back. */
@@ -154,12 +160,12 @@ static void beyond(float dt) {
         const float z = ground_ - (j * A + A / 2), high = clampf((z - 30) / 40, 0, 1); float n = 0, warm = 0, damp = 0, along = 0, in = 0;
         FAST EACH { n += o_[j][i]; warm += th[j][i] * o_[j][i]; damp += q[j][i] + c_[j][i]; along += u[j][i]; } if (!n) continue; warm /= n; damp /= n; along /= AN;
         // The sky as a whole is kept to the time of day, not each cloud.
-        float more = (eq[j] - damp) * (high / 40 + 1 / 60.f) * dt; if (more > 0) more *= plenty; const float t = (eth[j] - warm) * dt / 30 * high, near = dt / 90, want = ew[j], w1 = (want - along) * dt / 6 * high, w2 = dt / mixf(12, 2.5f, high), e = eth[j], damp_ = eq[j];
+        float more = (eq[j] + more_[j] - damp) * (high / 40 + 1 / 60.f) * dt; if (more > 0) more *= plenty; const float t = (eth[j] - warm) * dt / 30 * high, near = dt / 90, want = ew[j], w1 = (want - along) * dt / 6 * high, w2 = dt / mixf(12, 2.5f, high), e = eth[j], damp_ = eq[j];
         // Air from in front and behind, which a flat sky hasn't got, mixes into whatever isn't rising: old cloud is worn away, and what feeds it is spared.
         const float up = fmaxf(z - sky.base, 0), side = (z < sky.base ? .35f * mixf(.12f, 1, fminf(sun_now(), 1)) * clampf((z - 12) / 20, 0, 1) : mixf(.06f, .1f, sky.tall) * clampf(up / 60, .5f, 2.2f) + .25f * high * night) * dt * pace[j], spare = z < sky.base ? 0 : .85f * (1 - night), hard = 1 / ((5 + .22f * up) * pace[j]);
         FAST EACH {
             const float is = o_[j][i], r = fminf(fmaxf(-.5f * (v[j][i] + v[j + 1][i]) * hard, 0), 1), k = side * (1 - spare * r) * is, had = q[j][i] + c_[j][i], a = fmaxf(q[j][i] + more * is, 0);
-            q[j][i] = a + (damp_ - a) * k * (damp_ > a ? plenty : 1); c_[j][i] *= 1 - k; in += q[j][i] + c_[j][i] - had;
+            const float d_ = damp_ + extra_[j][i]; q[j][i] = a + (d_ - a) * k * (d_ > a ? plenty : 1); c_[j][i] *= 1 - k; in += q[j][i] + c_[j][i] - had;
             th[j][i] += t + (e - th[j][i]) * (near + k); u[j][i] += (w1 + (want - u[j][i]) * w2) * fu[j][i];
         }
         got += in;
@@ -169,6 +175,30 @@ static void beyond(float dt) {
     enum { CURRENTS = 8 }; static float way[AN]; sky.drift += sky.wind * (.4f + .6f * fminf(sun_now(), 1)) * clampf(sky.base / 150, .1f, 1.6f) * dt; const float R = AN / (float)CURRENTS;
     for (int i = 0; i < AN; i++) { float x = (i * A - sky.drift) / A; x -= floorf(x / AN) * AN; const int k = clampi(x / R, 0, CURRENTS - 1); const float size = clampf(-.3f + .4f * sky.wet + 1.3f * sinf(sky.when * (.017f + .004f * k) + k * 2.1f), 0, 1), y = (x / R - k - .5f - .22f * sinf(k * 5.3f + 1)) * (4.7f + 1.1f * sinf(k * 3.7f)) * (1 - .4f * sky.wet); way[i] = size * expf(-y * y * y * y); }
     if (sky.rise > 0) for (int j = 1; j < AH; j++) { const float z = ground_ - j * A, slow_ = pace[j < AH ? j : AH - 1], up = sky.rise * slow_ * 2.2f * clampf((z - 14) / 40, 0, 1) * clampf((sky.base + sky.reach - z) / 14, 0, 1), k = fminf(1, 1.2f * slow_ * dt); if (up > 0) FAST EACH v[j][i] += (-up * way[i] - v[j][i]) * way[i] * k * fv[j][i]; }
+}
+
+/* A damp layer high up. All that comes in from the country is vapour, never cloud: patches of air that hold almost all they can at their height.
+ * What condenses is up to the air. Waves pass along the layer, and where a crest lifts it, it cools and cloud forms; in the trough it warms and clears. That makes rows
+ * (altocumulus undulatus). The damp air also slowly gives its heat off to the clear sky above until more of it condenses: with no waves, that makes an even sheet. */
+static void layer(float dt) {
+    if (layered) { memset(more_, 0, sizeof more_); memset(extra_, 0, sizeof extra_); layered = 0; }
+    const float wind = sky.wind * (.4f + .6f * fminf(sun_now(), 1)) * clampf(sky.high / 150, .1f, 1.6f); sky.far_ += wind * dt; sky.waves += (wind + 2.5f) * dt; if (sky.layer <= .01f) return;
+    static float patch[AN], lift[AN], bend[AN]; const float once = 6.2832f / AN, slow_ = sky.when * .006f; double got = 0; const float plenty = clampf(away / 300, 0, 1); layered = 1;
+    for (int i = 0; i < AN; i++) {
+        const float x = (i - sky.far_ / A) * once, y = (i - sky.waves / A) * once; patch[i] = clampf(mixf(.3f, .12f, sky.sheet) + sinf(2 * x + 1 + slow_) + .35f * sinf(5 * x + 2 - slow_) + .22f * sinf(13 * x) + .15f * sinf(29 * x + 1), 0, 1) * sky.layer; bend[i] = 3 * sinf(5 * x) + 2 * sinf(17 * x + 2);
+        lift[i] = SWING * (1 - .85f * sky.sheet) * cosf(20 * y + .9f * sinf(3 * y + 1) + .4f * sinf(7 * y)) * patch[i]; // a crest every 40 px or so, 270 m
+    }
+    for (int j = 1; j < AH; j++) {
+        const float z = ground_ - (j * A + A / 2) - sky.high; if (fabsf(z) > 30) continue; float warm = 0; FAST EACH warm += th[j][i]; warm /= AN;
+        const float near_ = 1 - z * z / 900, full = mixf(2.f, 1.7f, sky.sheet), thin = mixf(1 / 8.f, 1 / 5.f, sky.sheet), most = HOLDS * steam(warm - COOLS * (z + sky.high)), most_ = 1 / most, up = fminf(1, 1.2f * dt), cool = GIVES * mixf(.68f, .9f, sky.sheet) * dt; const float gap = fmaxf(most * RH - eq[j], 0); float in = 0, share = 0;
+        FAST EACH {
+            const float w = patch[i] * clampf(full - fabsf(z + bend[i]) * thin, 0, 1) * o_[j][i], has = (q[j][i] + c_[j][i]) * most_, a = fmaxf((RH - has) * most * (.02f + 2.5f * plenty * clampf((RH - has) * 60, 0, 1)) * dt * w, -q[j][i]); q[j][i] += a; in += a; share += w; extra_[j][i] = w * gap;
+            th[j][i] -= (clampf(q[j][i] * most_ * 5 - 4, 0, 1) * cool + (th[j][i] - warm) * .02f * dt) * w;
+            v[j][i] += (-lift[i] * near_ - v[j][i]) * patch[i] * near_ * up * fv[j][i];
+        }
+        got += in; more_[j] = share / AN * gap;
+    }
+    away -= got;
 }
 
 /** Warm and damp air is light, and mist weighs it down. */
@@ -289,7 +319,7 @@ static void shed(float dt) {
 /** The weather changes slowly: it takes turns over three steps. */
 void air_step(void) {
     enum { SLOW = 3 }; const int turn = tick % SLOW; if (tick % 6 == 0) walls(); tick++;
-    if (turn == 0) { touch(SLOW * DT); rise(SLOW * DT); beyond(SLOW * DT); }
+    if (turn == 0) { touch(SLOW * DT); rise(SLOW * DT); beyond(SLOW * DT); layer(SLOW * DT); }
     if (turn == 1) flow(SLOW * DT);
     gust_step();
     if (turn == 2) { carry_all(SLOW * DT); puffs_step(SLOW * DT); shed(SLOW * DT); }
@@ -358,8 +388,10 @@ EXPORT void mist_draw(void) {
 /** For tests. 0: degrees; 1: how damp, against what it can hold; 2: mist; 3, 4: wind; 5: whether it's open; 6: warmth as at the floor. */
 EXPORT float air_get(int k, int x, int y) { const int i = x / A, j = y / A; if (!in_world(x, y)) return 0; return k == 0 ? temp(i, j) : k == 1 ? q[j][i] / (HOLDS * steam(temp(i, j))) : k == 2 ? c_[j][i] / HOLDS : k == 3 ? u[j][i] : k == 4 ? v[j][i] : k == 5 ? open_[j][i] : th[j][i]; }
 EXPORT float air_moisture(void) { double t = 0; int n = 0; for (int j = 0; j < AH; j++) EACH if (open_[j][i]) { t += q[j][i] / (HOLDS * steam(temp(i, j))); n++; } return n ? t / n : 0; }
-/** For tests: the weather. 0: the dew point; 1: height of the clouds' base; 2: of the lid; 3: how strongly air rises; 4: how tall clouds can grow; 5: puffs; 6: the height of the ground; 7: how hard it rains. Set k to 4 or more to try a moment. */
-EXPORT float sky_get(int k) { return k == 0 ? sky.dew : k == 1 ? sky.base : k == 2 ? sky.lid : k == 3 ? sky.rise : k == 4 ? sky.tall : k == 5 ? npf : k == 7 ? sky.wet : ground_; }
+/** For tests: the weather. 0: the dew point; 1: height of the clouds' base; 2: of the lid; 3: how strongly air rises; 4: how tall clouds can grow; 5: puffs; 6: the height of the ground; 7: how hard it rains; 8: how much of a high layer there is; 9: how much of a sheet that is, rather than rows. Set k to 4 or more to try a moment. */
+EXPORT float sky_get(int k) { return k == 0 ? sky.dew : k == 1 ? sky.base : k == 2 ? sky.lid : k == 3 ? sky.rise : k == 4 ? sky.tall : k == 5 ? npf : k == 7 ? sky.wet : k == 8 ? sky.layer : k == 9 ? sky.sheet : ground_; }
 EXPORT void sky_set(float when) { sky.when = when; }
+/** For tests: the next time, from now, that there are rows high up (0), or a sheet (1). */
+EXPORT float sky_flat(int sheet) { float t = sky.when; for (int k = 0; k < 9000; k++, t += 5) { const float s = wave(t / 260 + 55); if (wave(t / 210 + 77) > .7f && wave(t / 160 + 40) < .55f && (sheet ? s > .64f : s < .36f)) break; } return t; }
 /** For tests: the next time, from now, that it rains. */
 EXPORT float sky_rain(void) { float t = sky.when; for (int k = 0; k < 4000 && wave(t / 160 + 40) < .9f; k++) t += 5; return t; }
