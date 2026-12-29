@@ -435,7 +435,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 **Clouds**
 - [x] Cloud that forms, rises, mixes and fades by the steps above, in the garden's own air and from the garden's own water
 - [x] Sky that goes on past the window's edges, and joins up out of sight
-- [x] Flat bases, bulging tops and ragged edges, with fair-weather cloud, towering cloud and mist all from the same rules
+- [x] Flat bases, bulging tops and ragged edges, with fair-weather cloud and mist from the same rules
 - [x] Shaded by the sun, and casting soft shadows on the garden, which cool the ground and slow its drying
 - [x] Clouds on their own first, away from the garden: fair-weather cloud, grey layer, rain cloud and mist, all from the same rules (`mockup/clouds`)
 - [ ] Screenshots beside photographs, for you to approve (fourth set shown: lit by the garden's sun at any hour, with brighter undersides)
@@ -447,11 +447,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - Side by side with photographs: streaks, lenses and breaking waves are close. Rows are the weakest, as people know them from below and the garden is seen from the side
   - In the garden, which kinds appear should follow from the day's layers of air: how damp, how stable and how windy each is
   - The study draws up to 700,000 crystals. The garden needs a far cheaper way, such as a few hundred strands
-- [x] Weather that drifts slowly: how damp the air is, how high the lid lies, how strongly air rises, and the wind up there. Clear spells, fair-weather clouds and towering ones follow from it, and nights clear up and bring mist by the ground
+- [x] Weather that drifts slowly: how damp the air is, how high the lid lies, how strongly air rises, and the wind up there. Clear spells and small clouds, some a little taller, follow from it, and nights clear up and bring mist by the ground
 - [x] The country's sky keeps its own count of water. What the garden's clouds take comes from there, and too much runs back into the pond
 - [x] Drawn by the graphics card, a new picture of the sky 20 times a second, a third of the work in each frame
-- [ ] To agree: how cloudy the days are, how big the tallest clouds get, and how dark their shadows are
-- [ ] Next: flat sheets and rows, then streaks, lenses and breaking waves, with water from the wider sky
+- [x] Made much smaller, with mostly clear sky between them. Clouds are there for flavour and movement: the garden comes first, and this isn't a cloud simulator
+- [x] No more clouds cut off along a straight line: undersides now fade by how much cloud is there, instead of being trimmed at a height
+- [ ] To agree: how many clouds there are, and how dark their shadows are
+- Dropped: sheets, rows, streaks, lenses and breaking waves in the garden. They stay in the study (`mockup/clouds`) in case they're wanted
 - [x] The study's clouds in the garden's air. They still look right on 4 px boxes, which cost about a sixth of 2 px ones
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides
@@ -463,6 +465,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - The sun: clouds use the garden's own sun, its place and its colour. Each is brightest on the side facing the disc, so a low sun lights them from below. High up they catch the light a little before sunrise and after sunset
 
 **Rain**
+- [ ] To agree first: how much rain the garden should have, now that clouds stay small
 - [ ] Rain that starts, grows, falls and dries by the published rates, and lands as ordinary water
 - [ ] Rings and splashes on water, drips from leaves, run-off
 - [ ] Wet leaves weigh branches down

@@ -16,15 +16,15 @@ import { HEIGHT, WIDTH } from "../worlds";
 
 /** The sky goes down to here, in pixels. Below it there's only mist. */
 export const SKY = 320;
-const VX = WIDTH / 2, VY = SKY / 2, VZ = 16, GROUPS = VZ / 4, LX = VX / 2, LY = VY / 2, DEEP = 7.5;
+const VX = WIDTH / 2, VY = SKY / 2, VZ = 16, GROUPS = VZ / 4, LX = VX / 2, LY = VY / 2, DEEP = 4;
 
 const HEAD = `#version 300 es
 precision highp float; precision highp sampler3D;
-const vec3 V = vec3(${VX}, ${VY}, ${VZ}); const float DEEP = ${DEEP};
+const vec3 V = vec3(${VX}, ${VY}, ${VZ}); const float DEEP = ${DEEP.toFixed(1)};
 `;
 const FULL = `${HEAD}out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; uv = p; gl_Position = vec4(p * 2. - 1., 0, 1); }`;
-// Whether there may be cloud at a point: its column holds some, or stands beside one that does, and it isn't below the base. Everywhere else there's nothing to work out.
-const NEAR = `bool near(vec2 uv) { float base = textureLod(air, uv * vec2(1, ${SKY / HEIGHT}), 0.).a; return base > 0. && uv.y < base * ${HEIGHT / SKY} + .03; }`;
+// Whether any cloud or puff reaches a point. Everywhere else there's nothing to work out.
+const NEAR = `bool near(vec2 uv) { return textureLod(air, uv * vec2(1, ${SKY / HEIGHT}), 0.).a > 0.; }`;
 const FOUR = "layout(location = 0) out vec4 a; layout(location = 1) out vec4 b; layout(location = 2) out vec4 c; layout(location = 3) out vec4 d; uniform float first;\n";
 
 // Each puff is a ball, ragged in its own way, and keeps its shape as it drifts.
@@ -38,21 +38,23 @@ void main() {
 const PUFF_F = `${HEAD}flat in vec4 at; flat in vec4 own; in vec2 px; ${FOUR}uniform sampler3D rough;
 float part(float k) {
     float z = first + k - at.y, e = 1. - dot(px, px) / (at.x * at.x) - z * z / (at.z * at.z); if (e <= 0.) return 0.;
-    return max(e - 1.1 * (1.15 - e * .55) * texture(rough, (vec3(px, z * DEEP) + own.xyz) / 112.).r, 0.) * .75 * at.w;
+    return max(e - 1.1 * (1.15 - e * .55) * texture(rough, (vec3(px, z * DEEP) + own.xyz) / 72.).r, 0.) * .75 * at.w;
 }
 void main() { if (dot(px, px) > at.x * at.x) discard; a = vec4(part(0.)); b = vec4(part(1.)); c = vec4(part(2.)); d = vec4(part(3.)); }`;
 
-// Puffs, a little softened, and the body of the cloud behind them. There's none below the height where it forms.
+// Puffs, a little softened, and the body of the cloud behind them. Puffs may reach out over the top and sides of the cloud, but below it they fade: that keeps bases flat, without a cut.
 const BODY_F = `${HEAD}in vec2 uv; ${FOUR}uniform sampler3D raw; uniform sampler2D air; vec4 s; float cut; ${NEAR}
 float part(float k) {
     float z = first + k; vec3 p = vec3(uv, (z + .5) / V.z), o = vec3(.62 / V.xy, .3 / V.z);
     float t = (texture(raw, p + vec3(o.x, o.y, o.z)).r + texture(raw, p + vec3(-o.x, o.y, -o.z)).r + texture(raw, p + vec3(o.x, -o.y, -o.z)).r + texture(raw, p + vec3(-o.x, -o.y, o.z)).r) * .25;
-    float far = abs(z - (V.z - 1.) * .5) * DEEP / (56. * s.g + 1.);
+    float far = abs(z - (V.z - 1.) * .5) * DEEP / (26. * s.g + 1.);
     return (t + clamp(1. - far * far, 0., 1.) * .11 * s.r) * cut;
 }
 void main() {
     if (!near(uv)) { a = b = c = d = vec4(0); return; } s = texture(air, uv * vec2(1, ${SKY / HEIGHT}));
-    cut = clamp((s.a * ${HEIGHT / 2}. + 1.5 - uv.y * V.y) / 3.5, 0., 1.);
+    vec2 p = uv * vec2(1, ${SKY / HEIGHT}); const vec2 o = 1. / vec2(${WIDTH}, ${HEIGHT}); cut = s.r;
+    for (float k = 1.; k < 4.; k++) cut = max(cut, max(texture(air, p + vec2(0, 5. * k) * o).r, max(texture(air, p + vec2(4. * k, 2. * k) * o).r, texture(air, p + vec2(-4. * k, 2. * k) * o).r)));
+    cut = smoothstep(.10, .34, cut);
     a = vec4(part(0.)); b = vec4(part(1.)); c = vec4(part(2.)); d = vec4(part(3.));
 }`;
 
@@ -62,11 +64,11 @@ const LIGHT_F = `${HEAD}in vec2 uv; ${FOUR}uniform sampler3D body; uniform sampl
 float at(vec3 p) { return texture(body, p).r * 2.; }
 vec4 part(float k) {
     vec3 p = vec3(uv, (first + k + .5) / V.z), px = vec3(${WIDTH}, ${SKY}, ${VZ * DEEP}), to = normalize(vec3((disc - uv * px.xy) / 150., -.55)) / px;
-    float t = 0., up = 0., down = 0., far = 1.5, wide = 3.;
-    for (int m = 0; m < 10; m++) { t += at(p + to * far) * wide; far += wide * 1.15; wide *= 1.3; }
-    for (float m = 1.; m < 6.; m++) up += at(p - vec3(0, m * 9. / px.y, 0)) * 9.;
-    for (float m = 1.; m < 5.; m++) down += at(p + vec3(0, m * 9. / px.y, 0)) * 9.;
-    return vec4(.52 * exp(-t * .144) + .48 * 1.07 / (1.07 + .101 * t), 1. / (1. + .054 * up), 1. / (1. + .054 * down), 1);
+    float t = 0., up = 0., down = 0., far = 1., wide = 2.;
+    for (int m = 0; m < 10; m++) { t += at(p + to * far) * wide; far += wide * 1.15; wide *= 1.25; }
+    for (float m = 1.; m < 6.; m++) up += at(p - vec3(0, m * 5. / px.y, 0)) * 9.;
+    for (float m = 1.; m < 5.; m++) down += at(p + vec3(0, m * 5. / px.y, 0)) * 9.;
+    return vec4(.52 * exp(-t * .26) + .48 * 1.07 / (1.07 + .18 * t), 1. / (1. + .054 * up), 1. / (1. + .054 * down), 1);
 }
 void main() { if (!near(uv)) { a = b = c = d = vec4(1); return; } a = part(0.); b = part(1.); c = part(2.); d = part(3.); }`;
 
@@ -77,7 +79,7 @@ void main() {
     vec2 px = floor(uv * vec2(${WIDTH}, ${SKY})) + .5; float through = 1.; vec3 c = vec3(0); const vec3 o = vec3(1.6 / ${LX}., 1.6 / ${LY}., 1. / ${VZ}.);
     for (float k = 0.; k < V.z; k++) {
         vec3 p = vec3(uv, (k + .5) / V.z); float d = texture(body, p).r * 2.; if (d < .004) continue;
-        float stops = 1. - exp(-d * .08 * DEEP); vec3 l = texture(lights, p).rgb;
+        float stops = 1. - exp(-d * .15 * DEEP); vec3 l = texture(lights, p).rgb;
         // It spreads sideways, from lit parts into shaded ones.
         l = l * .5 + (texture(lights, p + vec3(o.x, 0, -o.z)).rgb + texture(lights, p + vec3(-o.x, 0, o.z)).rgb + texture(lights, p + vec3(0, o.y, o.z)).rgb + texture(lights, p - vec3(0, o.y, o.z)).rgb) * .125;
         c += through * stops * (sun * l.r * 1.24 + sky * (l.g * .42 + l.b * .168) + ground * l.b * .525); through *= 1. - stops; if (through < .012) break;
