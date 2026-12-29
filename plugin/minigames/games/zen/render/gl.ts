@@ -18,7 +18,8 @@ in vec2 uv;
 out vec4 color;
 uniform sampler2D image, liquid;
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
-uniform float down, shimmer;
+uniform float down, shimmer, caught, shears;
+uniform vec3 marks[5];            // suggested cuts: x, y, how far they've faded in
 const float edge = .23; // how thick the liquid is at its surface
 const vec2 size = vec2(${WIDTH}, ${HEIGHT});
 
@@ -81,12 +82,24 @@ void main() {
     }
     if (hand.z > 0.) {
         float r = abs(length(uv * size - hand.xy) - hand.z);
-        c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .7, down));
+        float bold = max(caught, down), middle = length(uv * size - hand.xy);
+        c = mix(c, vec3(.03, .03, .06), (1. - smoothstep(.6, 1.2, r)) * .6 * bold);
+        c = mix(c, vec3(1), (1. - smoothstep(.25, .75, r)) * mix(.34, .95, bold));
+        // The shears have no other cursor: a dot, which fills the circle it catches on.
+        float dot_ = mix(.75, 1.25, caught);
+        c = mix(c, vec3(.03, .03, .06), (1. - smoothstep(dot_ + .4, dot_ + .8, middle)) * .7 * shears * (1. - caught));
+        c = mix(c, vec3(1), (1. - smoothstep(dot_, dot_ + .35, middle)) * shears);
+    }
+    // A white circle with a dark edge, so that it stands out on blossom as well as on bark.
+    for (int k = 0; k < 5; k++) if (marks[k].z > 0.) {
+        float r = length(uv * size - marks[k].xy), soft = fwidth(uv.x * size.x) * .75, line = abs(r - 2.3);
+        c = mix(c, vec3(.03, .03, .06), (1. - smoothstep(.95, .95 + soft, line)) * .8 * marks[k].z);
+        c = mix(c, vec3(1), (1. - smoothstep(.45, .45 + soft, line)) * marks[k].z);
     }
     color = vec4(c, 1);
 }`;
 
-export interface HandLook { x: number; y: number; radius: number; down: boolean; }
+export interface HandLook { x: number; y: number; radius: number; down: boolean; marks: [x: number, y: number, shown: number][]; caught: number; shears: boolean; }
 
 export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "low-power" }) as WebGL2RenderingContext | null;
@@ -117,7 +130,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.uniform1i(at("image"), 0);
     gl.uniform1i(at("liquid"), 1);
     for (const [name, material] of [["water", "Water"], ["soil", "Dirt"]]) gl.uniform3fv(at(name), byName(material).color.map(c => c / 255));
-    const hand = at("hand"), down = at("down"), shimmer = at("shimmer");
+    const hand = at("hand"), down = at("down"), shimmer = at("shimmer"), caught = at("caught"), shears = at("shears"), marks = at("marks"), spots = new Float32Array(15);
 
     return {
         draw(image: Uint8Array, liquid: Uint8Array, look: HandLook, calm: boolean) {
@@ -128,6 +141,11 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
             gl.uniform3f(hand, look.x, look.y, look.radius);
             gl.uniform1f(down, look.down ? 1 : 0);
+            gl.uniform1f(shears, look.shears ? 1 : 0);
+            gl.uniform1f(caught, look.caught);
+            spots.fill(0);
+            look.marks.forEach((m, k) => spots.set(m, k * 3));
+            gl.uniform3fv(marks, spots);
             gl.uniform1f(shimmer, calm ? 0 : 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
         },

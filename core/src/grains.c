@@ -17,7 +17,8 @@ static int inited;
 
 void grains_clear(void) { g.n = 0; awake_grains = 0; stepping = 0; now = 0; memset(moved_at, 0, sizeof moved_at); memset(on_solid, 0, sizeof on_solid); for (int i = 0; i < CELLS; i++) g_head[i] = -1; inited = 1; }
 
-static inline int empty(int x, int y) { if (!in_world(x, y)) return 0; int c = y * W + x; return g_head[c] < 0 && !rock[c] && !body_at[c]; }
+static int past; // whether the grain being moved is one that falls past branches
+static inline int empty(int x, int y) { if (!in_world(x, y)) return 0; int c = y * W + x; return g_head[c] < 0 && (past ? (!rock[c] || own_tree[c]) && (!body_at[c] || limb_at(c)) : !rock[c] && !body_at[c]); }
 static inline void place(int i, int c) { g.cell[i] = c; g_head[c] = i; g.x[i] = c % W + .5f; g.y[i] = c / W + .5f; }
 /* What water does to a heap. A little of it bridges the gaps between grains and pulls them
  * together; when the gaps are full there's nothing left to pull, and soil turns soft. */
@@ -219,7 +220,9 @@ static void together(int i, int x, int y, float cling) {
     if (!n) return; const float k = clampf(cling, 0, .8f); u /= n; v /= n; g.vx[i] += (u - g.vx[i]) * k; g.vy[i] += (v - g.vy[i]) * k; g.ox[i] += (ox / n - g.ox[i]) * k * .7f; g.oy[i] += (oy / n - g.oy[i]) * k * .7f;
 }
 
-static void move(int i) {
+static void move_one(int i);
+static void move(int i) { const int was = past; past = light_grain(i); move_one(i); past = was; }
+static void move_one(int i) {
     if (moved_at[i] == now || (g.fl[i] & G_HELD)) return; // held ones go where the hand does
     moved_at[i] = now;
     int x = g.cell[i] % W, y = g.cell[i] / W;

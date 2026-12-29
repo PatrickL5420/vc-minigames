@@ -421,7 +421,7 @@ static void tree_end(int ti) {
 static void grain_to(int i, int z) { int tone = g.shade[i], m = g.mat[i]; float wet = g.wet[i], fine = g.silt[i], dry = g.spare[i]; grain_drop(i); int q = grain_new(z % W + .5f, z / W + .5f, m); if (q >= 0) { g.shade[q] = tone; g.wet[q] = wet; g.silt[q] = fine; g.spare[q] = dry; } }
 /** Moves the grain in a cell out of the way, to the nearest space. */
 static int make_way(int c) {
-    if (g_head[c] < 0 || grain_shove(g_head[c], 0, -1, 0, 0)) return 1; int z = -1; float bd = 1e9f;
+    if (g_head[c] < 0 || light_grain(g_head[c]) || grain_shove(g_head[c], 0, -1, 0, 0)) return 1; int z = -1; float bd = 1e9f;
     for (int v = -10; v <= 10; v++) for (int u = -10; u <= 10; u++) { int X = c % W + u, Y = c / W + v; float e = u * u + v * v; if (e < bd && in_world(X, Y) && bare(Y * W + X) && !own_tree[Y * W + X]) { bd = e; z = Y * W + X; } }
     if (z < 0) return 0; grain_to(g_head[c], z); return 1;
 }
@@ -575,8 +575,10 @@ static int shears_find(float x, float y, float reach, int* node) {
  * point at you low down; and a broad, lopsided dome for an outline, its two sides about 62 to 38, so the
  * top and the outside are trimmed most. Never more than the tree can spare. They're only suggestions. */
 enum { TIPS = 5 };
-static struct { int node; float x, y, why; } tip[TIPS]; static int tip_wait;
-static void suggest(int ti) {
+static struct { int node; float x, y, shown; } tip[TIPS]; static int tip_wait;
+/* The shears' own place: at the pointer, or drawn smoothly on to a suggestion and held there. */
+static struct { int on; float x, y, tx, ty, w; } snap_;
+static void suggest_(int ti) {
     Tree* t = &trees[ti]; ntip = 0; if (t->awake || t->n < 24 || t->shock > .3f) return;
     static float why[MAX_NODES]; static short leafs[MAX_NODES], tipn[MAX_NODES], first[60]; int all = 0, nf = 0; const float foot = t->base / W + 1, fx = t->node[0].x; float top = H, topx = fx;
     for (int k = 0; k < t->n; k++) { const Node* o = &t->node[k]; why[k] = 0; leafs[k] = !o->dead && o->inner <= t->p[K_LEAF_DEEP]; all += leafs[k]; tipn[k] = k; if (!o->dead && o->made && o->y < top) { top = o->y; topx = o->x; } }
@@ -609,40 +611,68 @@ static void suggest(int ti) {
     float spare = .33f - t->shock;
     while (ntip < TIPS) {
         int best = -1; for (int k = 2; k < t->n; k++) if (why[k] > .3f && (best < 0 || why[k] > why[best])) best = k; if (best < 0) break;
-        const Node *o = &t->node[best], *p = &t->node[o->parent]; const float w = why[best], share = (float)leafs[best] / all, x = (o->x + p->x) * .5f, y = (o->y + p->y) * .5f; why[best] = 0; int ok = share <= spare; 
+        const Node *o = &t->node[best], *p = &t->node[o->parent]; const float share = (float)leafs[best] / all, x = (o->x + p->x) * .5f, y = (o->y + p->y) * .5f; why[best] = 0; int ok = share <= spare; 
         for (int q = 0; q < ntip && ok; q++) { if (hypotf(tip[q].x - x, tip[q].y - y) < 5) ok = 0; for (int e = best; e > 0; e = t->node[e].parent) if (e == tip[q].node) ok = 0; for (int e = tip[q].node; e > 0; e = t->node[e].parent) if (e == best) ok = 0; }
-        if (ok) { spare -= share; tip[ntip].node = best; tip[ntip].x = x; tip[ntip].y = y; tip[ntip++].why = w; }
+        if (ok) { spare -= share; tip[ntip].node = best; tip[ntip].x = x; tip[ntip].y = y; tip[ntip++].shown = 0; }
     }
 }
-/** What the shears would cut from here: a suggested place if one is close, else whatever they're on. */
-static int shears_snap(float x, float y, float reach, int* node) {
-    float bd = 5.5f; int found = -1; for (int q = 0; q < ntip; q++) { float e = hypotf(tip[q].x - x, tip[q].y - y); if (e < bd && tip[q].node < trees[tip_tree].n) { bd = e; found = tip_tree; *node = tip[q].node; } }
-    return found >= 0 ? found : shears_find(x, y, reach, node);
+/** New suggestions, which take over from those they agree with. */
+static void suggest(int ti) {
+    float x[TIPS], y[TIPS], a[TIPS]; const int n = ntip; for (int q = 0; q < n; q++) { x[q] = tip[q].x; y[q] = tip[q].y; a[q] = tip[q].shown; }
+    suggest_(ti); int kept = 0;
+    for (int q = 0; q < ntip; q++) for (int r = 0; r < n; r++) if (hypotf(tip[q].x - x[r], tip[q].y - y[r]) < 1.5f) { tip[q].shown = a[r]; if (snap_.on == r + 1) kept = q + 1; }
+    snap_.on = kept;
+}
+/** Whether a suggestion still stands for the branch it was made for: trees grow, and lose branches. */
+static int tip_good(int q) {
+    if (tip_tree < 0 || !trees[tip_tree].used || trees[tip_tree].awake || tip[q].node >= trees[tip_tree].n) return 0; const Node *o = &trees[tip_tree].node[tip[q].node], *p = &trees[tip_tree].node[o->parent];
+    return !o->dead && fabsf((o->x + p->x) * .5f - tip[q].x) + fabsf((o->y + p->y) * .5f - tip[q].y) < .3f;
+}
+static void tip_xy(int q, float* x, float* y) { const Node* o = &trees[tip_tree].node[tip[q].node]; *x = tip[q].x + o->bx; *y = tip[q].y + o->by; }
+static void tips_step(float x, float y) {
+    // For the tree nearest the pointer.
+    int near_ = -1; float bd = 45; for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) { float e = fabsf(trees[i].base % W - x) + fmaxf(fabsf(trees[i].base / W - 18 - y) - 25, 0); if (i == tip_tree) e -= 6; if (e < bd) { bd = e; near_ = i; } }
+    int stale = near_ != tip_tree || --tip_wait <= 0; for (int q = 0; q < ntip && !stale; q++) stale = !tip_good(q);
+    if (stale) { if (near_ != tip_tree) { ntip = 0; snap_.on = 0; } tip_tree = near_; tip_wait = 240; if (near_ >= 0) suggest(near_); else ntip = 0; }
+    for (int q = 0; q < ntip; q++) tip[q].shown = fminf(tip[q].shown + .08f, 1);
+}
+static void snap_step(float x, float y) {
+    if (snap_.on) { float a, e; tip_xy(snap_.on - 1, &a, &e); if (snap_.w < .02f) { snap_.tx = a; snap_.ty = e; } snap_.tx += (a - snap_.tx) * .3f; snap_.ty += (e - snap_.ty) * .3f; snap_.w += (1 - snap_.w) * .22f; }
+    else { snap_.w *= .72f; if (snap_.w < .02f) snap_.w = 0; }
+    snap_.x = x + (snap_.tx - x) * snap_.w; snap_.y = y + (snap_.ty - y) * snap_.w;
 }
 void shears_aim(float x, float y, float reach) {
-    // For the tree nearest the pointer.
-    int near_ = -1; float bd = 45; for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) { float e = fabsf(trees[i].base % W - x) + fmaxf(fabsf(trees[i].base / W - 18 - y) - 25, 0); if (e < bd) { bd = e; near_ = i; } }
-    if (near_ != tip_tree || --tip_wait <= 0) { tip_tree = near_; tip_wait = 45; ntip = 0; if (near_ >= 0) suggest(near_); }
-    cut_tree = shears_snap(x, y, reach, &cut_node);
+    tips_step(x, y);
+    // It takes a firmer pull to leave a suggestion than to reach it, so it doesn't jump about.
+    int best = 0; float bd = 7; for (int q = 0; q < ntip; q++) { float a, e; tip_xy(q, &a, &e); const float l = hypotf(a - x, e - y) - (snap_.on == q + 1 ? 3 : 0); if (l < bd) { bd = l; best = q + 1; } }
+    snap_.on = best; snap_step(x, y);
+    if (best) { cut_tree = tip_tree; cut_node = tip[best - 1].node; } else cut_tree = shears_find(x, y, reach, &cut_node);
 }
+/** While the button is down, the shears follow the pointer. */
+void shears_hold(float x, float y) { snap_.on = 0; tips_step(x, y); snap_.on = 0; snap_step(x, y); }
+/** Where the shears are and how firmly they've caught on a suggestion, 0 to 1. */
+EXPORT float shears_at(int k) { return k == 0 ? snap_.x : k == 1 ? snap_.y : snap_.w; }
+EXPORT float tip_at(int q, int what) { float x, y; if (q >= ntip || !tip_good(q)) return -1; tip_xy(q, &x, &y); return what == 0 ? x : what == 1 ? y : tip[q].shown; }
 void shears_away(void) { cut_tree = -1; }
-void shears_down(void) { tip_tree = -1; ntip = 0; }
+void shears_down(void) { tip_tree = -1; ntip = 0; snap_.on = 0; snap_.w = 0; }
 /** Closes the shears. `most` is the thickest wood to cut. Returns 1 if something was cut. */
 int shears_cut(float x, float y, float reach, float most) {
-    int k = 0, ti = most > 9 ? shears_snap(x, y, reach, &k) : shears_find(x, y, reach, &k); tip_wait = 0;
+    int k = 0, ti = -1; if (most > 9 && snap_.on && tip_good(snap_.on - 1)) { ti = tip_tree; k = tip[snap_.on - 1].node; } else ti = shears_find(x, y, reach, &k);
+    tip_wait = 0;
     if (ti < 0) { // grass and flowers
         int any = 0; for (int v = -(int)reach; v <= reach; v++) for (int u = -(int)reach; u <= reach; u++) { int X = (int)x + u, Y = (int)y + v; if (in_world(X, Y) && veg[Y * W + X] && !veg_tree[Y * W + X]) { blade_cut(X, Y); any = 1; } } return any;
     }
     Tree* t = &trees[ti]; if (t->node[k].want > most) return 0; const int p = t->node[k].parent;
     // The fresh end shows pale, and slowly heals over.
+    // The tree gives a little as the weight comes off it: each stretch below springs back the other way.
+    { const float w0 = clampf(t->node[k].want, .4f, 3); for (int q = p; q > 0; q = t->node[q].parent) { Node* o = &t->node[q]; o->spin -= clampf((t->node[k].x - o->x) * .12f, -1, 1) * .5f * w0 / fmaxf(o->want, w0); } t->swing = 1; }
     const int at = clampi(t->node[p].y, 0, H - 1) * W + clampi(t->node[p].x, 0, W - 1);
     if (branch_off(ti, k)) { bury(t, k); tidy(t); t->shed = 0; if (own_tree[at] == ti + 1 && rock[at]) { rock_shade[at] = 255; t->cutx[t->ncut++ % 6] = at; } }
     else { t->node[k].cut = 1; wake(ti, 1); } // too big to drop in one piece: it comes down as a jointed limb
     cut_tree = -1; return 1;
 }
-/** Lights up what the shears would take off, and marks the suggested places. */
+/** Lights up what the shears would take off. */
 void shears_show(uint32_t* img) {
-    for (int q = 0; q < ntip; q++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int x = (int)tip[q].x + i, y = (int)tip[q].y + j; if (!in_world(x, y) || (i && j)) continue; const float a = i || j ? .55f : 1; uint32_t c = img[y * W + x], o = 0xff000000u; static const int to[3] = { 255, 226, 150 }, back[3] = { 20, 20, 32 }; for (int z = 0; z < 3; z++) { int v = c ? (c >> (8 * z)) & 255 : back[z]; o |= (uint32_t)(v + (to[z] - v) * a) << (8 * z); } img[y * W + x] = o; }
     if (cut_tree < 0 || !trees[cut_tree].used || trees[cut_tree].awake || cut_node >= trees[cut_tree].n) return; const Tree* t = &trees[cut_tree];
     static uint8_t in[MAX_NODES]; memset(in, 0, sizeof in); in[cut_node] = 1; for (int q = cut_node + 1; q < t->n; q++) if (in[t->node[q].parent]) in[q] = 1;
     for (int c = 0; c < CELLS; c++) { int wood = own_tree[c] == cut_tree + 1 && rock[c] && in[own[c]], leaf = veg_tree[c] == cut_tree + 1 && veg[c] && in[veg_node[c]]; if (!wood && !leaf) continue; uint32_t a = img[c], o = 0xff000000u; static const int to[3] = { 255, 232, 190 }; for (int q = 0; q < 3; q++) { int v = (a >> (8 * q)) & 255; o |= (uint32_t)(v + (to[q] - v) * .42f) << (8 * q); } img[c] = o; }
@@ -763,13 +793,9 @@ static void litter(void) {
     for (int i = g.n - 1; i >= 0; i--) {
         int m = g.mat[i]; if (m != leafy && m != straw && m != timber && m != petal && m != flower_seed && m != grass_seed && m != tree_seed) continue;
         if (g.fl[i] & (G_HELD | G_AWAKE)) continue;
-        { // Caught on a tree: what falls from a crown falls past the branches in front of it or behind.
-            int c = g.cell[i], z = c + W; if (m != tree_seed && m != grass_seed && m != flower_seed && z < CELLS && ((rock[z] && own_tree[z]) || (body_at[z] && b[body_at[z] - 1].tree))) {
-                z = -1; float bd = 1e9f;
-                for (int v = 1; v <= 10; v++) for (int u = -7; u <= 7; u++) { int X = c % W + u, Y = c / W + v; float e = u * u * 1.5f + v * v; if (e < bd && in_world(X, Y) && bare(Y * W + X)) { bd = e; z = Y * W + X; } }
-                if (z >= 0) grain_to(i, z);
-                continue;
-            }
+        if (tree_wood(g.cell[i])) { // it came down behind the trunk: it works its way out to the side, before it sprouts or rots
+            const int c = g.cell[i]; int z = -1; float bd = 1e9f; for (int v = -6; v <= 3; v++) for (int u = -9; u <= 9; u++) { int X = c % W + u, Y = c / W + v; float e = u * u + v * v * 3; if (e < bd && in_world(X, Y) && bare(Y * W + X)) { bd = e; z = Y * W + X; } }
+            if (z >= 0) grain_to(i, z); continue;
         }
         int c = g.cell[i], x = c % W, y = c / W, j = y + 1 < H ? g_head[c + W] : -1; float full = j >= 0 ? grain_full(j) : 0, wet = liquid_touch(x + .5f, y + .5f);
         if ((m == grass_seed || m == tree_seed || m == flower_seed) && g.spare[i] < 1.5f) {
@@ -880,6 +906,4 @@ EXPORT int place_tree(int x, int y) { return tree_new(x, y, 0); }
 EXPORT int tree_at(int x, int y) { return in_world(x, y) && rock[y * W + x] ? own_tree[y * W + x] : 0; }
 /** For tests: how much of its tree's leaves the branch under the shears carries, 0 to 1. */
 EXPORT float shears_share(void) { return cut_tree < 0 ? 0 : share_of(&trees[cut_tree], cut_node); }
-/** For tests: the suggested cuts, by number: how many, then x and y of each. */
-EXPORT float tip_at(int q, int what) { return q >= ntip ? -1 : what == 0 ? tip[q].x : what == 1 ? tip[q].y : tip[q].why; }
 EXPORT void tree_kind(int x, int k) { for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && trees[i].base % W == x) trees[i].kind = k; }

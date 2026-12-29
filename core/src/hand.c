@@ -49,7 +49,7 @@ static int carry(int dx, int dy) {
     for (int k = 0; k < nd;) {
         int i = held_d[k], x = floorf(d.x[i]) + dx, y = floorf(d.y[i]) + dy;
         // Water caught on something runs out of your hand.
-        if (solid_at(x, y) || body_at[y * W + x]) { d.fl[i] &= ~G_HELD; held_d[k] = held_d[--nd]; } else { d.x[i] += dx; d.y[i] += dy; k++; }
+        if ((solid_at(x, y) && !(in_world(x, y) && tree_wood(y * W + x))) || (body_at[y * W + x] && !limb_at(y * W + x))) { d.fl[i] &= ~G_HELD; held_d[k] = held_d[--nd]; } else { d.x[i] += dx; d.y[i] += dy; k++; }
     }
     at_x += dx; at_y += dy;
     return 1;
@@ -171,6 +171,7 @@ static void stir(void) {
 static void tool_prune(void) {
     static float lx, ly; const float reach = 1.5f + h.size * .12f;
     if (!h.down) { shears_aim(h.x, h.y, reach); return; }
+    if (h.was) shears_hold(h.x, h.y);
     if (!h.was) { shears_cut(h.x, h.y, reach, 99); lx = h.x; ly = h.y; }
     else if (hypotf(h.x - lx, h.y - ly) > 2.5f) { shears_cut(h.x, h.y, reach, .75f); lx = h.x; ly = h.y; }
 }

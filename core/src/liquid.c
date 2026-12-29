@@ -5,6 +5,7 @@ enum { ITERS = 45 };
 #define VMAX 420.f
 
 Drops d;
+static inline int blocked(int x, int y) { if (!in_world(x, y)) return 1; const int c = y * W + x; return resting[c] || (rock[c] && !own_tree[c]); }
 float liq_u[GN], liq_v[GN], liq_fill[GN], liq_fx[GN], liq_fy[GN];
 static float pu[GN], pv[GN], wu[GN], wv[GN], cnt[GN], extra[GN], open_[GN], press[GN], rhs[GN];
 static uint8_t wall[GN], wet[GN];
@@ -88,8 +89,8 @@ static void separate(void) {
             if (d2 < 1e-8f) { dx = .01f; dy = (k & 1) ? .01f : -.01f; d2 = 2e-4f; }
             float l = sqrtf(d2), f = .4f * (md - l) / l; dx *= f; dy *= f;
             float ax = d.x[k] - dx, ay = d.y[k] - dy, bx = d.x[o] + dx, by = d.y[o] + dy;
-            if (!(d.fl[k] & G_HELD) && !solid_at((int)floorf(ax), (int)floorf(ay))) { d.x[k] = ax; d.y[k] = ay; }
-            if (!(d.fl[o] & G_HELD) && !solid_at((int)floorf(bx), (int)floorf(by))) { d.x[o] = bx; d.y[o] = by; }
+            if (!(d.fl[k] & G_HELD) && !blocked((int)floorf(ax), (int)floorf(ay))) { d.x[k] = ax; d.y[k] = ay; }
+            if (!(d.fl[o] & G_HELD) && !blocked((int)floorf(bx), (int)floorf(by))) { d.x[o] = bx; d.y[o] = by; }
         }
     }
     if (joined) for (int k = d.n - 1; k >= 0; k--) if (d.mass[k] <= 0) drop_drop(k);
@@ -100,7 +101,7 @@ static void unstick(int k) {
     int cx = d.x[k], cy = d.y[k];
     for (int r = 1; r < 14; r++) for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) {
         if (dx > -r && dx < r && dy > -r && dy < r) continue;
-        if (!solid_at(cx + dx, cy + dy)) { d.x[k] = cx + dx + .5f; d.y[k] = cy + dy + .5f; d.vx[k] = d.vy[k] = 0; return; }
+        if (!blocked(cx + dx, cy + dy)) { d.x[k] = cx + dx + .5f; d.y[k] = cy + dy + .5f; d.vx[k] = d.vy[k] = 0; return; }
     }
 }
 
@@ -110,28 +111,28 @@ static void advect(void) {
         d.vy[k] += GRAVITY * DT;
         float sp = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]);
         if (sp > VMAX) { d.vx[k] *= VMAX / sp; d.vy[k] *= VMAX / sp; sp = VMAX; }
-        if (solid_at((int)floorf(d.x[k]), (int)floorf(d.y[k]))) unstick(k);
+        if (blocked((int)floorf(d.x[k]), (int)floorf(d.y[k]))) unstick(k);
         int steps = 1 + (int)(sp * DT);
         float dt = DT / steps;
         for (int s = 0; s < steps; s++) {
             float nx = d.x[k] + d.vx[k] * dt, ny = d.y[k] + d.vy[k] * dt;
             int ix = floorf(d.x[k]), iy = floorf(d.y[k]), jx = floorf(nx), jy = floorf(ny);
-            if (solid_at(jx, jy)) {
-                if (!solid_at(jx, iy)) {
+            if (blocked(jx, jy)) {
+                if (!blocked(jx, iy)) {
                     d.x[k] = nx; d.vy[k] *= -.05f;
                     // On a slope with no water around to hold it, a drop runs downhill.
                     if (jy > iy && press[clampi(iy / HC, 0, GH - 1) * GW + clampi(ix / HC, 0, GW - 1)] < 1) {
-                        int l = !solid_at(jx - 1, iy) && !solid_at(jx - 1, jy), r = !solid_at(jx + 1, iy) && !solid_at(jx + 1, jy);
+                        int l = !blocked(jx - 1, iy) && !blocked(jx - 1, jy), r = !blocked(jx + 1, iy) && !blocked(jx + 1, jy);
                         if (l != r) d.vx[k] += (r - l) * GRAVITY * dt * .5f;
                     }
                 }
-                else if (!solid_at(ix, jy)) { d.y[k] = ny; d.vx[k] *= -.05f; }
+                else if (!blocked(ix, jy)) { d.y[k] = ny; d.vx[k] *= -.05f; }
                 else { d.vx[k] *= -.05f; d.vy[k] *= -.05f; break; }
             } else { d.x[k] = nx; d.y[k] = ny; }
             int c = clampi((int)d.y[k], 0, H - 1) * W + clampi((int)d.x[k], 0, W - 1);
-            if (body_at[c]) {
+            if (body_at[c] && !limb_at(c)) {
                 int o = body_at[c] - 1; float x = d.x[k], y = d.y[k], bx, by;
-                if (body_push_out(o, &x, &y, .1f, &bx, &by) && !solid_at((int)floorf(x), (int)floorf(y))) {
+                if (body_push_out(o, &x, &y, .1f, &bx, &by) && !blocked((int)floorf(x), (int)floorf(y))) {
                     float u, v; body_vel(&b[o], x, y, &u, &v);
                     d.x[k] = x; d.y[k] = y;
                     float vn = (d.vx[k] - u) * bx + (d.vy[k] - v) * by;
@@ -174,13 +175,13 @@ static void walls(void) {
     for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
         int c = j * GW + i, p = j * HC * W + i * HC, s = 0;
         const int o[4] = { p, p + 1, p + W, p + W + 1 };
-        for (int k = 0; k < 4; k++) if (rock[o[k]] || resting[o[k]]) s++;
+        for (int k = 0; k < 4; k++) if ((rock[o[k]] && !own_tree[o[k]]) || resting[o[k]]) s++;
         wall[c] = s >= 3; open_[c] = 1 - s * .25f; share[c] = 0; whose[c] = 0;
     }
     // How much of each cell a solid fills, worked out from where it really is and not from its
     // pixels, so that lift changes smoothly as it bobs and tilts.
     static float top[GN]; memset(top, 0, sizeof top);
-    for (int i = 0; i < body_top; i++) if (b[i].used) {
+    for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].tree) {
         const Body* o = &b[i]; float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh + HC, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh + HC;
         for (int y = clampi((o->y - ey) / HC, 0, GH - 1); y <= clampi((o->y + ey) / HC, 0, GH - 1); y++) for (int x = clampi((o->x - ex) / HC, 0, GW - 1); x <= clampi((o->x + ex) / HC, 0, GW - 1); x++) {
             int c = y * GW + x; if (wall[c]) continue;
@@ -292,7 +293,7 @@ static void spread(void) {
         if (d.fl[k] & G_HELD) continue;
         float gx = d.x[k] / HC, gy = d.y[k] / HC, x = d.x[k] + clampf(lerp4(mu, gx, gy - .5f), -.8f, .8f), y = d.y[k] + clampf(lerp4(mv, gx - .5f, gy), -.8f, .8f);
         int ix = (int)floorf(x), iy = (int)floorf(y);
-        if (!solid_at(ix, iy) && !body_at[iy * W + ix]) { d.x[k] = x; d.y[k] = y; }
+        if (!blocked(ix, iy) && (!body_at[iy * W + ix] || limb_at(iy * W + ix))) { d.x[k] = x; d.y[k] = y; }
     }
 }
 

@@ -11,7 +11,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 - **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs the air and the water: leaves and petals blow about, and trees, grass and flowers sway.
 - **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. Wood you put down sticks to the ground or wood it lands on, as one object. Pull hard enough and it breaks.
 - Scroll while you carry something solid to turn it.
-- **Prune:** click a branch to cut it; what will go lights up first. Drag to trim twigs. The bright points are suggestions, and the shears snap to them. New shoots come from below each cut.
+- **Prune:** click a branch to cut it; what will go lights up first. Drag to trim twigs. The white circles are suggestions, and the shears glide on to them. New shoots come from below each cut.
 - **Rake:** drag along sand to draw lines in it.
 - **Sand, Dirt, Gravel, Water, Stone:** hold to pour. **Grass seed**, **Flower seed** and **Tree seed** need damp soil and light. **Remove** takes matter away.
 - It stops completely while hidden, closed or when Discord isn't the window in use.

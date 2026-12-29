@@ -175,7 +175,7 @@ static void place_chips(void) {
         int X = clampi(chips[k].x, 0, W - 1), Y = clampi(chips[k].y, 0, H - 1), best = -1; float bd = 1e9f;
         for (int e = 0; e <= 9 && best < 0; e++) for (int j = -e; j <= e; j++) for (int i = -e; i <= e; i++) {
             if (abs(i) != e && abs(j) != e) continue;
-            int x = X + i, y = Y + j, c = y * W + x; if (!in_world(x, y) || rock[c] || body_at[c] || g_head[c] >= 0) continue;
+            int x = X + i, y = Y + j, c = y * W + x; if (!in_world(x, y) || g_head[c] >= 0) continue; const int light_ = chips[k].m == timber || mat[chips[k].m][P_AIR] > 0; if ((rock[c] && !(light_ && own_tree[c])) || (body_at[c] && !(light_ && limb_at(c)))) continue;
             if (i * i + j * j < bd) { bd = i * i + j * j; best = c; }
         }
         int i = best >= 0 ? grain_new(best % W, best / W, chips[k].m) : -1; if (i < 0) continue;
@@ -467,7 +467,7 @@ void solids_raster(void) {
     // Where a solid has left, grains may fall in; where it has arrived, they make way.
     for (int k = 0; k < nwas; k++) if (!body_at[was[k]]) grains_cell_freed(was[k], 0);
     for (int k = 0; k < ntouched; k++) {
-        int c = touched[k], i = g_head[c]; if (i < 0) continue;
+        int c = touched[k], i = g_head[c]; if (i < 0 || (limb_at(c) && light_grain(i))) continue;
         int q = body_at[c] - 1; float x = g.x[i], y = g.y[i], nx = 0, ny = -1, u, v;
         body_push_out(q, &x, &y, .5f, &nx, &ny); body_vel(&b[q], g.x[i], g.y[i], &u, &v);
         int n = grain_shove(i, nx, ny, u, v);

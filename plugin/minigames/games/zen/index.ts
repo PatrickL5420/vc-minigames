@@ -45,10 +45,12 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         switch (m.type) {
             case "ready": options.onReady?.(); break;
             case "failed": if (threaded) begin(false); else options.onFail?.(m.why); break;
-            case "cursor": carrying = m.holding === 2; canvas.style.cursor = m.holding ? "grabbing" : m.over && tool.tool === "hand" ? "grab" : "crosshair"; break;
+            case "cursor": carrying = m.holding === 2; pointer(m.over, m.holding); break;
             case "stats": options.onStats?.(m.stats); break;
         }
     }
+
+    const pointer = (over: number, holding: number) => { canvas.style.cursor = holding ? "grabbing" : over && tool.tool === "hand" ? "grab" : tool.tool === "prune" ? "none" : "crosshair"; };
 
     let threaded = false;
     function begin(inThread: boolean) {
@@ -127,7 +129,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
             if (!on && down) { down = false; send({ type: "pointer", x: 0, y: 0, down: false, inside: false }); }
             send({ type: "run", running });
         },
-        tool(kind: Tool, material: string | null, size: number, upright = false) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size, upright }); },
+        tool(kind: Tool, material: string | null, size: number, upright = false) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size, upright }); pointer(0, 0); },
         /** Screen pixels per world pixel. */
         size(n: number) { pixels = n; fit(); },
         newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) { send({ type: "world", world, seed }); },

@@ -34,6 +34,8 @@ interface Exports {
     hand_holding(): number;
     hand_over(): number;
     liquid_speed(): number;
+    shears_at(k: number): number;
+    tip_at(q: number, k: number): number;
     place_log(x: number, y: number, a: number, len: number, m: number): number;
     place_block(x: number, y: number, a: number, hw: number, hh: number, m: number): number;
 }

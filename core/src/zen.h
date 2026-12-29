@@ -199,6 +199,11 @@ extern int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, peta
 extern uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS]; // leaves and grass: they're in the way of light, but not of matter
 extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
 extern float rock_moss[CELLS];
+/* A tree is deep, and its branches are narrow: what falls on it goes past them, in front or behind.
+ * So water, leaves, petals and the like pass a tree's wood and end up on the ground beneath. */
+static inline int tree_wood(int c) { return rock[c] && own_tree[c]; }
+static inline int light_grain(int i) { return mat[g.mat[i]][P_AIR] > 0 || g.mat[i] == timber; }
+static inline int limb_at(int c) { return body_at[c] && b[body_at[c] - 1].tree; } // the same, while the tree is swinging as solids
 extern double carbon;
 void plants_step(void);
 void plants_clear(void);
@@ -214,6 +219,7 @@ void tree_cut(int c);
 void shears_aim(float x, float y, float reach);
 void shears_away(void);
 void shears_down(void); // put away: no more suggestions
+void shears_hold(float x, float y);
 int shears_cut(float x, float y, float reach, float most);
 void shears_show(uint32_t* img);
 

@@ -65,7 +65,7 @@ EXPORT void render(void) {
         img[c] = muddy(mossed(shade(rock[c], k), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255); damp[c] = rock_damp[c];
     }
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
-    for (int i = 0; i < g.n; i++) { int c = g.cell[i], m = g.mat[i]; img[c] = m == leafy || m == straw || m == petal ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i])); if (m == timber && g.spare[i] > 0) img[c] = mix(img[c], shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) img[c] = mossed(img[c], g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) img[c] = mix(img[c], humus, clampf(rooty[c] * 1.3f, 0, .5f)); damp[g.cell[i]] = grain_full(i); }
+    for (int i = 0; i < g.n; i++) { int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; img[c] = m == leafy || m == straw || m == petal ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i])); if (m == timber && g.spare[i] > 0) img[c] = mix(img[c], shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) img[c] = mossed(img[c], g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) img[c] = mix(img[c], humus, clampf(rooty[c] * 1.3f, 0, .5f)); damp[g.cell[i]] = grain_full(i); }
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i]; const Lump* l = &o->k; float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0, u, v;
@@ -88,12 +88,12 @@ EXPORT void render(void) {
         }
     }
     // Leaves and grass, behind anything solid.
-    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] == leafy && (!img[c] || (own_tree[c] && rock[c]))) img[c] = plant_shade(leafy, veg_tone[c], veg_dry[c] / 255.f);
+    for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] == leafy && (!img[c] || (own_tree[c] && rock[c]) || (body_at[c] ? b[body_at[c] - 1].lying && b[body_at[c] - 1].mat == timber : g_head[c] >= 0 && light_grain(g_head[c])))) img[c] = plant_shade(leafy, veg_tone[c], veg_dry[c] / 255.f);
     for (int c = 0; c < CELLS; c++) if (veg[c] && veg[c] != leafy) { int x, y; blown(c, &x, &y); if (!in_world(x, y)) continue; const int e = y * W + x; if (!img[e] || (g_head[e] >= 0 && g.mat[g_head[e]] != soil && !body_at[e]) || (own_tree[e] && rock[e])) img[e] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f); }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) {
         const Body* o = &b[i]; int e = 24, u, v;
         for (int y = clampi(o->dy - e, 0, H - 1); y <= clampi(o->dy + e, 0, H - 1); y++) for (int x = clampi(o->dx - e, 0, W - 1); x <= clampi(o->dx + e, 0, W - 1); x++) {
-            int at = body_at[y * W + x]; if (img[y * W + x] && !(at && (at == i + 1 || (o->tree && b[at - 1].tree == o->tree)))) continue; float dx = x + .5f - o->dx, dy = y + .5f - o->dy; u = floorf(dx * o->dc + dy * o->ds + LN / 2 + .002f); v = floorf(-dx * o->ds + dy * o->dc + LN / 2 + .002f);
+            int at = body_at[y * W + x]; if (img[y * W + x] && !(!at && o->tree && g_head[y * W + x] >= 0 && light_grain(g_head[y * W + x])) && !(at && (at == i + 1 || (o->tree && b[at - 1].tree == o->tree)))) continue; float dx = x + .5f - o->dx, dy = y + .5f - o->dy; u = floorf(dx * o->dc + dy * o->ds + LN / 2 + .002f); v = floorf(-dx * o->ds + dy * o->dc + LN / 2 + .002f);
             if (u >= 0 && v >= 0 && u < LN && v < LN && o->leaf[v][u]) img[y * W + x] = plant_shade(leafy, o->leaf_tone[v][u], o->leaf_dry[v][u] / 255.f);
         }
     }
@@ -110,7 +110,7 @@ EXPORT void render(void) {
         // ones, like a splash, show at once.
         float t = thick[c], e = t - shown[c], quick = clampf((fabsf(e) - .35f) * 1.6f, 0, 1); shown[c] = t = shown[c] + e * (.12f + .88f * quick);
         liquid[c * 4] = clampf(t * 105, 0, 255); liquid[c * 4 + 1] = thick[c] > 0 ? clampf(rough[c] / thick[c] * .9f, 0, 255) : 0;
-        liquid[c * 4 + 2] = rock[c] || resting[c] || body_at[c] ? 255 : 0; 
+        liquid[c * 4 + 2] = (rock[c] && !own_tree[c]) || resting[c] || (body_at[c] && !limb_at(c)) ? 255 : 0;
         // Matter shows how damp it is here, and open water how much soil it carries.
         float full = thick[c] > 0 ? clampf(silt[c] / thick[c] * 3, 0, 1) : 0; cloudy[c] += (full - cloudy[c]) * .15f;
         liquid[c * 4 + 3] = clampf(img[c] ? damp[c] : cloudy[c], 0, 1) * 255;
