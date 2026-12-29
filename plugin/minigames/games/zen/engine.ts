@@ -62,7 +62,7 @@ export function createEngine(send: (m: FromEngine) => void) {
             const down = presses.length ? presses.shift()! : hand.down;
             // A world where nothing moves and nobody is touching it costs nothing.
             quiet = core.busy || down || hand.inside ? 0 : quiet + 1;
-            if (quiet > 30) continue;
+            if (quiet > 30) { core.x.sun_step(); redraw ||= quiet % 6 === 0; continue; } // only the sun moves
             const from = performance.now();
             core.x.hand_set(hand.x, hand.y, down ? 1 : 0, hand.inside ? 1 : 0);
             core.x.world_step();
@@ -70,8 +70,8 @@ export function createEngine(send: (m: FromEngine) => void) {
             stepped = true;
         }
         if (stepped || redraw) {
-            const from = performance.now(), { image, liquid } = core.draw();
-            renderer.draw(image, liquid, handLook(core), calm);
+            const from = performance.now(), { image, liquid, sun } = core.draw();
+            renderer.draw(image, liquid, sun, core.sun, handLook(core), calm);
             if (statsOn) draws.push(performance.now() - from);
             redraw = false;
         }

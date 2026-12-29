@@ -54,6 +54,7 @@ After changing `core/`, or anything the thread uses, run `npm run pack`. That ne
 - Water in sand and loam: van Genuchten curves with Carsel and Parrish's 1988 averages. One second is sixteen hours.
 - Mud: how strength falls with water is fitted to [measurements of Chengdu clay](https://www.frontiersin.org/articles/10.3389/fphy.2022.849633/full).
 - Wood gets weaker as it takes up water until its fibres are full, at about 30% ([Wood Handbook](https://issuu.com/nhla/docs/wood_handbook/104)). Keeping three fifths of its strength when wet is a round figure; it varies by species. That thin wood rots faster follows [Harmon and others, 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7227111); how much faster, and how long it takes here, are estimates.
+- **Sun:** its path is worked out for late spring at 35° north. Its strength and colour come from how much air its light passes through, and drying from the vapour pressure of water at each surface's warmth. A day takes eight minutes and a night just under two.
 - Gravel, litter, and all colours are estimates.
 
 GPL-3.0-or-later. Box2D is MIT: see [LICENSES.md](plugin/minigames/games/zen/LICENSES.md).

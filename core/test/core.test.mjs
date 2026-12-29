@@ -60,3 +60,12 @@ test("a pruned tree buds again below the cut, and weighs what it should", () => 
     for (const tool of [5, 6]) { c.hand_tool(tool, 0, 30, 0); for (const x of [40, 90, 140]) { drag(c, x + 6, 125, x + 6, 125, 1); drag(c, x + 6, 125, x + 24, 140, 40); c.hand_set(x, 20, 0, 1); run(c, 100); } }
     assert.ok(c.plant_stat(14) > 0, "nothing was stripped"); assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
 });
+
+test("shade keeps the ground cooler and damper than the sun does", () => {
+    const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(0, 300, W, 330, "Dirt"); put(290, 270, 360, 282, "Bedrock"); put(350, 270, 360, 340, "Bedrock"); }, 3);
+    const damp = x => { let t = 0; for (let y = 300; y < 303; y++) t += c.ground_full(x, y); return t; };
+    c.sun_set(11.5); run(c, 60 * 40);
+    assert.ok(c.sunlit(150, 299) > .9 && c.sunlit(320, 299) < .4, `${c.sunlit(150, 299)} ${c.sunlit(320, 299)}`);
+    assert.ok(c.warmth(150, 300) > c.warmth(320, 300) + 6);
+    assert.ok(damp(320) > damp(150));
+});

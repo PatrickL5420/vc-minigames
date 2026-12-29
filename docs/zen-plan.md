@@ -146,9 +146,9 @@ One loop, with nothing scripted: the sun warms the ground, warm damp air rises a
 ### The sun
 
 - **It's really there:** a disc that crosses the sky slowly, low and warm at the ends of the day, high and pale in the middle. Dusk and night are short and soft, never too dark to garden by.
-- **It has its own pace.** Soil runs at sixteen hours a second, which would make a day flash past in a second and a half. A day takes minutes instead. How many is to be tried and agreed.
+- **It has its own pace.** Soil runs at sixteen hours a second, which would make a day flash past in a second and a half. For now the day takes eight minutes and the night just under two, to be tried and agreed.
 - **It leans to one side,** as it does anywhere outside the tropics, so one side of the garden is a little sunnier. Damp, moss and growth follow from that.
-- **Shadows are the light that didn't get through.** Each step, light is swept across the whole grid along the sun's direction, one row handing on to the next. Stone, soil and wood stop it, leaves and cloud let part of it through, and water dims it with depth. That is one pass over the grid, not a ray for every pixel.
+- **Shadows are the light that didn't get through.** Ten times a second, light is swept across the whole grid along the sun's direction, one row handing on to the next. Stone, soil and wood stop it, leaves and cloud let part of it through, and water dims it with depth. That is one pass over the grid, not a ray for every pixel.
 - **Light from the whole sky fills the shadows,** so they stay soft and nothing goes black. Under a cloud only that light is left.
 - **One light for everything:** what you see, what plants live on, what dries the soil, and what warms the air.
 - **Basic for now:** plain, soft-edged shade. Colour of light, glow and finer shadows belong to step 7.
@@ -284,7 +284,7 @@ What keeps that safe over time:
 
 ```
 core/                      C source, compiled by the new repo's CI
-  ledger  grains  liquid  soak  damp  solids  crack  plants  hand; later: air
+  ledger  grains  liquid  soak  damp  solids  crack  plants  hand  air  sun
   box2d/                   unmodified Box2D 3, plus a small platform file
 plugin/minigames/          the only folder VoiceCaptions copies
   index.tsx  styles.css    plugin definition; CSS prefix mgames-
@@ -387,10 +387,12 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Falling things slowed by the air
 
 **The sun**
-- [ ] A sun that crosses the sky, with soft dawn, dusk and night, at a pace to agree
-- [ ] Shadows from everything: ground, stone, wood, leaves, floating things, and dimming under water
-- [ ] Light from the whole sky, so shade is soft
-- [ ] Sunlight warms and dries what it falls on, and shade stays damp
+- [x] A sun that crosses the sky as it does in late spring at 35° north, with soft dawn, dusk and night
+- [ ] To agree: how long a day and a night take (now eight minutes, and just under two), and the sky's colours
+- [x] Shadows from everything: ground, stone, wood, leaves, floating things, and dimming under water
+- [x] Light from the whole sky, so shade is soft
+- [x] Sunlight warms and dries what it falls on, and shade stays damp
+- [x] Thirsty trees let fine roots die back in dry soil and grow new ones where it's wetter
 - [ ] To decide: drag the sun with the hand to where you want it
 
 **Trees and the sun**

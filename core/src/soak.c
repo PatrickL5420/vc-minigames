@@ -70,9 +70,9 @@ static void ground(void) {
             float out = pores * .3f;
             if (liquid_touch(ox + .5f, oy + .5f) < .15f) { int k = drop_new(ox + .5f, oy + .5f, water); if (k >= 0) { d.mass[k] = out; g.wet[i] -= out; d.vx[k] = side * 6; } }
         }
-        // Drying, or taking up dew when the air is the damper of the two.
+        // Drying, or taking up dew when the air is the damper of the two. Sun-warmed ground dries faster (Dalton's law).
         if (liquid_touch(x + .5f, y - .5f) < .1f) {
-            float t = (fminf(1, s * 2) - moist) * .0004f;
+            float t = (fminf(1, s * 2) * dries(c) - moist) * .0004f;
             if (t < 0 && moist > .7f) t *= 1 + 50 * (moist - .7f); // dew: what the trees breathe out comes back down
             t = t > 0 ? fminf(t, g.wet[i]) : -fminf(fminf(-t, vapour), fmaxf(pores - g.wet[i], 0));
             g.wet[i] -= t; vapour += t;
@@ -136,7 +136,7 @@ static void timbers(void) {
         if (o->touch > .04f) {
             float want = fminf(o->touch * 1.6f, 1) * dt * (fmaxf(walls - o->wet, 0) / 22 + fmaxf(most - o->wet, 0) / 110); int near_[48], n = drops_near(o->x, o->y, 12, near_, 48);
             for (int q = 0; q < 6 && n && want > 0; q++) { int k = near_[rnd() % n]; if ((d.fl[k] & G_HELD) || d.mat[k] != water) continue; float t = fminf(want, d.mass[k] * .25f); d.mass[k] -= t; o->wet += t; want -= t; }
-        } else { float t = o->wet * (1 - fminf(vapour / AIR, 1)) * dt / 80; o->wet -= t; vapour += t; }
+        } else { float t = o->wet * (1 - fminf(vapour / AIR, 1)) * dt / 80 * dries(clampi(o->y, 0, H - 1) * W + clampi(o->x, 0, W - 1)); o->wet -= t; vapour += t; }
         if (fabsf(o->wet - o->weighed) > .012f * o->n) body_weigh(i);
     }
 }

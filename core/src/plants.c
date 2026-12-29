@@ -457,20 +457,20 @@ static int leaf_out(int ti, int k) {
     veg_tone[c] = (t->kind << 5) | leaf_tone(o, x, y); o->leaves++; return 1;
 }
 static void roots(int ti) {
-    Tree* t = &trees[ti]; float cap = 4 + t->wood * .03f + t->leaves * .02f;
+    Tree* t = &trees[ti]; float cap = 4 + t->wood * .03f + t->leaves * .02f; const float thirst = clampf(1 - t->sap / (1 + t->wood * .004f), 0, 1);
     for (int k = t->nroots - 1; k >= 0; k--) {
         int c = t->roots[k], i = g_head[c];
         if (i < 0 || (g.fl[i] & G_HELD) || fabsf(g.vx[i]) + fabsf(g.vy[i]) > 40) { root_at[c] = 0; t->roots[k] = t->roots[--t->nroots]; continue; }
         int q_ = g_head[clampi(c / W + (int)(rnd() % 13) - 6, 0, H - 1) * W + clampi(c % W + (int)(rnd() % 13) - 6, 0, W - 1)]; if (q_ >= 0 && resting[g.cell[q_]]) i = q_; // fine root hairs drink from all round it
-        float have = g.wet[i] - .06f * mat[g.mat[i]][P_PORES]; if (have <= 0 || t->sap >= cap) continue;
+        float have = g.wet[i] - .06f * mat[g.mat[i]][P_PORES]; if (have <= 0 && thirst > .3f && t->nroots > MAX_ROOTS * 3 / 5 && c / W > t->base / W + 6 && (rnd() & 127) == 0) { root_at[c] = 0; t->roots[k] = t->roots[--t->nroots]; continue; } // fine roots die back where it's dry, and others grow where it isn't
+        if (have <= 0 || t->sap >= cap) continue;
         float s = fminf(have * .06f, cap - t->sap); g.wet[i] -= s; t->sap += s;
     }
     // A thirsty tree puts more into its roots than its crown, and sends them deeper, as real ones do in a drought.
-    const float thirst = clampf(1 - t->sap / (1 + t->wood * .004f), 0, 1);
     for (int more = 2 + (int)(10 * thirst); more > 0; more--) {
     if (t->nroots >= MAX_ROOTS || t->nroots > 30 + t->wood * (.8f + 1.2f * thirst) || !t->nroots || t->sugar < .2f) return;
     // Towards water and downwards, through anything loose enough.
-    int c = t->roots[(rnd() & 1) ? t->nroots - 1 : rnd() % t->nroots], best = -1; float bs = -1; static const int N[7] = { W, W - 1, W + 1, -1, 1, W, W };
+    int c = t->roots[(rnd() & 1) ? t->nroots - 1 : rnd() % t->nroots], best = -1; if (thirst > .3f) for (int q = 0; q < 3; q++) { const int e = t->roots[rnd() % t->nroots]; if (e > c) c = e; } float bs = -1; static const int N[7] = { W, W - 1, W + 1, -1, 1, W, W };
     for (int q = 0; q < 5; q++) { int e = c + N[q], x = e % W; if (e >= CELLS - W || abs(x - c % W) > 1 || x < 1 || x > W - 2 || root_at[e] || !resting[e]) continue; int i = g_head[e], by = 0;
         for (int v = -W; v <= W; v += W) for (int u = -1; u <= 1; u++) by += root_at[e + v + u] == ti + 1; if (by > 2) continue; // roots run in threads, apart from each other
         if (mat[g.mat[i]][P_PORES] <= 0 || mat[g.mat[i]][P_LIFE] > 0) continue; float s = grain_full(i) * 1.6f + rndf() * .5f + (q < 3 ? .25f + .5f * thirst : 0) - (e / W <= t->base / W + 1 ? .5f : 0); if (s > bs) { bs = s; best = e; } }
@@ -497,7 +497,7 @@ static void root_girth(Tree* t) {
     for (int k = 0; k < t->nwoody; k++) { Root* o = &t->woody[k]; float r; if (o->parent < 0) r = w * (o->deep ? .6f : o->stout); else { const Root* p = &t->woody[o->parent]; r = p->r * powf((o->inner + 1.f) / (p->inner + 1.f), .8f); if (o->deep && !p->deep) r = fminf(r, p->r * .6f); } o->r = fmaxf(o->r, clampf(r, .4f, 6)); } // wood never gets thinner
 }
 static void woody_step(int ti) {
-    Tree* t = &trees[ti]; const float w = t->n > 1 ? t->node[1].want : 0; if (w < .7f || t->leaves < 40 || t->shock > .5f) return; /* the crown comes first */ const int goal_ = 24 + (int)(t->leaves * .13f);
+    Tree* t = &trees[ti]; const float w = t->n > 1 ? t->node[1].want : 0; if (w < .7f || t->leaves < 40 || t->shock > .5f || (t->sap < .2f && t->sugar < 5)) return; /* the crown comes first */ const int goal_ = 24 + (int)(t->leaves * .13f);
     if (t->nwoody < goal_ && t->nwoody < MAX_WOODY && t->sugar > 4) {
         int mains = 0; for (int k = 0; k < t->nwoody; k++) mains += t->woody[k].parent < 0;
         if (mains < 6 && mains <= t->nwoody / 11) { // out from the trunk, first to one side and then the other, some of them partly towards you or away
@@ -1035,7 +1035,7 @@ static void grow(int ti) {
     if (!held || t->nroots < (need > 14 ? 14 : need)) { wake(ti, 0); return; }
     if (t->dirty || t->hit > 0) { wake(ti, 1); return; }
     float breath = fminf(t->sap, t->leaves * .00005f * dt); t->sap -= breath; vapour += breath;
-    int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .13f + 2) * dt, 90);
+    int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .13f + 2) * dt, 90); else if (t->sugar < 5) t->sugar += .6f * dt; // reserves in its wood, enough for roots to go on looking for water
     woody_step(ti);
     // Unfinished wood first, then new growth, thicker branches and leaves.
     if (!(rnd() & 3)) girth(t);

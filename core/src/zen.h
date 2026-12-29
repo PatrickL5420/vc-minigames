@@ -181,6 +181,9 @@ void soak_start(int level); // a new world's ground water; level is the row its 
 extern float rock_damp[CELLS], rock_mud[CELLS];
 void damp_step(void);
 void damp_clear(void);
+void sun_step(void);
+void sun_clear(void);
+float dries(int c); // how fast a pixel dries where it is: 1 at 25 degrees
 
 void solids_clear(void);
 void solids_raster(void);

@@ -25,6 +25,9 @@ interface Exports {
     render(): void;
     image_ptr(): number;
     liquid_ptr(): number;
+    sun_ptr(): number;
+    sun_get(k: number): number;
+    sun_step(): void;
     hand_set(x: number, y: number, down: number, inside: number): void;
     hand_tool(tool: number, m: number, size: number, upright: number): void;
     hand_turn(angle: number): void;
@@ -51,7 +54,7 @@ const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prun
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -83,10 +86,14 @@ export class Core {
         if (this.views?.buffer !== x.memory.buffer) this.views = {
             buffer: x.memory.buffer,
             image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4),
-            liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4)
+            liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4),
+            sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2)
         };
         return this.views;
     }
+
+    /** Where the sun's disc is, its colour, and the light of the sky. */
+    get sun() { return [0, 1, 2, 3, 4, 5].map(k => this.x.sun_get(k)); }
 
     /** Matter that is neither in the world nor accounted for. */
     lost() {

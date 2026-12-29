@@ -51,7 +51,7 @@ static void ensure(void) {
 
 void solids_clear(void) {
     if (alive) b2DestroyWorld(world);
-    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; nchips = 0; damp_clear(); rock_let_go();
+    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; nchips = 0; damp_clear(); sun_clear(); rock_let_go();
     memset(b, 0, sizeof b); memset(links, 0, sizeof links); memset(block_made, 0, sizeof block_made); memset(body_at, 0, sizeof body_at);
     ensure();
 }

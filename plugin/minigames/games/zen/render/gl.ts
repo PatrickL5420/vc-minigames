@@ -16,7 +16,8 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D image, liquid;
+uniform sampler2D image, liquid, lit;
+uniform vec3 disc, sun;           // where the sun is, and the light of the sky; its colour and strength
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform float down, shimmer, caught, shears;
 uniform vec3 marks[5];            // suggested cuts: x, y, how far they've faded in
@@ -44,9 +45,18 @@ void main() {
     // Everything is on the world's pixel grid, water included.
     vec2 p = floor(uv * size) + .5;
     float up = 1. - uv.y;
-    // Dusk behind the world, dithered so it doesn't band.
+    // The sky, from night to day, warm towards a low sun, and dithered so it doesn't band.
     float grain = fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-    vec3 back = mix(vec3(.105, .098, .155), vec3(.052, .06, .105), smoothstep(0., .9, up)) + (grain - .5) * .008;
+    vec3 back = mix(vec3(.105, .098, .155), vec3(.052, .06, .105), smoothstep(0., .9, up));
+    vec2 light = texture(lit, uv).rg;          // of the sun, and of the sky
+    float day = disc.z, far = length(p - disc.xy), low = smoothstep(150., 285., disc.y) * smoothstep(-.02, .5, day);
+    back = mix(back, mix(vec3(.50, .56, .58), vec3(.27, .37, .48), smoothstep(.05, 1., up)), day);
+    back = mix(back, vec3(.78, .43, .25), low * .8 * exp(-far / 260.) * (1. - up * .5));
+    back += sun * (.10 * exp(-far / 70.) + .065 * light.r * (.35 + .65 * exp(-far / 330.)));   // lit air, so shade shows in it
+    back = mix(back, mix(vec3(1., .62, .34), vec3(1., .94, .8), smoothstep(.1, .75, sun.b)), step(far, 9.) * smoothstep(300., 285., disc.y));
+    back += (grain - .5) * .008;
+    // What falls on things: from the sun, from the sky, and enough from in front to see a cut through the ground by.
+    vec3 shine = mix(vec3(.42, .45, .58), vec3(.74, .74, .75), day) + mix(vec3(.05, .06, .10), vec3(.06, .08, .11), day) * light.g + sun * .52 * light.r;
     vec4 s = texture(image, uv);
     vec3 c = back;
     if (s.a > .5) {
@@ -57,6 +67,7 @@ void main() {
         // as bright, most of it from the first of the water. Full to the brim, its face shines.
         c = s.rgb * mix(vec3(1), vec3(.43, .4, .42), 1. - pow(1. - damp, 1.35)) + water * .03 * damp;
         float above = texture(image, (p - vec2(0, 1)) / size).a; c += vec3(.10, .11, .12) * smoothstep(.8, 1., damp) * (1. - step(.5, above));
+        c *= shine;
     } else {
         // Most of the rest is dry, and is done here.
         vec2 d = depth(p);
@@ -77,7 +88,7 @@ void main() {
             float open = 1. - max(texture(liquid, (p - vec2(0, 1)) / size).b, texture(liquid, (p - vec2(0, 2)) / size).b);
             float lit = smoothstep(.16, .5, slope) * (1. - smoothstep(edge, edge + .22, rough(p - vec2(0, 1.6))));
             body += vec3(.34, .42, .44) * lit * open;
-            c = mix(back, body, wet * .88);
+            c = mix(back, body * shine, wet * .88);
         }
     }
     if (hand.z > 0. && shears < .5) {
@@ -121,27 +132,33 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.bindVertexArray(gl.createVertexArray());
 
     const at = (name: string) => gl.getUniformLocation(program, name);
-    const texture = (unit: number, w: number, h: number, filter: number) => {
+    const texture = (unit: number, w: number, h: number, filter: number, kind: number = gl.RGBA8) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h);
         for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, filter);
         for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
     };
     texture(0, WIDTH, HEIGHT, gl.NEAREST);
     texture(1, WIDTH, HEIGHT, gl.LINEAR);
+    texture(2, WIDTH, HEIGHT, gl.NEAREST, gl.RG8);
+    gl.uniform1i(at("lit"), 2);
     gl.uniform1i(at("image"), 0);
     gl.uniform1i(at("liquid"), 1);
     for (const [name, material] of [["water", "Water"], ["soil", "Dirt"]]) gl.uniform3fv(at(name), byName(material).color.map(c => c / 255));
-    const hand = at("hand"), down = at("down"), shimmer = at("shimmer"), caught = at("caught"), shears = at("shears"), marks = at("marks"), spots = new Float32Array(15);
+    const disc = at("disc"), sunColour = at("sun"), hand = at("hand"), down = at("down"), shimmer = at("shimmer"), caught = at("caught"), shears = at("shears"), marks = at("marks"), spots = new Float32Array(15);
 
     return {
-        draw(image: Uint8Array, liquid: Uint8Array, look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, sun: number[], look: HandLook, calm: boolean) {
             gl.viewport(0, 0, canvas.width, canvas.height);
             gl.activeTexture(gl.TEXTURE0);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, image);
             gl.activeTexture(gl.TEXTURE1);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
+            gl.activeTexture(gl.TEXTURE2);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RG, gl.UNSIGNED_BYTE, light);
+            gl.uniform3f(disc, sun[0], sun[1], sun[5]);
+            gl.uniform3f(sunColour, sun[2], sun[3], sun[4]);
             gl.uniform3f(hand, look.x, look.y, look.radius);
             gl.uniform1f(down, look.down ? 1 : 0);
             gl.uniform1f(shears, look.shears ? 1 : 0);
