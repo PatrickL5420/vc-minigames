@@ -50,6 +50,11 @@ test("mud is carried and thrown in one piece", () => {
     assert.ok(n > 90 && x1 - x0 < 26, `${n} px over ${x1 - x0}`); kept(c);
 });
 
+test("a stone settles into mud without going under, and lifts out", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(0, 147, 320, 150, "Water"); }); run(c, 300);
+    c.place_block(160, 110 + UP, 0, 10, 9, id("Stone")); run(c, 300); const y = c.body_get(0, 1) - UP; assert.ok(y > 144 && y < 157, `it lies at ${y}`);
+    c.hand_tool(0, 0, 9, 0); c.hand_set(160, y, 0, 1); run(c, 1); drag(c, 160, y, 160, 90, 50); assert.ok(c.body_get(0, 1) - UP < 100, "it's stuck"); kept(c);
+});
 test("a pruned tree buds again below the cut, and weighs what it should", () => {
     const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(280, 150, 320, 160, "Water"); for (const x of [40, 90, 140, 190, 240]) put(x, 149, x + 1, 150, "Tree seed"); }, 4), m = c.mass(); run(c, 4200);
     const trees = c.plant_stat(1), before = c.plant_stat(3); assert.ok(trees >= 4 && before > 200, `${trees} trees, ${before} px`);

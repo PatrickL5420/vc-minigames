@@ -64,7 +64,7 @@ EXPORT double count_removed(int m) { return removed[m]; }
 /** Anything that isn't a number, outside the world or inside rock: should always be 0. */
 EXPORT int count_bad(void) {
     int bad = 0;
-    for (int i = 0; i < g.n; i++) { float x = g.x[i], y = g.y[i]; if (!(x >= 0 && x <= W && y >= 0 && y <= H)) bad++; else { int c = clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1); if (rock[c] && !(own_tree[c] && light_grain(i))) bad++; } }
+    for (int i = 0; i < g.n; i++) { float x = g.x[i], y = g.y[i]; if (!(x >= 0 && x <= W && y >= 0 && y <= H)) bad++; else { int c = clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1); if (rock[c] && !own_tree[c]) bad++; } }
     for (int i = 0; i < d.n; i++) { float x = d.x[i], y = d.y[i]; if (!(x >= 0 && x <= W && y >= 0 && y <= H)) bad++; else { int c = clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1); if (rock[c] && !own_tree[c]) bad++; } }
     for (int i = 0; i < body_top; i++) if (b[i].used && !(b[i].x > -5 && b[i].x < W + 5 && b[i].y > -5 && b[i].y < H + 5)) bad++;
     return bad;

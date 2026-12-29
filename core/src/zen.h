@@ -47,7 +47,7 @@ static inline int solid_at(int x, int y) { return !in_world(x, y) || rock[y * W 
 void ground_changed(int x, int y); // marks the ground there for rebuilding in Box2D
 
 // grains.c
-enum { G_AWAKE = 1, G_HELD = 2 };
+enum { G_AWAKE = 1, G_HELD = 2, G_MOVING = 4, G_CHURNED = 8 }; // churned: it's been moved since it was last firm
 typedef struct {
     int n;
     float x[MAX_GRAINS], y[MAX_GRAINS];   // the middle of its cell
@@ -58,6 +58,7 @@ typedef struct {
     float silt[MAX_GRAINS];               // fine soil stuck to it, px
     float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
     int cell[MAX_GRAINS];
+    short hx[MAX_GRAINS], hy[MAX_GRAINS]; // while it's held: its place in the handful, from the pointer
     uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
 } Grains;
 extern Grains g;
@@ -73,6 +74,11 @@ void grain_rest(int i);
 void grains_wake_near(float x, float y, float r);
 void grains_cell_freed(int c, float vy);
 int grains_carry(const int* held, int n, int dx, int dy, float vx, float vy);
+void grains_follow(int* held, int* n, int* at_x, int* at_y, int dx, int dy, float vx, float vy);
+void grains_gather(int* held, int* n, int at_x, int at_y, float far_);
+int grain_squeeze(int i);
+float mud_strength(float full); // how much of itself mud can carry, in px of depth
+extern uint8_t mire[CELLS]; // a resting grain too soft to stand on: solids sink into it
 int grain_shove(int i, float nx, float ny, float vx, float vy);
 void grains_step(void);
 float grain_mud(int i);   // how far it has turned to mud, 0 to 1
@@ -131,6 +137,7 @@ typedef struct {
     float dx, dy, dc, ds;          // where its grid is drawn: in line with the rest of its log
     float sx, sy, sa;              // the same before lining up: it ignores the tiniest movements
     float jx, jy, jt;              // impulse from grains and water this step (Box2D units)
+    float mired;                   // how many pixels of mud touch it
     float load;                    // mass of grains lying on it
     int group;                     // pieces joined into one log
     int prev; float rest;          // the piece before it in the log, or -1, and how far along that is

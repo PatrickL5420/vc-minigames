@@ -41,17 +41,16 @@ static void scoop(void) {
     plants_pick(h.x, h.y, h.size);
     float r2 = h.size * h.size; const int lumps = rnd() & 255;
     at_x = h.x; at_y = h.y; held_vx = held_vy = 0;
-    for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; float k = 1; if (h.size > 3 && grain_cling(i) > .2f) { float t = atan2f(dy, dx); k = .92f + .2f * sinf(2 * t + lumps) + .1f * sinf(3 * t + lumps * 2); } /* damp ground comes up in an uneven lump */ if (dx * dx + dy * dy < r2 * k) { grain_wake(i); g.fl[i] |= G_HELD; g.vx[i] = g.vy[i] = 0; held_g[ng++] = i; } }
+    for (int i = 0; i < g.n && ng < MAX_HELD; i++) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y; float k = 1; if (h.size > 3 && grain_cling(i) > .2f) { float t = atan2f(dy, dx); k = .92f + .2f * sinf(2 * t + lumps) + .1f * sinf(3 * t + lumps * 2); } /* damp ground comes up in an uneven lump */ if (dx * dx + dy * dy < r2 * k) { grain_wake(i); g.fl[i] |= G_HELD; g.vx[i] = g.vy[i] = 0; g.still[i] = 0; g.hx[i] = g.cell[i] % W - at_x; g.hy[i] = g.cell[i] / W - at_y; held_g[ng++] = i; } }
     for (int i = 0; i < d.n && nd < MAX_HELD; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y; if (dx * dx + dy * dy < r2) { d.fl[i] |= G_HELD; held_d[nd++] = i; } }
 }
 static int carry(int dx, int dy) {
-    if (!grains_carry(held_g, ng, dx, dy, held_vx, held_vy)) return 0;
+    grains_follow(held_g, &ng, &at_x, &at_y, dx, dy, held_vx, held_vy);
     for (int k = 0; k < nd;) {
         int i = held_d[k], x = floorf(d.x[i]) + dx, y = floorf(d.y[i]) + dy;
         // Water caught on something runs out of your hand.
         if ((solid_at(x, y) && !(in_world(x, y) && tree_wood(y * W + x))) || (body_at[y * W + x] && !limb_at(y * W + x))) { d.fl[i] &= ~G_HELD; held_d[k] = held_d[--nd]; } else { d.x[i] += dx; d.y[i] += dy; k++; }
     }
-    at_x += dx; at_y += dy;
     return 1;
 }
 /** Brings the handful towards the pointer, whole cells at a time, stopping at what's solid. */
@@ -71,12 +70,13 @@ static void follow(void) {
         if (wide ? carry(sx, 0) || (sy && carry(0, sy)) : carry(0, sy) || (sx && carry(sx, 0))) continue;
         break;
     }
+    grains_gather(held_g, &ng, at_x, at_y, h.size + 16);
     held_vx += ((at_x - x0) / DT - held_vx) * .4f; held_vy += ((at_y - y0) / DT - held_vy) * .4f;
     // Mud draws out what it's stuck to, and leaves some of itself on what it's dragged across.
     const float sp = fabsf(held_vx) + fabsf(held_vy);
     for (int k = 0; k < ng; k++) {
         int i = held_g[k], c = g.cell[i], x = c % W, y = c / W; g.vx[i] = held_vx * .6f; g.vy[i] = held_vy * .6f; if (sp < 12 || grain_mud(i) < .25f || rndf() > .05f || x < 1 || y < 1 || x > W - 2 || y > H - 2) continue;
-        static const int N[4] = { 1, -1, W, -W }; int on = 0; for (int q = 0; q < 4; q++) on |= rock[c + N[q]] || body_at[c + N[q]] || resting[c + N[q]];
+        const int on = resting[c + W] || (rock[c + W] && !own_tree[c + W]); // only on top of things
         if (on) { g.fl[i] &= ~G_HELD; g.vx[i] *= .2f; g.vy[i] = 0; g.ox[i] = g.oy[i] = 0; }
     }
     for (int k = 0; k < nd; k++) { d.vx[held_d[k]] = held_vx; d.vy[held_d[k]] = held_vy; }

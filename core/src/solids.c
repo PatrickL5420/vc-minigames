@@ -60,7 +60,7 @@ static void build_block(int k) {
     if (block_made[k]) { b2DestroyBody(block[k]); block_made[k] = 0; }
     block_dirty[k] = 0;
     uint8_t s[BL][BL]; int any = 0, X = (k % BW) * BL, Y = (k / BW) * BL;
-    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = !in ? 0 : rock[(Y + y) * W + X + x] ? 1 + (own_tree[(Y + y) * W + X + x] != 0) : resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x]; any |= s[y][x]; }
+    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = !in ? 0 : rock[(Y + y) * W + X + x] ? 1 + (own_tree[(Y + y) * W + X + x] != 0) : resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x] && !mire[(Y + y) * W + X + x]; any |= s[y][x]; }
     if (!any) return;
     b2BodyDef bd = b2DefaultBodyDef(); block[k] = b2CreateBody(world, &bd); block_made[k] = 1;
     b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = .7f; sd.filter.categoryBits = GROUND;
@@ -478,10 +478,12 @@ void solids_raster(void) {
         int c = touched[k], i = g_head[c]; if (i < 0 || (limb_at(c) && light_grain(i))) continue;
         int q = body_at[c] - 1; float x = g.x[i], y = g.y[i], nx = 0, ny = -1, u, v;
         body_push_out(q, &x, &y, .5f, &nx, &ny); body_vel(&b[q], g.x[i], g.y[i], &u, &v);
-        int n = grain_shove(i, nx, ny, u, v);
+        const int soft = grain_mud(i) > .2f; int n = soft ? grain_squeeze(i) : 0; if (n) continue; // mud pushes back in its own way: see mire_on
+        n = grain_shove(i, nx, ny, u, v);
         if (!n) n = grain_shove(i, 0, -1, u, v);
         if (!n) n = grain_shove(i, ny, -nx, u, v);
         if (!n) n = grain_shove(i, -ny, nx, u, v);
+        if (!n && !soft) n = grain_squeeze(i);
         // Pushing them takes effort, and packed ground pushes back harder than loose.
         float into = u * nx + v * ny, push = n ? clampf(into, 0, 40) * .6f * (n > 6 ? 6 : n) : 40;
         body_impulse(q, g.x[i], g.y[i], -nx * push, -ny * push);
@@ -632,8 +634,35 @@ static void water_on(int i) {
     }
 }
 
+/* Mud holds a solid up in two ways. It's a heavy liquid, so what's sunk in it is lighter by the mud it takes the place of.
+ * And it has a strength, below which it doesn't flow at all: it carries 5.14 times that for each px of width lying on it, and
+ * about 9 times once the solid is deep in it, as foundations and piles in soft clay do. Deeper mud is stronger, by about a
+ * fifth of the weight on it. A solid sinks until the two together carry it, then stays, and it can be lifted out. */
+static void mire_on(int i) {
+    Body* o = &b[i]; float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh; if (o->held) return;
+    const int x0 = clampi(o->x - ex - 1, 1, W - 2), x1 = clampi(o->x + ex + 1, 1, W - 2), y0 = clampi(o->y - ey - 1, 1, H - 2), y1 = clampi(o->y + ey + 1, 1, H - 2);
+    int touch = 0, edge = 0, under = 0, low = y0; float strength = 0, heavy = 0;
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (body_at[y * W + x] == i + 1) {
+        if (y > low) low = y; static const int N[4] = { W, -W, 1, -1 };
+        for (int q = 0; q < 4; q++) { const int c = y * W + x + N[q], j = g_head[c]; if (body_at[c] == i + 1) continue; edge++; if (j < 0 || (!mire[c] && !((g.fl[j] & G_AWAKE) && !(g.fl[j] & G_HELD) && grain_mud(j) > .3f))) continue; touch++; under += q == 0; strength += mud_strength(grain_full(j)) * (g.fl[j] & G_CHURNED ? 1 : 2); /* undisturbed clay is stronger */ heavy += grain_mass(j); }
+    }
+    if (!o->awake) { if (fabsf(touch - o->mired) > 4 + o->mired * .2f) { o->mired = touch; b2Body_SetAwake(o->id, true); o->awake = 1; } return; }
+    o->mired = touch; if (!touch) return; strength *= 1.4f / touch; heavy /= touch; // it's packed as it's pushed aside
+    // Where the mud comes up to, at each side of it.
+    float level = 0; int sides = 0; for (int q = 0; q < 2; q++) { const int x = q ? x1 + 2 : x0 - 2; int y = low; if (!in_world(x, y) || g_head[y * W + x] < 0) continue; while (y > y0 && g_head[(y - 1) * W + x] >= 0) y--; level += y; sides++; } level = sides ? level / sides : low + 1;
+    float sunk = 0, cx = 0, cy = 0; for (int y = clampi(level, y0, y1); y <= y1; y++) for (int x = x0; x <= x1; x++) if (body_at[y * W + x] == i + 1) { sunk++; cx += x + .5f; cy += y + .5f; }
+    const float mass = b2Body_GetMass(o->id) / MASS_SCALE, wide = x1 - x0 - 1, deep = clampf(low + 1 - level, 0, 60), share = (float)touch / edge, k = MASS_SCALE * M_PER_PX; strength += .16f * deep * .5f;
+    if (sunk > 0) body_impulse(i, cx / sunk, cy / sunk, 0, -sunk * heavy * GRAVITY * DT);
+    // How it would move now, and what it takes to stop that.
+    const float vx = o->vx + o->jx / k / mass, vy = o->vy + o->jy / k / mass + GRAVITY * DT, v = sqrtf(vx * vx + vy * vy); if (v < 1e-4f) return;
+    const float across = under ? under : touch * .5f, hold = across * strength * heavy * GRAVITY * (under ? 5.14f + 3.86f * clampf(deep / wide, 0, 1) : 1), flow = heavy * across * v * (1.3f * v + 40); // the drag of a blunt thing, and as much again for the mud it has to set moving
+    const float stop = fminf(1, (hold + flow) * DT / (mass * v)); body_impulse(i, o->mx, o->my, -vx * mass * stop, -vy * mass * stop);
+    // It resists turning by the same strength, along its sides.
+    const float in = b2Body_GetRotationalInertia(o->id), w = b2Body_GetAngularVelocity(o->id) + o->jt / in, most = (.35f * hold * wide * DT * k * M_PER_PX) / in; b2Body_SetAngularVelocity(o->id, b2Body_GetAngularVelocity(o->id) - clampf(w, -most, most) - w * .15f * share);
+}
+
 void solids_step(void) {
-    ensure();
+    ensure(); static int b_tick; b_tick++;
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i];
         o->awake = b2Body_IsAwake(o->id);
@@ -641,6 +670,7 @@ void solids_step(void) {
         int wasload = before > 0;
         water_on(i);
         grains_on(i);
+        if (o->awake || ((i + b_tick) & 7) == 0) mire_on(i);
         if (!o->awake && wasload && before > mass * 2.f) o->awake = 1;
         if (o->jx != 0 || o->jy != 0) {
             // Loose grains can't throw a solid faster than they hit it.

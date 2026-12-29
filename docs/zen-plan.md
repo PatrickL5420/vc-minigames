@@ -327,6 +327,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Moisture passes between surfaces and the air until they balance
 - [x] Water moves through ground by Richards' equation with measured numbers for sand and loam: a dark wet edge you can watch sink, slow in dirt and quick in sand
 - [x] Mud holds together: it comes up in blobs, flies in one piece, splats, slumps by its measured strength, drips and leaves smears
+- [x] Mud, second pass:
+  - [x] A handful is soft: it flows round what's in the way, takes its shape again, and never jams the hand
+  - [x] Mud sticks to the side of things only while it can carry its own weight; the rest comes away
+  - [x] Holes in the ground close up: only a small ledge can hang, and soil no longer bridges a gap
+  - [x] Solids settle into mud until its strength and their buoyancy carry them, push up a rim, and lift out again
+  - [x] Churned mud creeps down to a low mound; ground that hasn't been disturbed is stronger
+  - [x] What falls on a branch goes past it, not only leaves and water
 - [x] ~~Mud cracks as it dries~~: made, then taken out, as it wasn't satisfying. Mud dries back to plain soil
 - [x] Water soaks in about four times faster: a second here is sixteen hours
 - [x] Damp air gives moisture back to open water, so wet ground can dry out

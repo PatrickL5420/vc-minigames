@@ -61,6 +61,7 @@ static void ground(void) {
         int i = back ? g.n - 1 - n : n, c = g.cell[i], x = c % W, y = c / W, m = g.mat[i], j; const float pores = mat[m][P_PORES]; if (pores <= 0) continue;
         if (y < H - 1 && (j = g_head[c + W]) >= 0) pass(i, j, 1);
         if (x < W - 1 && (j = g_head[c + 1]) >= 0) pass(i, j, 0);
+        if (resting[c]) { const float soft = grain_mud(i); if (soft <= 0) g.fl[i] &= ~G_CHURNED; if (mire[c] ? soft < .2f : soft > .4f) { mire[c] ^= 1; ground_changed(x, y); } }
         // The rest is only for grains at a surface.
         int up = open_at(x, y - 1), dn = open_at(x, y + 1), l = open_at(x - 1, y), r = open_at(x + 1, y); if (!(up | dn | l | r)) continue;
         float s = g.wet[i] / pores;
