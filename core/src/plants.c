@@ -5,39 +5,52 @@
 // into jointed solids that bend, strain and snap; if it settles back where it was, it's the same
 // pixels again. Grass is single blades. Moss is a living film, like the film of water in damp.c.
 //
-// Kinds of tree are only numbers, sent from life/index.ts.
+// Trees grow by the self-organising model of Palubicki, Horel, Longay, Runions, Lane, Mech and
+// Prusinkiewicz (2009): every bud competes for light, the light a branch gathers decides how much
+// it may grow, shaded branches are shed, and thickness follows from the twigs it feeds. Nothing
+// says what shape a tree should be. Kinds of tree are only numbers, sent from life/index.ts.
 #include "zen.h"
 #include <stdlib.h>
-enum { EVERY = 8, MAX_TREES = 24, MAX_NODES = 420, MAX_ROOTS = 220, MAX_BLADES = 1400, MAX_KINDS = 8, MAX_SEGS = 128 };
-enum { K_HEIGHT, K_LEAD, K_ANGLE, K_REACH, K_CONE, K_LIGHT, K_DROOP, K_WANDER, K_BARE, K_GAP, K_GIRTH, K_LEAF_SIZE, K_LEAF_FILL, K_LEAF_DEEP, K_R, K_G, K_B, K_COUNT };
+enum { EVERY = 8, MAX_TREES = 24, MAX_NODES = 1500, MAX_ROOTS = 300, MAX_BLADES = 1400, MAX_KINDS = 8, MAX_SEGS = 220 };
+enum { K_HEIGHT, K_LEAD, K_LEAD_OLD, K_VIGOUR, K_ANGLE, K_ANGLE_2, K_LIGHT, K_WANDER, K_UP, K_UP_1, K_UP_2, K_SHADE, K_CONE, K_BARE, K_SHED, K_PAIRS, K_SHOOT, K_LEAF_SIZE, K_LEAF_FILL, K_LEAF_DEEP, K_TWIG, K_PIPE, K_R, K_G, K_B, K_COUNT };
 #define STEP_PX 2.5f
+enum { SW = 128, SH = 80, SD = 40, SHADOW = 5 }; // the grid of shade: one box to each node's length
 
-int timber, leafy, straw, grass_seed, tree_seed, mossy;
+int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, petal;
 uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS], root_at[CELLS], own_tree[CELLS];
 static uint8_t veg_tree[CELLS];
 static uint16_t veg_node[CELLS], own[CELLS];
 float rock_moss[CELLS];
 double carbon;                 // in the air, px of water by mass
-static float light[CELLS];
+static float light[CELLS], sky[CELLS]; // light with and without the shade of plants
 static float kinds[MAX_KINDS][K_COUNT]; static int nkinds, tick;
+enum { F_STEM, F_ARCH, F_HEADS, F_GAP, F_FAN, F_SIZE, F_CUP, F_HANG, F_LEAVES, F_PETAL, F_MIDDLE = F_PETAL + 3, F_COUNT = F_MIDDLE + 3 };
+static float flowers_[MAX_KINDS][F_COUNT]; static int nflowers_;
+EXPORT void set_flower(int k, int p, float v) { if (k >= 0 && k < MAX_KINDS && p >= 0 && p < F_COUNT) { flowers_[k][p] = v; if (k >= nflowers_) nflowers_ = k + 1; } }
 
-typedef struct { float x, y, dx, dy, r, want; short parent, leaves; uint8_t order, left, gap, tip, dead, cut, made, kids, side, inner; } Node; // inner: how many nodes to its furthest twig
+typedef struct {
+    float x, y, z, dx, dy, dz, want;    // (z is depth: a tree grows in three dimensions, and you see it from the front) where it is, which way it grew, and its thickness
+    float q, qm, ql, lb, v, vl;         // light: all of it, from the stem beyond, from side branches, from its own side bud; what it's given to grow with
+    float fx, fy;                       // where the main branch it's on leaves the trunk
+    short parent, main, leaves, inner, size; // inner: how many nodes to its furthest twig
+    uint8_t order, dead, cut, made, kids, used, age; float turn; // which way round its stem its side bud faces
+} Node;
 typedef struct {
     int used, kind, awake, n, group, base, nroots, still, dirty, wood, leaves;
-    float p[K_COUNT], sugar, sap, lit, age;
+    float p[K_COUNT], sugar, sap, lit, age, rest; int seasons, shed, eased, hurt; // hurt: seasons left in which it makes up for what it lost
     float hx, hy, hnx, hny, hit;   // a knock it hasn't felt yet
     int roots[MAX_ROOTS];
     Node node[MAX_NODES];
 } Tree;
 static Tree trees[MAX_TREES];
 typedef struct { short x, y; uint8_t h, goal, tone; signed char lean; float sap, dry, next; } Blade;
-static Blade blades[MAX_BLADES]; static int nblades;
+static Blade blades[MAX_BLADES]; static int nblades, nfl;
 
 EXPORT void set_kind(int k, int p, float v) { if (k >= 0 && k < MAX_KINDS && p >= 0 && p < K_COUNT) { kinds[k][p] = v; if (k >= nkinds) nkinds = k + 1; } }
 void plants_clear(void) {
-    memset(trees, 0, sizeof trees); nblades = 0; tick = 0; carbon = 4000;
+    memset(trees, 0, sizeof trees); nblades = nfl = 0; tick = 0; carbon = 12000;
     memset(veg, 0, sizeof veg); memset(veg_tree, 0, sizeof veg_tree); memset(root_at, 0, sizeof root_at); memset(own_tree, 0, sizeof own_tree); memset(rock_moss, 0, sizeof rock_moss);
-    for (int c = 0; c < CELLS; c++) light[c] = 1;
+    for (int c = 0; c < CELLS; c++) light[c] = sky[c] = 1;
 }
 
 /* Growing and rotting: matter changing form. A quarter of a plant's weight is water. */
@@ -49,6 +62,10 @@ static int pay(float* sap, int m) {
 static void unmake(int m, float* sap) { float w = mat[m][P_DENSITY] * WATERY; removed[m]++; poured[water] += w; if (sap) *sap += w; else vapour += w; carbon += mat[m][P_DENSITY] - w; }
 
 static inline int bare(int c) { return !rock[c] && !body_at[c] && g_head[c] < 0; }
+/** Fallen leaves, straw and twigs lie among the grass and don't stop it growing. */
+static inline int litter_at(int c) { int i = g_head[c]; if (i < 0) return 0; int m = g.mat[i]; return m == leafy || m == straw || m == timber || m == petal; }
+static int grassy(int x, int y) { if (!in_world(x, y)) return 0; int c = y * W + x; return !rock[c] && !body_at[c] && (g_head[c] < 0 || litter_at(c)) && liquid_touch(x + .5f, y + .5f) < .15f; }
+static inline int firm(int c) { return resting[c] && !litter_at(c); }
 /** Somewhere a plant can put a new pixel. */
 static int roomy(int x, int y) { if (!in_world(x, y)) return 0; int c = y * W + x; return bare(c) && liquid_touch(x + .5f, y + .5f) < .15f; }
 static inline float lit_at(float x, float y) { return light[clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1)]; }
@@ -59,6 +76,11 @@ static void fall(int x, int y, int m, int tone, float dry, float vx, float vy) {
     g.shade[i] = tone; g.spare[i] = dry; g.vx[i] = vx; g.vy[i] = vy;
 }
 uint32_t plant_shade(int m, int tone, float dry) {
+    if (m == petal) { // the colour of its flower's petals, or of its middle
+        const float* f = &flowers_[(tone >> 5) % (nflowers_ ? nflowers_ : 1)][(tone & 16) ? F_MIDDLE : F_PETAL]; float a = clampf(dry, 0, 1), rot = clampf(dry - 1, 0, 1), v = .86f + (tone & 15) / 15.f * .26f; uint32_t out = 0xff000000u;
+        for (int q = 0; q < 3; q++) { float c = f[q] + (mat[petal][P_DRY_R + q] - f[q]) * a * .7f; c += (mat[soil][P_R + q] - c) * rot; out |= (uint32_t)clampf(c * v, 0, 255) << (8 * q); }
+        return out;
+    }
     const float* k = m == leafy ? &kinds[(tone >> 5) % (nkinds ? nkinds : 1)][K_R] : &mat[m][P_R]; const float* e = &mat[m][P_DRY_R];
     float v = 1 + ((tone & 31) / 31.f - .5f) * mat[m][P_VARY], a = clampf(dry, 0, 1), rot = clampf(dry - 1, 0, 1); uint32_t out = 0xff000000u;
     for (int q = 0; q < 3; q++) { float c = k[q] + (e[q] - k[q]) * a; c += (mat[soil][P_R + q] - c) * rot; out |= (uint32_t)clampf(c * v, 0, 255) << (8 * q); }
@@ -68,13 +90,14 @@ uint32_t plant_shade(int m, int tone, float dry) {
 // ---- Light: straight down, spreading a little, and dimmed by what's in the way.
 static void shine(void) {
     static float row[W + 2]; for (int x = 0; x < W + 2; x++) row[x] = 1;
+    for (int x = 0; x < W; x++) { float k = 1; for (int c = x; c < CELLS; c += W) { sky[c] = k; if ((rock[c] && rock[c] != timber) || (resting[c] && !litter_at(c)) || (body_at[c] && !b[body_at[c] - 1].tree)) k = 0; else if (k < 1) k += .02f; } }
     for (int y = 0; y < H; y++) {
         for (int x = 0; x < W; x++) {
             int c = y * W + x; float s = row[x] * .22f + row[x + 1] * .56f + row[x + 2] * .22f;
             light[c] = s;
         }
         for (int x = 0; x < W; x++) {
-            int c = y * W + x; float k = 1; if (rock[c]) k = rock[c] == timber ? .8f : 0; else if (resting[c]) k = 0; else if (body_at[c]) k = b[body_at[c] - 1].mat == timber ? .8f : 0; else if (veg[c] == leafy) k = .93f;
+            int c = y * W + x; float k = 1; if (rock[c]) k = own_tree[c] ? .985f : 0; else if (resting[c]) k = litter_at(c) ? .8f : 0; else if (body_at[c]) k = b[body_at[c] - 1].tree ? .985f : 0; if (k > 0 && veg[c] == leafy) k *= .98f; // light passes in front of a crown and behind it too
             row[x + 1] = light[c] * k;
         }
         row[0] = row[1]; row[W + 1] = row[W];
@@ -94,7 +117,7 @@ static void blade_end(int i) {
 static int blade_at(int x, int y) { for (int i = 0; i < nblades; i++) if (blades[i].x == x && abs(blades[i].y - y) < 4) return i; return -1; }
 static int blade_new(int x, int y, float sap) {
     if (nblades >= MAX_BLADES || blade_at(x, y) >= 0) return 0;
-    blades[nblades++] = (Blade){ .x = x, .y = y, .goal = 3 + (int)(rndf() * rndf() * 6), .tone = rnd() & 31, .lean = (int)(rnd() % 121) - 60, .sap = sap, .next = rndf() * 2 };
+    blades[nblades++] = (Blade){ .x = x, .y = y, /* a close turf, with a few taller blades */ .goal = 2 + (rnd() % 4 == 0) + (rnd() % 12 == 0) * (1 + rnd() % 2), .tone = rnd() & 31, .lean = (int)(rnd() % 121) - 60, .sap = sap, .next = rndf() * 2 };
     for (int k = 1; k <= 3 && y + k < H; k++) { int c = (y + k) * W + x; if (g_head[c] >= 0 && !root_at[c]) root_at[c] = 255; }
     return 1;
 }
@@ -104,25 +127,97 @@ static void grass(void) {
         Blade* l = &blades[i]; int c = l->y * W + l->x, j = l->y + 1 < H ? g_head[c + W] : -1;
         // Dug up, or washed out.
         if (j < 0 || (g.fl[j] & G_HELD)) { blade_end(i); continue; }
-        float full = grain_full(j); int top = clampi(l->y - (l->h > 1 ? l->h - 1 : 0), 0, H - 1) * W + clampi(blade_x(l, l->h > 1 ? l->h - 1 : 0), 0, W - 1), buried = rock[top] || resting[top];
-        for (int k = 1; k <= 3 && l->sap < .25f && l->y + k < H; k++) { int q = g_head[c + k * W]; if (q < 0) break; float t = fminf(fmaxf(g.wet[q] - .15f * mat[g.mat[q]][P_PORES], 0) * .12f, .03f); g.wet[q] -= t; l->sap += t; }
-        float breath = fminf(l->sap, .0007f * l->h * dt); l->sap -= breath; vapour += breath;
+        float full = grain_full(j); int top = clampi(l->y - (l->h > 1 ? l->h - 1 : 0), 0, H - 1) * W + clampi(blade_x(l, l->h > 1 ? l->h - 1 : 0), 0, W - 1), buried = rock[top] || firm(top);
+        for (int k = 1; k <= 3 && l->sap < .25f && l->y + k < H; k++) { int q = g_head[c + k * W]; if (q < 0) break; float t = fminf(fmaxf(g.wet[q] - .125f * mat[g.mat[q]][P_PORES], 0) * .12f, .03f); g.wet[q] -= t; l->sap += t; }
+        float breath = fminf(l->sap, (.001f + .0008f * l->h) * dt); l->sap -= breath; vapour += breath;
         // Thirst, shade and burial dry it out; water brings it back if it isn't too late.
-        int bad = l->sap < .012f || buried || light[c] < .05f || (full > .97f && liquid_touch(l->x + .5f, l->y - 4) > .5f);
+        int bad = l->sap < .012f || buried || light[c] < .03f || (full > .97f && liquid_touch(l->x + .5f, l->y - 4) > .5f);
         l->dry = clampf(l->dry + (bad ? dt / 28 : l->dry < .75f ? -dt / 12 : dt / 28), 0, 1);
         if (l->dry >= 1) { blade_end(i); continue; }
         if (bad || (l->next -= dt) > 0) continue;
-        l->next = 1.6f + rndf() * 2.4f;
-        if (l->h < l->goal) { int x = blade_x(l, l->h), y = l->y - l->h; if (roomy(x, y) && !veg[y * W + x] && pay(&l->sap, straw)) { veg[y * W + x] = straw; l->h++; } }
-        else if (l->dry < .05f && (rnd() & 3) == 0) { // a runner
-            int x = l->x + ((rnd() & 1) ? 1 : -1) * (1 + (int)(rnd() % 3));
-            for (int y = l->y - 3; y <= l->y + 3; y++) if (in_world(x, y) && y + 1 < H && resting[(y + 1) * W + x] && roomy(x, y)) { int q = g_head[(y + 1) * W + x]; float f = grain_full(q); if (g.mat[q] == soil && f > .18f && f < .95f && light[y * W + x] > .25f) blade_new(x, y, 0); break; }
+        l->next = 1 + rndf() * 1.6f;
+        if (l->h < l->goal) { int x = blade_x(l, l->h), y = l->y - l->h; if (grassy(x, y) && !veg[y * W + x] && pay(&l->sap, straw)) { veg[y * W + x] = straw; l->h++; } }
+        if (l->h >= 1 && l->dry < .05f && (rnd() & 1)) { // a runner
+            int x = l->x + ((rnd() & 1) ? 1 : -1) * (1 + (rnd() % 4 == 0));
+            for (int y = l->y - 3; y <= l->y + 3; y++) if (in_world(x, y) && y + 1 < H && firm((y + 1) * W + x)) { if (!grassy(x, y)) break; int q = g_head[(y + 1) * W + x]; float f = grain_full(q); if (g.mat[q] == soil && f > .1f && f < .97f && light[y * W + x] > .12f) blade_new(x, y, 0); break; }
         }
     }
     for (int i = 0; i < nblades; i++) for (int k = 0; k < blades[i].h; k++) { int x = blade_x(&blades[i], k), y = blades[i].y - k; if (in_world(x, y)) { veg_dry[y * W + x] = blades[i].dry * 255; veg_tone[y * W + x] = blades[i].tone; } }
 }
+
+// ---- Flowers. A kind is a few numbers: how its stem stands and how its heads sit on it. They
+// seed themselves nearby, so they come and go in drifts.
+enum { MAX_FLOWERS = 260, MAX_PARTS = 56 };
+typedef struct { short x, y; uint8_t kind, n, grown, stem; signed char px[MAX_PARTS], py[MAX_PARTS]; uint8_t part[MAX_PARTS], tone[MAX_PARTS], has[MAX_PARTS]; float sap, dry, next, age, life; } Flower;
+static Flower fl[MAX_FLOWERS];
+static void part(Flower* o, float x, float y, int what, int tone) { // each pixel once; heads go over stems
+    int X = (int)roundf(x), Y = (int)roundf(y); if (Y > 0) return;
+    for (int k = 0; k < o->n; k++) if (o->px[k] == X && o->py[k] == Y) { if (what && k >= o->stem) { o->part[k] = what; o->tone[k] = tone; } if (!what || k >= o->stem) return; }
+    if (o->n < MAX_PARTS) { int k = o->n++; o->px[k] = X; o->py[k] = Y; o->part[k] = what; o->tone[k] = tone; }
+}
+static void head(Flower* o, float x, float y, float r, float cup) {
+    int e = (int)(r + 1); const int side = (o->kind << 5);
+    if (cup > 0) { int h = (int)roundf(r * 1.5f) + 1; for (int j = 0; j < h; j++) { float w = fminf(r, .6f + j * .8f); for (int i = -e; i <= e; i++) if (abs(i) <= w + .1f && !(j == h - 1 && h > 2 && i == 0 && r > 1)) part(o, x + i, y - j, 1, side | clampi(6 + j * 3 - i * 2 + (rnd() & 1), 0, 15)); } return; }
+    part(o, x, y, 1, side | (r >= .9f ? 16 : 0) | (6 + (rnd() & 7)));
+    for (int j = -e; j <= e; j++) for (int i = -e; i <= e; i++) if ((i || j) && i * i + j * j <= r * r + .3f) part(o, x + i, y + j, 1, side | clampi(8 - j * 3 - i + (int)(rnd() & 3), 0, 15));
+}
+static int kind_near(int x, int y) { int best = -1, bd = 34; for (int k = 0; k < nfl; k++) { int e = abs(fl[k].x - x) + abs(fl[k].y - y); if (e < bd) { bd = e; best = fl[k].kind; } } return best; }
+static int flower_new(int x, int y, int kind, float sap) {
+    if (nfl >= MAX_FLOWERS || !nflowers_ || !in_world(x, y)) return 0; for (int k = 0; k < nfl; k++) if (abs(fl[k].x - x) < 3 && abs(fl[k].y - y) < 6) return 0;
+    if (kind < 0) { kind = kind_near(x, y); if (kind < 0) kind = rnd() % nflowers_; }
+    Flower* o = &fl[nfl++]; const float* f = flowers_[kind]; memset(o, 0, sizeof *o); o->x = x; o->y = y; o->kind = kind; o->sap = sap; o->next = rndf() * 2; o->life = 60 + rndf() * 90;
+    float h = f[F_STEM] * (.7f + rndf() * .6f), way = (rnd() & 1) ? 1 : -1, arch = f[F_ARCH] * (.6f + rndf() * .8f) * way, tx = 0, ty = 0;
+#define STEM(k) (arch * ((k) / h) * ((k) / h))
+    for (int k = 0; k <= h; k++) { tx = STEM(k); ty = -k + (f[F_HANG] > 0 ? fabsf(tx) * .4f : 0); part(o, tx, ty, 0, 6 + (rnd() & 7)); }
+    for (int k = 1; k <= f[F_LEAVES]; k++) { part(o, -k, -(k + 1) / 2, 0, 12 + (rnd() & 7)); if (k < f[F_LEAVES] || (rnd() & 1)) part(o, k, -(k + 2) / 2, 0, 12 + (rnd() & 7)); }
+    o->stem = o->n; int heads = clampi(roundf(f[F_HEADS] * (.8f + rndf() * .4f)), 1, 24);
+    if (f[F_FAN] > 0) for (int j = 0; j < heads; j++) { // a fan of stalks, each with a small head
+        float a = heads > 1 ? (j / (heads - 1.f) - .5f) * 2 : 0, ex = tx + a * f[F_FAN], ey = ty - (1 - a * a * .6f) * f[F_FAN] * .7f; for (int q = 1; q < 4; q++) part(o, tx + (ex - tx) * q / 4, ty + (ey - ty) * q / 4, 0, 14); head(o, ex, ey - .5f, f[F_SIZE], 0);
+    } else for (int j = 0; j < heads; j++) { // one at the top, or a spike of them down the stem
+        float k = h - j * f[F_GAP], sd = j == 0 ? 0 : ((j & 1) ? 1 : -1); if (k < 1) break; head(o, STEM(k) + sd * (f[F_HANG] > 0 ? 1 : 1), -k + (f[F_HANG] > 0 ? fabsf(STEM(k)) * .4f + 1 : 0), f[F_SIZE], f[F_CUP]);
+    }
+#undef STEM
+    int j = y + 1 < H ? (y + 1) * W + x : -1; if (j >= 0 && g_head[j] >= 0 && !root_at[j]) root_at[j] = 255;
+    return 1;
+}
+static inline int flower_cell(const Flower* o, int k) { int x = o->x + o->px[k], y = o->y + o->py[k]; return in_world(x, y) ? y * W + x : -1; }
+static inline int flower_mat(const Flower* o, int k) { return o->part[k] ? petal : straw; }
+/** Everything from one of its pixels on comes off. */
+static void flower_shorten(Flower* o, int from, int gone) {
+    for (int k = o->grown - 1; k >= from; k--) if (o->has[k]) { int c = flower_cell(o, k), m = flower_mat(o, k); o->has[k] = 0; if (c < 0) continue; veg[c] = 0; if (gone) removed[m]++; else fall(c % W, c / W, m, o->tone[k], o->dry, (rndf() - .5f) * 14, 0); }
+    if (from < o->grown) o->grown = from;
+}
+static void flower_end(int i) { flower_shorten(&fl[i], 0, 0); vapour += fl[i].sap; fl[i] = fl[--nfl]; }
+static int flower_cut(int c, int gone) { for (int i = 0; i < nfl; i++) for (int k = 0; k < fl[i].grown; k++) if (fl[i].has[k] && flower_cell(&fl[i], k) == c) { flower_shorten(&fl[i], k, gone); fl[i].next = 5; return 1; } return 0; }
+/** Bare or grassy ground near a column where a flower could stand, or -1. */
+static int meadow(int x, int y0) { for (int y = y0 - 8; y <= y0 + 8; y++) if (in_world(x, y) && y + 1 < H && firm((y + 1) * W + x)) { if (!grassy(x, y)) return -1; int q = g_head[(y + 1) * W + x]; float f = grain_full(q); return g.mat[q] == soil && f > .1f && f < .95f && light[y * W + x] > .45f ? y : -1; } return -1; }
+static void turf_cut(int x, int y);
+static void flowers(void) {
+    const float dt = 2 * EVERY * DT;
+    for (int i = nfl - 1; i >= 0; i--) {
+        Flower* o = &fl[i]; int c = o->y * W + o->x, j = o->y + 1 < H ? g_head[c + W] : -1; if (j < 0 || (g.fl[j] & G_HELD)) { flower_end(i); continue; }
+        for (int k = 1; k <= 4 && o->sap < .3f && o->y + k < H; k++) { int q = g_head[c + k * W]; if (q < 0) break; float t = fminf(fmaxf(g.wet[q] - .08f * mat[g.mat[q]][P_PORES], 0) * .12f, .04f); g.wet[q] -= t; o->sap += t; }
+        float breath = fminf(o->sap, .00025f * o->grown * dt); o->sap -= breath; vapour += breath; o->age += dt;
+        int bad = o->sap < .02f || rock[c] || firm(c) || light[c] < .1f, old = o->age > o->life;
+        o->dry = clampf(o->dry + (bad || old ? dt / 22 : o->dry < .7f ? -dt / 12 : dt / 22), 0, 1);
+        if (o->dry >= 1) { flower_end(i); continue; }
+        if (bad || old || (o->next -= dt) > 0) continue;
+        if (o->grown < o->n) {
+            int k = o->grown, at = flower_cell(o, k); o->next = .25f + rndf() * .3f;
+            if (at < 0 || !grassy(at % W, at / W) || (veg[at] && veg_tree[at])) { o->grown++; continue; }
+            if (veg[at]) turf_cut(at % W, at / W); if (veg[at]) { o->grown++; continue; }
+            if (pay(&o->sap, flower_mat(o, k))) { veg[at] = flower_mat(o, k); veg_tone[at] = o->tone[k]; o->has[k] = 1; o->grown++; }
+        } else { // in bloom: it scatters a seed now and then
+            o->next = 9 + rndf() * 14; int x = o->x + (int)((rndf() + rndf() - 1) * 16), y = meadow(x, o->y); if (y >= 0 && nfl < 90 && o->sap > .1f) { if (flower_new(x, y, o->kind, .04f)) o->sap -= .04f; }
+        }
+    }
+    for (int i = 0; i < nfl; i++) for (int k = 0; k < fl[i].grown; k++) if (fl[i].has[k]) { int c = flower_cell(&fl[i], k); veg_tone[c] = fl[i].tone[k]; veg_dry[c] = fl[i].dry * 255; }
+    // Once in a while, some seed blows in and takes in good turf.
+    if (nblades > 60 && nfl < 60 && rndf() < dt / (nfl ? 200 : 45)) { Blade* l = &blades[rnd() % nblades]; int kind = rnd() % (nflowers_ ? nflowers_ : 1); for (int k = 0; k < 7; k++) { int x = l->x + (int)((rndf() + rndf() - 1) * 30), y = meadow(x, l->y); if (y >= 0) flower_new(x, y, kind, 0); } }
+}
 /** Something needs the pixel a blade is in. */
-static void blade_cut(int x, int y) { for (int i = 0; i < nblades; i++) for (int k = 0; k < blades[i].h; k++) if (blades[i].y - k == y && blade_x(&blades[i], k) == x) { blade_shorten(&blades[i], k, 0, 0); return; } }
+static void blade_cut(int x, int y) { if (!in_world(x, y) || !flower_cut(y * W + x, 0)) turf_cut(x, y); }
+static void turf_cut(int x, int y) { for (int i = 0; i < nblades; i++) for (int k = 0; k < blades[i].h; k++) if (blades[i].y - k == y && blade_x(&blades[i], k) == x) { blade_shorten(&blades[i], k, 0, 0); return; } }
 
 // ---- Trees.
 static void leaf_off(int c, int drop) {
@@ -130,13 +225,14 @@ static void leaf_off(int c, int drop) {
     int m = veg[c]; veg[c] = 0; veg_tree[c] = 0;
     if (drop) fall(c % W, c / W, m, veg_tone[c], veg_dry[c] / 255.f, (rndf() - .5f) * 20, 0); else unmake(m, &t->sap);
 }
-static int node_new(Tree* t, int parent, float dx, float dy, int order, int left) {
-    if (t->n >= MAX_NODES || left <= 0) return -1;
-    float l = sqrtf(dx * dx + dy * dy); if (l < 1e-3f) return -1;
+static int node_new(Tree* t, int parent, float dx, float dy, float dz, int order) {
+    if (t->n >= MAX_NODES) return -1;
+    float l = sqrtf(dx * dx + dy * dy + dz * dz); if (l < 1e-3f) return -1;
     const Node* p = &t->node[parent]; Node* o = &t->node[t->n]; memset(o, 0, sizeof *o);
-    o->dx = dx / l; o->dy = dy / l; o->x = p->x + o->dx * STEP_PX; o->y = p->y + o->dy * STEP_PX; o->parent = parent; o->order = order; o->left = left; o->tip = 1; o->r = .5f; o->gap = p->gap + 1; o->side = p->side;
-    if (o->x < 4 || o->x > W - 4 || o->y < 5) return -1;
-    t->node[parent].kids++; return t->n++;
+    o->dx = dx / l; o->dy = dy / l; o->dz = dz / l; o->z = p->z + o->dz * STEP_PX; o->x = p->x + o->dx * STEP_PX; o->y = p->y + o->dy * STEP_PX; o->parent = parent; o->order = order; o->main = -1; o->want = t->p[K_TWIG]; o->turn = p->turn + 2.4f; // leaves and buds go round by the golden angle
+    if (o->x < 3 || o->x > W - 3 || o->y < 4 || fabsf(o->z) > SD * STEP_PX / 2 - 3) return -1;
+    if (order == 1 && p->order == 0) { o->fx = p->x; o->fy = p->y; } else { o->fx = p->fx; o->fy = p->fy; }
+    return t->n++;
 }
 static int tree_new(int x, int y, float sap) {
     int i = 0; while (i < MAX_TREES && trees[i].used) i++;
@@ -144,9 +240,9 @@ static int tree_new(int x, int y, float sap) {
     for (int k = 0; k < MAX_TREES; k++) if (trees[k].used && abs(trees[k].base % W - x) < 14) return 0;
     Tree* t = &trees[i]; memset(t, 0, sizeof *t); t->used = 1; t->kind = rnd() % nkinds; t->base = y * W + x; t->sugar = 16; t->sap = sap;
     // Parameters, each a little different in every tree.
-    for (int k = 0; k < K_COUNT; k++) t->p[k] = kinds[t->kind][k] * (k < K_LEAF_SIZE ? .82f + rndf() * .36f : 1);
-    Node* o = &t->node[0]; o->x = x + .5f; o->y = y + 1; o->dy = -1; o->parent = -1; o->r = .5f; o->made = 1; o->side = rnd() & 1; t->n = 1;
-    node_new(t, 0, (rndf() - .5f) * .3f, -1, 0, clampi(t->p[K_HEIGHT] / STEP_PX, 4, 60));
+    for (int k = 0; k < K_COUNT; k++) t->p[k] = kinds[t->kind][k] * (k == K_HEIGHT || k == K_VIGOUR || k == K_ANGLE || k == K_LIGHT || k == K_WANDER ? .88f + rndf() * .24f : 1);
+    Node* o = &t->node[0]; o->x = x + .5f; o->y = y + 1; o->dy = -1; o->parent = o->main = -1; o->want = .5f; o->made = 1; o->turn = rndf() * 6.283f; t->n = 1;
+    int m = node_new(t, 0, (rndf() - .5f) * .3f, -1, 0, 0); if (m < 0) { t->used = 0; return 0; } o->main = m;
     t->roots[t->nroots++] = (y + 1) * W + x; root_at[(y + 1) * W + x] = i + 1;
     return 1;
 }
@@ -156,6 +252,12 @@ static int spine(const Tree* t, int k, int* out) {
     for (int s = 1; s <= 6; s++) { int x = floorf(p->x + (o->x - p->x) * s / 6), y = floorf(p->y - (o->parent ? 0 : .5f) + (o->y - p->y + (o->parent ? 0 : .5f)) * s / 6); if (x == lx && y == ly) continue; if (x != lx && y != ly) out[n++] = ly * W + x; out[n++] = y * W + x; lx = x; ly = y; }
     return n;
 }
+/* Branches cross in front of each other. A pixel is one piece of wood, so where they do, they
+ * share it: it belongs to whichever is nearest you, and is only made and weighed once. */
+static void mark_wood(Tree* t, int k, int c) {
+    const Node* o = &t->node[k]; int x = c % W, y = c / W; float round_ = clampf((x + .5f - o->x) * -o->dy + (y + .5f - o->y) * o->dx, -4, 4) / fmaxf(o->want, 1.5f), deep = clampf(o->z / 26, -1, 1);
+    own[c] = k; rock_shade[c] = clampi(118 - 52 * round_ + 58 * deep + ((x * 7 + (y >> 2) * 13) % 5) * 9 + (int)(rnd() & 15) - 26, 0, 255);
+}
 static int wood_at(int ti, int c) { return own_tree[c] == ti + 1 && rock[c]; }
 /** Puts one pixel of wood in place: 1 if it did, 0 if it can't be paid for, -1 if something's there. */
 static int lay(int ti, int k, int c) {
@@ -163,59 +265,120 @@ static int lay(int ti, int k, int c) {
     if (!bare(c) && g_head[c] >= 0 && !(g.fl[g_head[c]] & G_HELD)) grain_shove(g_head[c], x + .5f > t->node[k].x ? 1 : -1, -.3f, 0, 0);
     if (!roomy(x, y) || body_at[c]) return -1;
     if (t->sugar < 1 || !pay(&t->sap, timber)) return 0;
-    if (veg[c] == straw) blade_cut(x, y); else if (veg[c]) leaf_off(c, 0);
+    if (veg[c] && !veg_tree[c]) blade_cut(x, y); // leaves stay, in front of it
     if (g_head[c] >= 0) grain_shove(g_head[c], 0, -1, 0, 0);
     if (g_head[c] >= 0) { unmake(timber, &t->sap); return -1; }
-    t->sugar -= 1; rock[c] = timber; rock_shade[c] = 70 + ((x * 7 + (y >> 2) * 13) % 5) * 22 + (rnd() & 31); rock_r[c] = rock_d[c] = 0; if (x) rock_r[c - 1] = 0; if (y) rock_d[c - W] = 0; rock_damp[c] = rock_moss[c] = 0;
-    own_tree[c] = ti + 1; own[c] = k; t->wood++; ground_changed(x, y); return 1;
+    t->sugar -= 1; rock[c] = timber; rock_r[c] = rock_d[c] = 0; if (x) rock_r[c - 1] = 0; if (y) rock_d[c - W] = 0; rock_damp[c] = rock_moss[c] = 0;
+    own_tree[c] = ti + 1; mark_wood(t, k, c); t->wood++; ground_changed(x, y); return 1;
 }
-/** Grows the end of a branch by one node, towards light and space, and sets buds as it goes. */
-static void extend(Tree* t, int k) {
-    Node* o = &t->node[k]; const float* p = t->p; float x = o->x, y = o->y;
-    float gx = lit_at(x + 5, y - 2) - lit_at(x - 5, y - 2), up = o->order ? .12f : .3f, side = (rndf() - .5f) * p[K_WANDER];
-    float dx = o->dx + gx * p[K_LIGHT] - o->dy * side, dy = o->dy - up * (o->order ? p[K_LIGHT] : 1) + o->dx * side + (o->order ? p[K_DROOP] * (1.2f - lit_at(x, y) * .2f) : 0);
-    if (x < 14) dx += .3f; if (x > W - 14) dx -= .3f;
-    float f = clampf((t->base / W - y) / p[K_HEIGHT], 0, 1); int order = o->order, left = o->left, gap = o->gap, sd = o->side; o->tip = 0;
-    int m = node_new(t, k, dx, dy, order, left - 1); if (m < 0) return;
-    int full = clampi(p[K_HEIGHT] / STEP_PX, 4, 60), split = order == 0 && left - 1 <= 1;
-    if (order < 3 && ((order == 0 ? f > p[K_BARE] : 1) && gap >= p[K_GAP] * (order ? .7f : 1) || split)) {
-        // How far a branch may go: long near the bottom for a cone, longest in the middle for a round crown.
-        float cone = 1 - f * .85f, round_ = .45f + .55f * sinf(3.14f * clampf(f * 1.05f - .08f, 0, 1)), s = order ? .5f : p[K_CONE] * cone + (1 - p[K_CONE]) * round_;
-        int far_ = (int)((order ? left : full * p[K_REACH]) * s * (.8f + rndf() * .4f));
-        for (int q = 0; q <= split; q++) {
-            float a = p[K_ANGLE] * (.8f + rndf() * .4f) * (sd ^ q ? 1 : -1), c = cosf(a), s1 = sinf(a); const Node* e = &t->node[m];
-            int z = node_new(t, m, e->dx * c - e->dy * s1, e->dx * s1 + e->dy * c, order + 1, far_ < 2 ? 2 : far_); if (z >= 0) t->node[z].gap = 0;
+/* How much light reaches a bud: each leafy node throws a widening, fading shadow on what's below. */
+static float dark[SD][SH][SW];
+static void shadows(int near_) {
+    memset(dark, 0, sizeof dark);
+    for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && abs(trees[i].base % W - near_) < 130) {
+        const Tree* t = &trees[i];
+        for (int k = 1; k < t->n; k++) {
+            const Node* o = &t->node[k]; if (o->dead || o->inner > t->p[K_LEAF_DEEP] + 1) continue; int x = o->x / STEP_PX, y = o->y / STEP_PX, z = o->z / STEP_PX + SD / 2; float s = t->p[K_SHADE];
+            for (int q = 0; q <= SHADOW && y + q < SH; q++, s /= 1.6f) { int x0 = clampi(x - q, 0, SW - 1), x1 = clampi(x + q, 0, SW - 1); for (int e = clampi(z - q, 0, SD - 1); e <= clampi(z + q, 0, SD - 1); e++) { float* r = dark[e][y + q]; for (int w = x0; w <= x1; w++) r[w] += s; } }
         }
-        t->node[m].gap = 0; t->node[m].side = !sd;
     }
 }
-/** Thickness: a branch carries what all its twigs need (the pipe model). */
+static float bright(const Tree* t, float x, float y, float z) {
+    if (x < 2.5f || x >= W - 2.5f || fabsf(z) >= SD * STEP_PX / 2) return 0; if (y < 0) return 1; if (y >= H) return 0;
+    return fmaxf(1 - dark[(int)(z / STEP_PX + SD / 2)][(int)(y / STEP_PX)][(int)(x / STEP_PX)] + t->p[K_SHADE], 0) * sky[(int)y * W + (int)x];
+}
+/** A direction leaning `a` away from a stem, `turn` of the way round it. */
+static void aside(const Node* o, float a, float turn, float* x, float* y, float* z) {
+    // Two directions square to the stem and to each other.
+    float ux = 1 - o->dx * o->dx, uy = -o->dx * o->dy, uz = -o->dx * o->dz; if (fabsf(o->dx) > .9f) { ux = -o->dy * o->dx; uy = 1 - o->dy * o->dy; uz = -o->dy * o->dz; }
+    float l = 1 / sqrtf(ux * ux + uy * uy + uz * uz); ux *= l; uy *= l; uz *= l; float vx = o->dy * uz - o->dz * uy, vy = o->dz * ux - o->dx * uz, vz = o->dx * uy - o->dy * ux, c = cosf(turn), s = sinf(turn), k = sinf(a), d = cosf(a);
+    *x = o->dx * d + (ux * c + vx * s) * k; *y = o->dy * d + (uy * c + vy * s) * k; *z = o->dz * d + (uz * c + vz * s) * k;
+}
+static void lose(Tree* t, int k) { // a node and everything beyond it
+    t->node[k].dead = 1; for (int q = k + 1; q < t->n; q++) if (t->node[t->node[q].parent].dead) t->node[q].dead = 1;
+    int p = t->node[k].parent; if (p < 0) return; Node* o = &t->node[p]; if (o->main == k) o->main = -1; else if (o->kids) o->kids--;
+}
+/** A bud opens into a few nodes, turning a little with each. */
+static void shoot(Tree* t, int k, float dx, float dy, float dz, int order, float v, int lateral, float topy) {
+    const float* p = t->p; int m = (int)(v + rndf() * .5f), most = lateral ? 2 : (int)p[K_SHOOT]; if (m > most) m = most;
+    for (int q = 0; q < m; q++) {
+        float x = t->node[k].x, y = t->node[k].y, z = t->node[k].z, l = p[K_LIGHT], w = p[K_WANDER];
+        float gx = bright(t, x + 4, y - 1, z) - bright(t, x - 4, y - 1, z), gz = bright(t, x, y - 1, z + 4) - bright(t, x, y - 1, z - 4), gy = bright(t, x, y - 4, z) - bright(t, x, y + 4, z);
+        float up = order == 0 ? p[K_UP] : order == 1 ? p[K_UP_1] : p[K_UP_2], lean = order == 0 ? .004f : 0;
+        int c = node_new(t, k, dx + (rndf() - .5f) * 2 * w + gx * l + (t->node[0].x - x) * lean, dy + (rndf() - .5f) * w - gy * l * .6f - up, dz + (rndf() - .5f) * 2 * w + gz * l - z * lean, order); if (c < 0) return;
+        const Node* o = &t->node[c]; int ok = !order || o->y < t->base / W - 5;
+        // The leading shoot holds back the branches below it: how far they may reach grows with how far down they are.
+        if (order && p[K_CONE] > 0 && hypotf(o->x - o->fx, o->z) > fmaxf(4, p[K_CONE] * (o->fy - topy) + 2)) ok = 0;
+        for (int e = 1; e < c && ok && order; e++) if (e != k && !t->node[e].dead && fabsf(t->node[e].x - o->x) < 1.7f && fabsf(t->node[e].y - o->y) < 1.7f && fabsf(t->node[e].z - o->z) < 1.7f) ok = 0;
+        if (!ok) { t->n--; return; }
+        if (lateral && q == 0) { t->node[k].kids++; t->node[k].used = 1; } else t->node[k].main = c;
+        k = c; dx = o->dx; dy = o->dy; dz = o->dz;
+    }
+}
 static void girth(Tree* t) {
-    static float sum[MAX_NODES]; for (int k = 0; k < t->n; k++) { sum[k] = 0; t->node[k].inner = 0; }
-    for (int k = t->n - 1; k >= 0; k--) { Node* o = &t->node[k]; if (o->dead) continue; sum[k] += sum[k] < .3f ? .3f : .012f; o->want = clampf(sqrtf(sum[k]) * t->p[K_GIRTH], .5f, 4.4f); if (o->parent >= 0) { Node* p = &t->node[o->parent]; sum[o->parent] += sum[k]; if (o->inner + 1 > p->inner) p->inner = o->inner < 250 ? o->inner + 1 : 251; } }
+    static float sum[MAX_NODES]; const float e = t->p[K_PIPE], one = powf(t->p[K_TWIG], e);
+    for (int k = 0; k < t->n; k++) { sum[k] = 0; t->node[k].inner = 0; }
+    // What each twig needs adds up all the way down (the pipe model). Wood never gets thinner again.
+    for (int k = t->n - 1; k >= 0; k--) { Node* o = &t->node[k]; if (o->dead) continue; if (sum[k] <= 0) sum[k] = one; o->want = clampf(fmaxf(o->want, powf(sum[k], 1 / e)), .3f, 6); if (o->parent >= 0) { Node* p = &t->node[o->parent]; sum[o->parent] += sum[k]; if (o->inner + 1 > p->inner) p->inner = o->inner + 1; } }
+}
+static void branch_off(int ti, int k);
+/** One season: light flows down the tree as sugar, and is shared out again among the buds. */
+static void season(int ti) {
+    Tree* t = &trees[ti]; const float* p = t->p; shadows(t->base % W); girth(t); t->seasons++;
+    float lead = p[K_LEAD] + (p[K_LEAD_OLD] - p[K_LEAD]) * clampf(t->seasons / 16.f, 0, 1), topy = H, top = H; int was = t->n; const float foot = t->base / W + 1;
+    for (int k = 0; k < t->n; k++) { Node* o = &t->node[k]; o->qm = o->ql = 0; o->size = 1; o->lb = 0; if (!o->order && o->y < topy) topy = o->y; if (o->y < top) top = o->y; }
+    float tall = (foot - top) / p[K_HEIGHT], vig = clampf(1 - tall * tall * tall * tall, 0, 1); // the higher, the harder it is to lift water
+    if (t->hurt > 0) { t->hurt--; vig = fmaxf(vig, .85f); }
+    for (int k = t->n - 1; k >= 0; k--) {
+        Node* o = &t->node[k];
+        if (o->main < 0) o->qm = bright(t, o->x, o->y, o->z);
+        else if (!o->kids && !o->used && o->age >= 1 && o->age < 9 && o->order < 4 && (o->order || foot - o->y > p[K_BARE] * p[K_HEIGHT])) { float x, y, z; aside(o, 1.2f, o->turn, &x, &y, &z); o->lb = .8f * bright(t, o->x + x * 3, o->y + y * 3, o->z + z * 3); o->ql += o->lb; }
+        o->q = o->qm + o->ql;
+        if (o->parent >= 0) { Node* e = &t->node[o->parent]; e->size += o->size; if (e->main == k) e->qm += o->q; else e->ql += o->q; }
+    }
+    t->node[0].v = p[K_VIGOUR] * t->node[0].q * (.25f + .75f * vig);
+    for (int k = 0; k < was; k++) {
+        Node* o = &t->node[k]; float l = o->order == 0 ? lead : p[K_CONE] > 0 ? .56f : (lead + .5f) / 2, d = l * o->qm + (1 - l) * o->ql;
+        if (k) { const Node* e = &t->node[o->parent]; o->v = e->main == k ? e->v : e->vl / (e->kids ? e->kids : 1); }
+        o->vl = d > 0 ? o->v * (1 - l) * o->ql / d : 0; o->v = d > 0 ? o->v * l * o->qm / d : 0;
+    }
+    for (int k = 0; k < was; k++) {
+        Node* o = &t->node[k]; if (o->age < 250) o->age++; float v = o->v * (o->order ? 1 : vig);
+        if (o->main < 0 && k && v >= .5f) shoot(t, k, o->dx, o->dy, o->dz, o->order, v, 0, topy);
+        if (o->lb > 0 && o->vl >= .75f) for (int two = 0; two <= (p[K_PAIRS] > 0 && !o->order); two++) {
+            float a = p[o->order ? K_ANGLE_2 : K_ANGLE] * (.8f + rndf() * .4f), x, y, z; aside(o, a, o->turn + two * 3.1416f, &x, &y, &z);
+            shoot(t, k, x, y, z, o->order + 1, o->vl, 1, topy);
+        }
+    }
+    // Branches that don't earn their keep are dropped.
+    for (int k = 1, n = 0; k < was && n < 1; k++) { Node* o = &t->node[k]; if (!o->dead && o->order && t->node[o->parent].main != k && o->age > 4 && (o->size >= 6 || o->age > 14) && o->q / o->size < p[K_SHED] * (.25f + .75f * vig)) { branch_off(ti, k); n++; } }
 }
 static int thicken(int ti, int k) {
     Tree* t = &trees[ti]; Node* o = &t->node[k]; if (o->parent < 0 || o->want < .75f) return 0;
-    const Node* p = &t->node[o->parent]; float bx = o->x - p->x, by = o->y - p->y, l2 = bx * bx + by * by, bd = o->want; int best = -1, e = (int)o->want + 1;
+    const Node* p = &t->node[o->parent]; float bx = o->x - p->x, by = o->y - p->y, l2 = bx * bx + by * by, flare = o->order ? 0 : clampf(1 - (t->base / W + 1 - o->y) / (3 + 3 * o->want), 0, 1), bd = o->want * (1 + .55f * flare * flare); int best = -1, e = (int)bd + 1;
     for (int y = (int)fminf(o->y, p->y) - e; y <= (int)fmaxf(o->y, p->y) + e; y++) for (int x = (int)fminf(o->x, p->x) - e; x <= (int)fmaxf(o->x, p->x) + e; x++) {
-        if (!in_world(x, y) || x < 1 || x > W - 2 || y < 1 || y >= t->base / W + 1) continue; int c = y * W + x; if (rock[c] || body_at[c]) continue;
+        if (!in_world(x, y) || x < 1 || x > W - 2 || y < 1 || y >= t->base / W + 1) continue; int c = y * W + x; if ((rock[c] && !(wood_at(ti, c) && t->node[own[c]].z < o->z - .6f)) || body_at[c]) continue;
         float ax = x + .5f - p->x, ay = y + .5f - p->y, q = clampf((ax * bx + ay * by) / l2, 0, 1), dx = ax - bx * q, dy = ay - by * q, dd = sqrtf(dx * dx + dy * dy);
         if (dd < bd && (wood_at(ti, c - 1) || wood_at(ti, c + 1) || wood_at(ti, c - W) || (y + 1 < H && wood_at(ti, c + W)))) { bd = dd; best = c; }
     }
+    if (best >= 0 && rock[best]) { mark_wood(t, k, best); return 1; }
     return best >= 0 ? lay(ti, k, best) == 1 : 0;
 }
 static int leaf_out(int ti, int k) {
-    Tree* t = &trees[ti]; Node* o = &t->node[k]; if (o->dead || !o->made || o->inner > t->p[K_LEAF_DEEP] || o->leaves >= t->p[K_LEAF_FILL] * (1 - o->inner * .5f / t->p[K_LEAF_DEEP]) || k < 3) return 0;
-    float a = rndf() * 6.283f, e = sqrtf(rndf()) * t->p[K_LEAF_SIZE]; int x = floorf(o->x + cosf(a) * e), y = floorf(o->y + sinf(a) * e * .75f); if (x < 1 || x > W - 2 || y < 1 || y > H - 2) return 0;
-    int c = y * W + x; if (veg[c] || !roomy(x, y) || light[c] < .12f) return 0;
-    int near_ = 0; static const int N[4] = { 1, -1, W, -W }; for (int q = 0; q < 4; q++) near_ |= wood_at(ti, c + N[q]) || (veg_tree[c + N[q]] == ti + 1 && veg[c + N[q]]);
-    if (!near_ || t->sugar < .5f || !pay(&t->sap, leafy)) return 0;
-    t->sugar -= .5f; veg[c] = leafy; veg_tree[c] = ti + 1; veg_node[c] = k; veg_dry[c] = 0;
+    Tree* t = &trees[ti]; Node* o = &t->node[k]; const float young = clampf(.3f + o->age * .2f, 0, 1); // a new shoot has few, small leaves
+    if (o->dead || !o->made || o->inner > t->p[K_LEAF_DEEP] || o->leaves >= t->p[K_LEAF_FILL] * young || k < 2) return 0;
+    float a = rndf() * 6.283f, e = sqrtf(rndf()) * t->p[K_LEAF_SIZE] * young; int x = floorf(o->x + cosf(a) * e), y = floorf(o->y + sinf(a) * e * .75f); if (x < 1 || x > W - 2 || y < 1 || y > H - 2) return 0;
+    int c = y * W + x, on = wood_at(ti, c), over = veg[c] && veg_tree[c] == ti + 1; if ((on && t->node[own[c]].z > o->z + 1) || (!on && !veg[c] && !roomy(x, y))) return 0;
+    if (over && t->node[veg_node[c]].z < o->z - 1.5f) { Node* e = &t->node[veg_node[c]]; if (e->leaves > 0) e->leaves--; } // it hides one further back
+    else if (veg[c] || light[c] < .06f) return 0; else over = 0;
+    int near_ = on || over; static const int N[4] = { 1, -1, W, -W }; for (int q = 0; q < 4; q++) near_ |= wood_at(ti, c + N[q]) || (veg_tree[c + N[q]] == ti + 1 && veg[c + N[q]]);
+    if (!over) { if (!near_ || t->sugar < .3f || !pay(&t->sap, leafy)) return 0; t->sugar -= .3f; t->leaves++; }
+    veg[c] = leafy; veg_tree[c] = ti + 1; veg_node[c] = k; veg_dry[c] = 0;
     // Clumps: leaves of one twig are alike, lighter towards the top.
-    veg_tone[c] = (t->kind << 5) | clampi(9 + (k * 5) % 9 + (int)((o->y - y) * 1.6f) + (int)(rnd() % 7), 0, 31); o->leaves++; t->leaves++; return 1;
+    veg_tone[c] = (t->kind << 5) | clampi(9 + (k * 5) % 6 + (int)((o->y - y) * 1.5f + (o->x - x) * .7f + clampf(o->z / 4, -8, 8)) + (int)(rnd() % 5), 0, 31); o->leaves++; return 1;
 }
 static void roots(int ti) {
-    Tree* t = &trees[ti]; float cap = 3 + t->wood * .03f + t->leaves * .02f;
+    Tree* t = &trees[ti]; float cap = 4 + t->wood * .03f + t->leaves * .02f;
     for (int k = t->nroots - 1; k >= 0; k--) {
         int c = t->roots[k], i = g_head[c];
         if (i < 0 || (g.fl[i] & G_HELD) || fabsf(g.vx[i]) + fabsf(g.vy[i]) > 40) { root_at[c] = 0; t->roots[k] = t->roots[--t->nroots]; continue; }
@@ -233,6 +396,14 @@ static void tree_end(int ti) {
     for (int c = 0; c < CELLS; c++) { if (root_at[c] == ti + 1) root_at[c] = 0; if (veg_tree[c] == ti + 1) { t->leaves++; leaf_off(c, 1); } if (own_tree[c] == ti + 1) own_tree[c] = 0; }
 }
 
+/** Puts a grain, just as it is, in another empty cell. */
+static void grain_to(int i, int z) { int tone = g.shade[i], m = g.mat[i]; float wet = g.wet[i], fine = g.silt[i], dry = g.spare[i]; grain_drop(i); int q = grain_new(z % W + .5f, z / W + .5f, m); if (q >= 0) { g.shade[q] = tone; g.wet[q] = wet; g.silt[q] = fine; g.spare[q] = dry; } }
+/** Moves the grain in a cell out of the way, to the nearest space. */
+static int make_way(int c) {
+    if (g_head[c] < 0 || grain_shove(g_head[c], 0, -1, 0, 0)) return 1; int z = -1; float bd = 1e9f;
+    for (int v = -10; v <= 10; v++) for (int u = -10; u <= 10; u++) { int X = c % W + u, Y = c / W + v; float e = u * u + v * v; if (e < bd && in_world(X, Y) && bare(Y * W + X) && !own_tree[Y * W + X]) { bd = e; z = Y * W + X; } }
+    if (z < 0) return 0; grain_to(g_head[c], z); return 1;
+}
 /** Turns a standing tree into jointed solids. `held` says whether its roots still hold it. */
 static void wake(int ti, int held) {
     Tree* t = &trees[ti]; if (t->awake) return;
@@ -242,7 +413,7 @@ static void wake(int ti, int held) {
     for (int k = 0; k < t->n; k++) {
         Node* o = &t->node[k]; seg[k] = -1; if (o->dead) continue;
         int p = o->parent < 0 ? -1 : seg[o->parent]; float e = fmaxf(o->inner > t->p[K_LEAF_DEEP] ? o->want : m, 1.5f), x0 = o->x - e, x1 = o->x + e, y0 = o->y - e, y1 = o->y + e;
-        int join = p >= 0 && !o->cut && far_[o->parent] < 11; if (join) { float a = fminf(x0, s[p].x0), c = fmaxf(x1, s[p].x1), f = fminf(y0, s[p].y0), h = fmaxf(y1, s[p].y1); join = c - a < LN - 3 && h - f < LN - 3; if (join || ns == MAX_SEGS) { s[p].x0 = a; s[p].x1 = c; s[p].y0 = f; s[p].y1 = h; join = 1; } }
+        int join = p >= 0 && !o->cut && far_[o->parent] < 13; if (join) { float a = fminf(x0, s[p].x0), c = fmaxf(x1, s[p].x1), f = fminf(y0, s[p].y0), h = fmaxf(y1, s[p].y1); join = c - a < LN - 3 && h - f < LN - 3; if (join || ns == MAX_SEGS) { s[p].x0 = a; s[p].x1 = c; s[p].y0 = f; s[p].y1 = h; join = 1; } }
         if (join) { seg[k] = p; far_[k] = far_[o->parent] + STEP_PX; continue; }
         if (ns == MAX_SEGS) continue;
         seg[k] = ns; far_[k] = 0; const Node* q = o->parent >= 0 ? &t->node[o->parent] : o;
@@ -261,7 +432,7 @@ static void wake(int ti, int held) {
         int up = s[k].up >= 0 ? s[s[k].up].body : -1;
         if (s[k].n) s[k].body = body_new(s[k].ox, s[k].oy, 0, &lumps[k], timber, t->group); else if (s[k].linked) s[k].body = up;
         int i = s[k].body; if (i < 0 || !s[k].n) { if (i < 0) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (lumps[k].px[y][x]) chip(s[k].ox + x - LN / 2, s[k].oy + y - LN / 2, 0, 0, timber); continue; }
-        b[i].tree = ti + 1; b[i].hx = s[k].ox; b[i].hy = s[k].oy; b[i].toned = 1; b[i].rooted = held && k == 0; body_borne(i, held); // a branch grew holding its own weight: only what's extra strains it
+        b[i].tree = ti + 1; b[i].hx = s[k].ox; b[i].hy = s[k].oy; b[i].toned = 1; b[i].shown = 1; b[i].sx = b[i].hx; b[i].sy = b[i].hy; b[i].sa = 0; b[i].rooted = held && k == 0; { const Node *e = &t->node[s[k].node], *a = e->parent >= 0 ? &t->node[e->parent] : e; b[i].grown = fabsf(e->y - a->y) >= fabsf(e->x - a->x); b[i].gx = s[k].ox; b[i].gy = s[k].oy; b[i].seed = 900 + ti; } body_borne(i, held); // a branch grew holding its own weight: only what's extra strains it
         if (s[k].linked && up >= 0 && up != i) limb_link(up, i, s[k].x, s[k].y, s[k].thick / 3);
     }
     if (held && ns && s[0].body >= 0) limb_root(s[0].body, t->node[0].x, t->node[0].y, 1 + t->nroots * .05f, t->node[1].want / 3);
@@ -275,7 +446,7 @@ static void wake(int ti, int held) {
     for (int k = 0; k < t->n; k++) t->node[k].leaves = 0; t->leaves = 0;
     for (int k = 0; k < ns; k++) if (s[k].body >= 0 && s[k].n) body_reweigh(s[k].body);
     for (int k = 0; k < t->n; k++) if (seg[k] >= 0) t->node[k].leaves = -1 - (s[seg[k]].n ? s[seg[k]].body : -1); // which body it's in, until it stands again
-    t->awake = 1; t->still = 0; t->dirty = 0;
+    t->awake = 1; t->still = t->eased = 0; t->rest = 0; t->dirty = 0;
     solids_raster();
     if (t->hit > 0) { int i = body_pick(t->hx, t->hy, 8); if (i >= 0 && b[i].tree == ti + 1) { float w = b[i].n * mat[timber][P_DENSITY], sp = fminf(sqrtf(2 * t->hit / (w * 1.2e-6f)) * .3f, 160); body_impulse(i, t->hx, t->hy, t->hnx * w * sp, t->hny * w * sp); } }
     t->hit = 0;
@@ -283,7 +454,7 @@ static void wake(int ti, int held) {
 /** Settled back exactly where it grew: it's fixed wood again, pixel for pixel. */
 static int stand(int ti, const int* in, int n) {
     Tree* t = &trees[ti];
-    for (int q = 0; q < n; q++) { const Body* o = &b[in[q]]; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) { int x = o->hx + u - LN / 2, y = o->hy + v - LN / 2, c = y * W + x; if (!in_world(x, y) || rock[c] || own_tree[c] != ti + 1) return 0; if (g_head[c] >= 0 && !grain_shove(g_head[c], 0, -1, 0, 0)) return 0; } }
+    for (int q = 0; q < n; q++) { const Body* o = &b[in[q]]; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) { int x = o->hx + u - LN / 2, y = o->hy + v - LN / 2, c = y * W + x; if (!in_world(x, y) || rock[c] || own_tree[c] != ti + 1) return 0; if (!make_way(c)) return 0; } }
     for (int c = 0; c < CELLS; c++) if (own_tree[c] == ti + 1) rock[c] = 0;
     t->wood = 0; for (int k = 0; k < t->n; k++) t->node[k].leaves = 0; t->leaves = 0;
     static uint8_t kept[CELLS]; memset(kept, 0, sizeof kept);
@@ -303,17 +474,25 @@ static int stand(int ti, const int* in, int n) {
     for (int c = 0; c < CELLS; c++) if (own_tree[c] == ti + 1 && !kept[c]) own_tree[c] = 0;
     t->awake = 0; solids_raster(); return 1;
 }
-/** A branch has gone: what's left of the twig it came from can bud again. */
-static void bury(Tree* t, int k) { // k and everything beyond it
-    for (int q = k; q < t->n; q++) if (!t->node[q].dead && (q == k || (t->node[q].parent >= 0 && t->node[t->node[q].parent].dead && t->node[q].parent >= k))) { t->node[q].dead = 1; t->node[q].tip = 0; }
-    int p = t->node[k].parent; if (p > 0 && !t->node[p].dead) { Node* o = &t->node[p]; if (o->kids) o->kids--; if (!o->kids) { o->tip = 1; o->left = clampi(t->node[k].left * .8f, 2, 60); } }
+/** A branch has gone: buds nearby that had been asleep can wake. */
+static void bury(Tree* t, int k) {
+    int p = t->node[k].parent; lose(t, k); t->hurt = 10;
+    for (int q = 0; q < 6 && p > 0; q++, p = t->node[p].parent) { t->node[p].age = 1; if (!t->node[p].kids) t->node[p].used = 0; }
 }
 static void tidy(Tree* t) { // forget dead nodes, keeping parents before children
     static short to[MAX_NODES]; int n = 0, ti = t - trees; for (int k = 0; k < t->n; k++) { if (t->node[k].dead) { to[k] = -1; continue; } to[k] = n; Node o = t->node[k]; if (o.parent >= 0) o.parent = to[o.parent]; t->node[n++] = o; }
+    for (int k = 0; k < n; k++) if (t->node[k].main >= 0) t->node[k].main = to[t->node[k].main];
     if (n == t->n) return; t->n = n;
-    for (int c = 0; c < CELLS; c++) { if (own_tree[c] == ti + 1) { int k = to[own[c]]; own[c] = k < 0 ? 0 : k; } if (veg_tree[c] == ti + 1 && veg[c]) { int k = to[veg_node[c]]; veg_node[c] = k < 0 ? 0 : k; if (k < 0) leaf_off(c, 1); } }
+    for (int c = 0; c < CELLS; c++) { if (own_tree[c] == ti + 1) {
+        int k = to[own[c]];
+        if (k < 0 && rock[c]) { // its branch has gone: it's part of another that crosses it, or it falls
+            float bd = 1e9f; for (int q = 1; q < n; q++) { const Node* o = &t->node[q]; float dx = o->x - c % W - .5f, dy = o->y - c / W - .5f, e = sqrtf(dx * dx + dy * dy) - fmaxf(o->want, 1); if (e < bd) { bd = e; k = q; } }
+            if (bd > .6f) { rock[c] = 0; own_tree[c] = 0; t->wood--; ground_changed(c % W, c / W); chip(c % W + .5f, c / W + .5f, 0, 0, timber); }
+        }
+        own[c] = k < 0 ? 0 : k;
+    } if (veg_tree[c] == ti + 1 && veg[c]) { int k = to[veg_node[c]]; veg_node[c] = k < 0 ? 0 : k; if (k < 0) leaf_off(c, 1); } }
 }
-static void loosen(int i) { b[i].tree = 0; body_borne(i, 0); if (b[i].rooted) { b[i].rooted = 0; body_reweigh(i); } }
+static void loosen(int i) { b[i].tree = 0; b[i].lying = 1; body_borne(i, 0); b[i].rooted = 0; body_reweigh(i); }
 static void sway(int ti) {
     Tree* t = &trees[ti]; static int in[MAX_BODIES]; static uint8_t is[MAX_BODIES]; int n = 0, ground = 0, base = -1;
     for (int k = 0; k < t->n && base < 0; k++) if (!t->node[k].dead && t->node[k].leaves < 0) base = -t->node[k].leaves - 1;
@@ -321,44 +500,56 @@ static void sway(int ti) {
     memset(is, 0, sizeof is); if (ground) for (int q = 0; q < n; q++) is[in[q]] = 1;
     int lost = 0; for (int i = 0; i < body_top; i++) if (b[i].used && b[i].tree == ti + 1 && !is[i]) { loosen(i); lost = 1; }
     if (!ground) { for (int k = 0; k < t->n; k++) t->node[k].leaves = 0; t->leaves = 0; tree_end(ti); return; }
-    if (lost) for (int k = 1; k < t->n; k++) { int i = -t->node[k].leaves - 1; if (!t->node[k].dead && (i < 0 || i >= MAX_BODIES || !is[i])) bury(t, k); }
-    int home = 1; for (int q = 0; q < n && home; q++) { const Body* o = &b[in[q]]; home = !o->held && fabsf(o->ox - o->hx) < .45f && fabsf(o->oy - o->hy) < .45f && fabsf(o->s) < .035f && o->c > 0 && fabsf(o->vx) + fabsf(o->vy) < 6; }
+    if (lost) for (int k = 1; k < t->n; k++) { int i = -t->node[k].leaves - 1; if (!t->node[k].dead && t->node[k].made && (i < 0 || i >= MAX_BODIES || !is[i])) bury(t, k); }
+    int home = 1; for (int q = 0; q < n && home; q++) { const Body* o = &b[in[q]]; float near_ = o->n < 12 && t->rest > 2 ? 1.4f : .45f + .09f * t->rest; home = !o->held && fabsf(o->ox - o->hx) < near_ && fabsf(o->oy - o->hy) < near_ && fabsf(o->s) < (near_ > 1 ? .6f : .035f) && o->c > 0 && fabsf(o->vx) + fabsf(o->vy) < 6; }
     // Springs do the last of the way back slowly: don't let it doze off just before it's there.
     for (int q = 0; q < n && !home; q++) { const Body* o = &b[in[q]]; if (!o->held && fabsf(o->ox - o->hx) < 2 && fabsf(o->oy - o->hy) < 2) body_borne(in[q], 1); }
+    // Living wood remembers how it grew: left alone, it eases back, a little harder the longer it takes.
+    int calm = 1; for (int q = 0; q < n; q++) { const Body* o = &b[in[q]]; calm &= !o->held && fabsf(o->vx) + fabsf(o->vy) < 12 && fabsf(o->ox - o->hx) + fabsf(o->oy - o->hy) < 14; }
+    t->rest = home ? t->rest : calm ? fminf(t->rest + EVERY * DT, 6) : 0;
+    // A low branch may have litter or soil where it used to be: it works its way back through that.
+    if ((t->rest > 2.5f) != t->eased && (t->rest > 2.5f || !home)) { t->eased = !t->eased; for (int q = 0; q < n; q++) if (in[q] != base) { b[in[q]].rooted = t->eased; body_reweigh(in[q]); } }
+    if (t->rest > 1) for (int q = 0; q < n; q++) { const Body* o = &b[in[q]]; float k = o->n * mat[timber][P_DENSITY] * t->rest * 3; body_impulse(in[q], o->mx, o->my, clampf(o->hx - o->ox, -3, 3) * k, clampf(o->hy - o->oy, -3, 3) * k); }
     t->still = home ? t->still + 1 : 0;
     if (t->still > 4 && stand(ti, in, n)) tidy(t);
+}
+/** A shaded branch comes away and falls, leaves and all. */
+static void branch_off(int ti, int k) {
+    Tree* t = &trees[ti]; static uint8_t in[MAX_NODES]; memset(in, 0, sizeof in); in[k] = 1; for (int q = k + 1; q < t->n; q++) if (in[t->node[q].parent]) in[q] = 1;
+    int x0 = W, x1 = -1, y0 = H, y1 = -1, n = 0; for (int c = 0; c < CELLS; c++) if (own_tree[c] == ti + 1 && rock[c] && in[own[c]]) { int x = c % W, y = c / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; n++; }
+    if (n && (x1 - x0 > LN - 3 || y1 - y0 > LN - 3)) return; // still too much of a limb to drop whole
+    static Lump l; static uint8_t tone[LN][LN]; memset(&l, 0, sizeof l); int ox = (x0 + x1 + 1) / 2, oy = (y0 + y1 + 1) / 2;
+    for (int c = 0; c < CELLS && n; c++) if (own_tree[c] == ti + 1 && rock[c] && in[own[c]]) { int u = c % W - ox + LN / 2, v = c / W - oy + LN / 2; l.px[v][u] = 1; tone[v][u] = rock_shade[c]; rock[c] = 0; own_tree[c] = 0; t->wood--; ground_changed(c % W, c / W); }
+    static uint8_t part[LN][LN]; static int size[256]; int i = n >= CHIP && lump_parts(&l, part, size) == 1 ? body_new(ox, oy, 0, &l, timber, 0) : -1;
+    if (i >= 0) { memcpy(b[i].tone, tone, sizeof tone); b[i].toned = 1; b[i].lying = 1; body_reweigh(i); } else for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (n && l.px[v][u]) chip(ox + u - LN / 2 + .5f, oy + v - LN / 2 + .5f, 0, 0, timber);
+    for (int c = 0; c < CELLS; c++) if (veg_tree[c] == ti + 1 && veg[c] && in[veg_node[c]]) leaf_off(c, 1);
+    lose(t, k); t->shed = 1;
 }
 static void grow(int ti) {
     Tree* t = &trees[ti]; const float dt = EVERY * DT; t->age += dt;
     roots(ti);
     if (t->age > 30 && t->wood < 3) { tree_end(ti); return; } // it never found room
     // Dug out or washed out: nothing holds it up any more.
-    int under = t->base + W, held = under >= CELLS || rock[under] || g_head[under] >= 0, need = 1 + t->wood / 28;
+    int under = t->base + W, held = 0; for (int e = -2; e <= 2; e++) held |= under >= CELLS || rock[under + e] || g_head[under + e] >= 0;
+    int need = 1 + t->wood / 28;
     if (!held || t->nroots < (need > 14 ? 14 : need)) { wake(ti, 0); return; }
     if (t->dirty || t->hit > 0) { wake(ti, 1); return; }
     float breath = fminf(t->sap, t->leaves * .00012f * dt); t->sap -= breath; vapour += breath;
-    int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .05f + .25f) * dt, 30);
+    int fed = t->sap > .2f; if (fed) t->sugar = fminf(t->sugar + (t->lit * .11f + 2) * dt, 40);
     // Unfinished wood first, then new growth, thicker branches and leaves.
     if (!(rnd() & 3)) girth(t);
-    int todo = 1 + (t->sugar > 6) + (t->sugar > 14) + (t->sugar > 22);
+    int todo = 1 + (t->sugar > 6) + (t->sugar > 12) + (t->sugar > 18) + (t->sugar > 24) + (t->sugar > 30), raw = 0;
+    for (int k = 1; k < t->n; k++) raw += !t->node[k].made && !t->node[k].dead;
     for (int k = 1; k < t->n && todo > 0; k++) if (!t->node[k].made && !t->node[k].dead && t->node[t->node[k].parent].made) {
         int c[16], n = spine(t, k, c), all = 1;
-        for (int q = 0; q < n; q++) if (!wood_at(ti, c[q])) { int r = in_world(c[q] % W, c[q] / W) ? lay(ti, k, c[q]) : -1; todo--; all = 0; if (r < 0) { Node* o = &t->node[k]; o->dead = 1; o->tip = 0; if (t->node[o->parent].kids) t->node[o->parent].kids--; } break; }
+        for (int q = 0; q < n; q++) if (wood_at(ti, c[q])) { if (t->node[own[c[q]]].z < t->node[k].z - .6f) mark_wood(t, k, c[q]); } else { int r = in_world(c[q] % W, c[q] / W) ? lay(ti, k, c[q]) : -1; todo--; all = 0; if (r < 0) { lose(t, k); t->shed = 1; } break; }
         if (all) t->node[k].made = 1;
     }
-    for (int q = 0; q < 8 && todo > 0; q++) {
-        int k = rnd() % t->n; Node* o = &t->node[k];
-        if (o->dead) continue;
-        if (thicken(ti, k)) todo--;
-    }
-    int tips = 0; for (int k = 1; k < t->n; k++) tips += t->node[k].tip && !t->node[k].dead;
-    for (int again = 0; todo > 0 && t->sugar > 3 && again < 1 + tips / 8; again++) {
-        if (rnd() & 1) continue;
-        int best = -1; float bs = 0;
-        for (int k = 1; k < t->n; k++) { Node* o = &t->node[k]; if (!o->tip || !o->made || o->dead || o->left <= 1) continue; float l = lit_at(o->x, o->y); if (l < .1f && o->order) { if (!(rnd() & 31)) o->tip = 0; continue; } float s = l * (o->order ? 1 : t->p[K_LEAD]) * rndf(); if (s > bs) { bs = s; best = k; } }
-        if (best >= 0) extend(t, best);
-    }
-    for (int q = 0, made = 0; q < 24 && made < 1 + (t->sugar > 10) * 2; q++) made += leaf_out(ti, rnd() % t->n);
+    for (int q = 0; q < 14 && todo > 0; q++) { int k = rnd() % t->n; if (!t->node[k].dead && thicken(ti, k)) todo--; }
+    for (int q = 0, made = 0; q < 40 && made < 2 + (t->sugar > 8) * 3 + (t->sugar > 20) * 3; q++) made += leaf_out(ti, rnd() % t->n);
+    if (t->shed) { t->shed = 0; tidy(t); }
+    // The next season waits until most of the last one's wood is there and there's water to go on with.
+    t->rest += dt; if (t->rest > 3 && raw <= t->n / 12 && t->sap > .6f && t->sugar > 4) { t->rest = 0; season(ti); if (t->shed) { t->shed = 0; tidy(t); } }
 }
 
 /** For the hand: wakes the tree at a point. Returns 1 if there's one. */
@@ -376,10 +567,12 @@ void tree_cut(int c) {
     (void)k;
 }
 /** Loose plants in reach of the hand come along with a handful. */
-void plants_pick(float x, float y, float r) { for (int i = nblades - 1; i >= 0; i--) for (int k = 0; k < blades[i].h; k++) { float dx = blade_x(&blades[i], k) + .5f - x, dy = blades[i].y - k + .5f - y; if (dx * dx + dy * dy < r * r) { blade_shorten(&blades[i], k, 0, 0); break; } } }
+void plants_pick(float x, float y, float r) {
+    for (int i = 0; i < nfl; i++) if (fabsf(fl[i].x - x) < r + 14) for (int k = 0; k < fl[i].grown; k++) if (fl[i].has[k]) { float dx = fl[i].x + fl[i].px[k] + .5f - x, dy = fl[i].y + fl[i].py[k] + .5f - y; if (dx * dx + dy * dy < r * r) { flower_shorten(&fl[i], k, 0); fl[i].next = 5; break; } }
+    for (int i = nblades - 1; i >= 0; i--) for (int k = 0; k < blades[i].h; k++) { float dx = blade_x(&blades[i], k) + .5f - x, dy = blades[i].y - k + .5f - y; if (dx * dx + dy * dy < r * r) { blade_shorten(&blades[i], k, 0, 0); break; } } }
 void plants_remove(float x, float y, float r, int most) {
     for (int i = nblades - 1; i >= 0 && most > 0; i--) if (fabsf(blades[i].x - x) < r + 4) { Blade* l = &blades[i]; int k = l->h - 1; if (k < 0) { float dx = l->x + .5f - x, dy = l->y - y; if (dx * dx + dy * dy < r * r) { removed[water] += l->sap; l->sap = 0; blade_end(i); } continue; } int bx = blade_x(l, k), by = l->y - k; if ((bx - x) * (bx - x) + (by - y) * (by - y) < r * r && in_world(bx, by)) { veg[by * W + bx] = 0; l->h--; l->next = 6; removed[straw]++; most--; } }
-    for (int q = 0; q < most * 3; q++) { float a = rndf() * 6.283f, e = sqrtf(rndf()) * r; int X = floorf(x + cosf(a) * e), Y = floorf(y + sinf(a) * e); if (!in_world(X, Y)) continue; int c = Y * W + X; if (veg[c] && veg_tree[c]) { Tree* t = &trees[veg_tree[c] - 1]; if (t->node[veg_node[c]].leaves > 0) t->node[veg_node[c]].leaves--; t->leaves--; veg[c] = 0; veg_tree[c] = 0; removed[leafy]++; } }
+    for (int q = 0; q < most * 3; q++) { float a = rndf() * 6.283f, e = sqrtf(rndf()) * r; int X = floorf(x + cosf(a) * e), Y = floorf(y + sinf(a) * e); if (!in_world(X, Y)) continue; int c = Y * W + X; if (veg[c] && !veg_tree[c] && flower_cut(c, 1)) continue; if (veg[c] && veg_tree[c]) { Tree* t = &trees[veg_tree[c] - 1]; if (t->node[veg_node[c]].leaves > 0) t->node[veg_node[c]].leaves--; t->leaves--; veg[c] = 0; veg_tree[c] = 0; removed[leafy]++; } }
 }
 
 /** Leaves on a solid piece that lose their hold. */
@@ -398,37 +591,50 @@ static void foliage(void) {
     for (int i = 0; i < MAX_TREES; i++) trees[i].lit = 0;
     for (int c = 0; c < CELLS; c++) if (veg[c] && veg_tree[c]) {
         Tree* t = &trees[veg_tree[c] - 1]; t->lit += light[c]; int d0 = veg_dry[c];
-        int bad = t->sap < .1f || light[c] < .05f || rock[c] || resting[c];
+        int bad = t->sap < .1f || light[c] < .03f || (rock[c] && !own_tree[c]) || resting[c];
         const Node* o = &t->node[veg_node[c]];
         if (d0 > 110) d0 += 2; else if (o->inner > t->p[K_LEAF_DEEP] + 1 && (rnd() & 31) == 0) d0 = 111; else if (bad) d0 += rnd() & 3; else if (d0) d0--; else if (rndf() < .0002f) d0 = 111; // old age
         if (d0 >= 255) { veg_dry[c] = 255; leaf_off(c, 1); } else veg_dry[c] = d0;
     }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) leaves_drop(i, 0);
 }
+static float soaked(int x, int y) { float s = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (in_world(x + i, y + j)) { int q = g_head[(y + j) * W + x + i]; if (q >= 0) s = fmaxf(s, grain_full(q)); } return s; }
 /** Seeds wait for damp soil and light; what has fallen rots where it's damp. */
 static void litter(void) {
     const float dt = 2 * EVERY * DT;
     for (int i = g.n - 1; i >= 0; i--) {
-        int m = g.mat[i]; if (m != leafy && m != straw && m != grass_seed && m != tree_seed) continue;
+        int m = g.mat[i]; if (m != leafy && m != straw && m != timber && m != petal && m != flower_seed && m != grass_seed && m != tree_seed) continue;
         if (g.fl[i] & (G_HELD | G_AWAKE)) continue;
+        { // Caught on a tree: what falls from a crown falls past the branches in front of it or behind.
+            int c = g.cell[i], z = c + W; if (m != tree_seed && m != grass_seed && m != flower_seed && z < CELLS && ((rock[z] && own_tree[z]) || (body_at[z] && b[body_at[z] - 1].tree))) {
+                z = -1; float bd = 1e9f;
+                for (int v = 1; v <= 10; v++) for (int u = -7; u <= 7; u++) { int X = c % W + u, Y = c / W + v; float e = u * u * 1.5f + v * v; if (e < bd && in_world(X, Y) && bare(Y * W + X)) { bd = e; z = Y * W + X; } }
+                if (z >= 0) grain_to(i, z);
+                continue;
+            }
+        }
         int c = g.cell[i], x = c % W, y = c / W, j = y + 1 < H ? g_head[c + W] : -1; float full = j >= 0 ? grain_full(j) : 0, wet = liquid_touch(x + .5f, y + .5f);
-        if ((m == grass_seed || m == tree_seed) && g.spare[i] < 1.5f) {
-            int good = j >= 0 && g.mat[j] == soil && resting[c + W] && full > .15f && wet < .2f && (y == 0 || (!resting[c - W] && !rock[c - W])) && light[c] > .2f;
+        if ((m == grass_seed || m == tree_seed || m == flower_seed) && g.spare[i] < 1.5f) {
+            // It may lie on another seed, and a tree can push up through a little loose cover.
+            for (int q = 2; q < 4 && j >= 0 && m == tree_seed && y + q < H && (g.mat[j] == grass_seed || g.mat[j] == flower_seed || litter_at(g.cell[j])); q++) { j = g_head[c + q * W]; full = j >= 0 ? grain_full(j) : 0; }
+            int over = y > 0 && (rock[c - W] || (resting[c - W] && (m != tree_seed || (y > 1 && resting[c - 2 * W] && !litter_at(c - 2 * W)))));
+            int good = j >= 0 && g.mat[j] == soil && resting[c + W] && full > .15f && wet < .2f && !over && light[c] > (m == tree_seed ? .1f : .2f);
             if (good) g.spare[i] += dt / (m == tree_seed ? 5 : 3);
             if (!good || g.spare[i] < 1) continue;
             // It opens: the seed's own matter is the first the plant has.
             float w = mat[m][P_DENSITY] * WATERY; int tone = g.shade[i]; float held = g.wet[i], fine = g.silt[i]; grain_drop(i);
-            if (m == grass_seed ? blade_new(x, y, w + held) : tree_new(x, y, w + held + 1.2f)) { removed[m]++; poured[water] += w; carbon += mat[m][P_DENSITY] - w; if (m == tree_seed) { float take = 1.2f, got = 0; for (int e = 0; e < 60 && got < take; e++) { int z = g_head[clampi(y + 1 + e / 7, 0, H - 1) * W + clampi(x + e % 7 - 3, 0, W - 1)]; if (z >= 0) { float q = fminf(g.wet[z], take - got); g.wet[z] -= q; got += q; } } for (int e = 0; e < MAX_TREES; e++) if (trees[e].used && trees[e].base == c) trees[e].sap -= take - got; } if (fine > 0) { int z = g_head[c + W]; if (z >= 0) g.silt[z] += fine; else carbon += 0; } }
+            if (m == flower_seed ? flower_new(x, y, -1, w + held) : m == grass_seed ? blade_new(x, y, w + held) : tree_new(x, y, w + held + 1.2f)) { removed[m]++; poured[water] += w; carbon += mat[m][P_DENSITY] - w; if (m == tree_seed) { float take = 1.2f, got = 0; for (int e = 0; e < 60 && got < take; e++) { int z = g_head[clampi(y + 1 + e / 7, 0, H - 1) * W + clampi(x + e % 7 - 3, 0, W - 1)]; if (z >= 0) { float q = fminf(g.wet[z], take - got); g.wet[z] -= q; got += q; } } for (int e = 0; e < MAX_TREES; e++) if (trees[e].used && trees[e].base == c) trees[e].sap -= take - got; } if (fine > 0) { int z = g_head[c + W]; if (z >= 0) g.silt[z] += fine; else carbon += 0; } }
             else { int z = grain_new(x + .5f, y + .5f, m); if (z >= 0) { g.shade[z] = tone; g.wet[z] = held; g.silt[z] = fine; g.spare[z] = 1.5f; } }
             continue;
         }
-        float damp = fmaxf(grain_full(i), wet); if (g.spare[i] < 1) { g.spare[i] = fminf(g.spare[i] + dt / 25, 1); continue; }
-        if (damp < .12f) continue;
-        if ((g.spare[i] += dt * damp / 14) < 2) continue;
-        // Gone: its water and carbon go back, and a little stays as soil.
-        const float s = .1f; if (j < 0) { g.spare[i] = 1.9f; continue; }
+        // Damp things rot fastest, but in the end everything does.
+        float damp = fmaxf(fmaxf(grain_full(i), wet), fmaxf(full * .8f, .4f)), slow = m == timber ? 1.6f : 1; if (g.spare[i] < 1) { g.spare[i] = fminf(g.spare[i] + dt / (9 * slow), 1); continue; }
+        if ((g.spare[i] += dt * damp / (7 * slow)) < 2) continue;
+        // Gone: most of what isn't water stays as soil, less when there's little carbon left in the air.
+        if (j < 0) { for (int e = -3; e <= 3 && j < 0; e++) if (x + e >= 0 && x + e < W && e) j = g_head[c + e]; if (j < 0) { g.spare[i] = 1.9f; continue; } }
+        const float s = mat[m][P_DENSITY] * (1 - WATERY) * .85f / mat[soil][P_DENSITY] * clampf((float)carbon / 6000, 0, 1);
         float w = mat[m][P_DENSITY] * WATERY; removed[m]++; poured[water] += w; vapour += w + g.wet[i]; carbon += mat[m][P_DENSITY] - w - s * mat[soil][P_DENSITY]; poured[soil] += s;
-        float fine = g.silt[i] + s + g.silt[j]; g.silt[j] = 0; grain_drop(i); j = g_head[c + W];
+        int at = g.cell[j]; float fine = g.silt[i] + s + g.silt[j]; g.silt[j] = 0; grain_drop(i); j = g_head[at];
         if (fine >= 1 && bare(c)) { int z = grain_new(x + .5f, y + .5f, soil); if (z >= 0) fine -= 1; }
         g.silt[j] += fine;
     }
@@ -440,13 +646,23 @@ static void moss_at(float* m, float damp, float beside, int surface) {
     if (damp > .3f) { if (*m <= 0) { if (rndf() < .0006f + (beside > .35f ? .03f : 0)) *m = .06f; } else *m += (surface ? 1 - *m : .5f - *m) * .02f; }
     else if (*m > 0) { *m -= .0025f; if (*m < 0) *m = 0; }
 }
-static float soaked(int x, int y) { float s = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (in_world(x + i, y + j)) { int q = g_head[(y + j) * W + x + i]; if (q >= 0) s = fmaxf(s, grain_full(q)); } return s; }
 static void moss(void) {
     if (!mossy) return;
     for (int y = 1; y < H - 1; y++) for (int x = 1; x < W - 1; x++) {
         int c = y * W + x; if (!rock[c]) continue; int s = bare(c - 1) || bare(c + 1) || bare(c - W) || bare(c + W); if (!s && rock_moss[c] <= 0 && rock_moss[c - W] < .6f) continue;
         if (light[c] < .03f && rock_moss[c] <= 0) continue;
         moss_at(&rock_moss[c], fmaxf(rock_damp[c], s ? soaked(x, y) : rock_moss[c - W]), fmaxf(fmaxf(rock_moss[c - 1], rock_moss[c + 1]), fmaxf(rock_moss[c - W], rock_moss[c + W])), s);
+    }
+    // On soil it's a green skin over whatever the grass leaves bare. It goes wherever its grain goes.
+    for (int i = 0; i < g.n; i++) if (g.mat[i] == soil && !(g.fl[i] & (G_HELD | G_AWAKE))) {
+        int c = g.cell[i], x = c % W, y = c / W; if (x < 1 || y < 1 || x > W - 2 || y > H - 2) continue; float* m = &g.spare[i];
+        int s = !firm(c - 1) && !rock[c - 1] || !firm(c + 1) && !rock[c + 1] || !firm(c - W) && !rock[c - W], under = 0; float l = fmaxf(light[c - W], fmaxf(light[c - 1], light[c + 1])), near_ = 0;
+        if (!s) { int q = g_head[c - W]; under = q >= 0 && g.mat[q] == soil && g.spare[q] > .75f; if (!under) { if (*m > 0) *m = fmaxf(*m - .004f, 0); continue; } }
+        for (int j = -1; j <= 1; j++) for (int e = -1; e <= 1; e++) { int q = g_head[c + j * W + e]; if (q >= 0 && q != i && g.mat[q] == soil) near_ = fmaxf(near_, g.spare[q]); }
+        float damp = grain_full(i); int good = damp > .1f && (under || l > .04f) && liquid_touch(x + .5f, y - .5f) < .5f;
+        if (!good) { if (*m > 0) *m = fmaxf(*m - .004f, 0); }
+        else if (*m <= 0) { if (rndf() < .004f + (near_ > .25f ? .35f : 0)) *m = .05f; }
+        else *m += ((under ? .45f : 1) - *m) * .05f;
     }
     for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].held) {
         Body* o = &b[i];
@@ -459,17 +675,29 @@ static void moss(void) {
     }
 }
 
+/** Wood that fell and was left lying goes soft and crumbles. What you've handled or built with is sound. */
+static void deadwood(void) {
+    const float dt = 1;
+    for (int i = 0; i < body_top; i++) if (b[i].used && b[i].lying && !b[i].tree && b[i].mat == timber) {
+        Body* o = &b[i]; if (o->held) { o->lying = 0; continue; }
+        if (fabsf(o->vx) + fabsf(o->vy) > 8) continue;
+        o->rot += dt * (.35f + .65f * clampf(soaked(o->x, o->y + o->hh), 0, 1)) / 45;
+        if (o->rot > 1) body_crumble(i, 1 + o->n / 40);
+    }
+}
+
 void plants_step(void) {
+    if (tick % 60 == 21) deadwood();
     tick++;
     for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && (tick + i) % EVERY == 0) { if (trees[i].awake) sway(i); else grow(i); }
-    switch (tick % (2 * EVERY)) { case 1: shine(); break; case 4: grass(); break; case 9: foliage(); break; case 12: litter(); break; }
+    switch (tick % (2 * EVERY)) { case 1: shine(); break; case 4: grass(); break; case 6: flowers(); break; case 9: foliage(); break; case 12: litter(); break; }
     if (tick % 32 == 15) moss();
 }
 /** Matter held by plants, for the books. */
 double plants_hold(int m) {
     double t = 0;
-    if (m == water) { for (int i = 0; i < nblades; i++) t += blades[i].sap; for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) t += trees[i].sap; }
-    if (m == leafy || m == straw) for (int c = 0; c < CELLS; c++) t += veg[c] == m;
+    if (m == water) { for (int i = 0; i < nblades; i++) t += blades[i].sap; for (int i = 0; i < nfl; i++) t += fl[i].sap; for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) t += trees[i].sap; }
+    if (m == leafy || m == straw || m == petal) for (int c = 0; c < CELLS; c++) t += veg[c] == m;
     if (m == leafy) for (int i = 0; i < body_top; i++) if (b[i].used) t += b[i].leaves;
     return t;
 }
@@ -477,6 +705,8 @@ EXPORT double carbon_left(void) { return carbon; }
 /** For tests: 0 blades, 1 trees, 2 leaves on trees, 3 standing wood, 4 trees that are moving, 5 roots, 6 height of the tallest, 7 mossy pixels. */
 EXPORT int plant_stat(int k) {
     int n = 0; if (k == 0) return nblades;
+    if (k == 8) { for (int i = 0; i < nfl; i++) n += fl[i].dry < .5f; return n; }
+    if (k == 9) { for (int i = 0; i < g.n; i++) n += (g.mat[i] == soil) && g.spare[i] > .3f; return n; }
     if (k == 7) { for (int c = 0; c < CELLS; c++) n += rock_moss[c] > .3f; for (int i = 0; i < body_top; i++) if (b[i].used) for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) n += b[i].k.px[v][u] && b[i].moss[v][u] > .3f; return n; }
     for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) { const Tree* t = &trees[i]; if (k == 6) { for (int q = 0; q < t->n; q++) if (!t->node[q].dead && t->node[q].made) n = clampi(t->base / W - t->node[q].y, n, H); } else n += k == 1 ? 1 : k == 2 ? t->leaves : k == 3 ? t->wood : k == 4 ? t->awake : t->nroots; }
     return n;
@@ -484,3 +714,5 @@ EXPORT int plant_stat(int k) {
 EXPORT int tree_x(int i) { return i < MAX_TREES && trees[i].used ? trees[i].base % W : -1; }
 /** For worlds: a tree of some kind from the start, still to grow. */
 EXPORT int place_tree(int x, int y) { return tree_new(x, y, 0); }
+/** For tests: whose standing wood is at a pixel, + 1, or 0. */
+EXPORT int tree_at(int x, int y) { return in_world(x, y) && rock[y * W + x] ? own_tree[y * W + x] : 0; }

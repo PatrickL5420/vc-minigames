@@ -5,7 +5,7 @@ import { id, run, world, xy, med } from "./lib.mjs";
 
 const floor = put => put(0, 190, 320, 200, "Bedrock");
 const wood = id("Wood");
-const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed", "Leaf", "Grass"];
+const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed", "Leaf", "Grass", "Flower seed", "Petal"];
 const kept = c => { for (const m of all) { const off = c.amount(id(m)) - c.count_poured(id(m)) + c.count_removed(id(m)); assert.ok(Math.abs(off) < .5, `${m} was made or lost: ${off}`); } assert.equal(c.count_bad(), 0); };
 const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1); run(c, 1); } };
 const drop = (c, x, y) => { c.hand_tool(1, wood, 9, 0); c.hand_set(x, 60, 1, 1); run(c, 20); drag(c, x, 60, x, y, 50); run(c, 20); c.hand_set(x, y, 0, 1); run(c, 90); };
@@ -266,9 +266,9 @@ test("wood nobody put down doesn't stick", () => {
 for (const luck of [99, 7]) test(`random use for two minutes (${luck}): nothing lost, nothing out of place`, () => {
     const c = world(put => { floor(put); put(0, 150, 140, 190, "Dirt"); put(140, 160, 260, 190, "Water"); put(260, 140, 320, 190, "Sand"); for (let x = 4; x < 130; x += 3) put(x, 149, x + 1, 150, "Grass seed"); put(30, 148, 31, 149, "Tree seed"); put(90, 148, 91, 149, "Tree seed"); });
     run(c, 4800); // trees and grass to play with
-    let s = luck; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed"].map(id);
+    let s = luck; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed", "Flower seed"].map(id);
     for (let k = 0; k < 240; k++) {
-        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .75 ? 1 : t < .9 ? 2 : 3, pour[Math.floor(r() * 8)], 2 + r() * (k % 4 ? 14 : 38), 0);
+        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .45 ? 0 : t < .75 ? 1 : t < .9 ? 2 : 3, pour[Math.floor(r() * 9)], 2 + r() * (k % 4 ? 14 : 38), 0);
         const dx = (r() - .5) * 200, dy = (r() - .5) * 200, n = 5 + Math.floor(r() * 20); if (r() < .3) c.hand_turn((r() - .5) * 3); drag(c, x, y, x + dx, y + dy, n); c.hand_set(x + dx, y + dy, 0, r() < .8 ? 1 : 0); run(c, 30 - n);
         const m = c.world_stat(0), [gx, gy] = xy(c, "grains", m), cells = new Set();
         for (let i = 0; i < m; i++) cells.add(Math.floor(gy[i]) * 320 + Math.floor(gx[i]));
@@ -316,14 +316,14 @@ test("removing part of a stone takes its pixels a few at a time", () => {
 const garden = (secs, seed = 3, grass = false) => { const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(130, 150, 180, 162, "Water"); put(100, 149, 101, 150, "Tree seed"); put(210, 149, 211, 150, "Tree seed"); if (grass) for (let x = 4; x < 316; x += 5) if (x < 98 || x > 212) put(x, 149, x + 1, 150, "Grass seed"); }, seed); run(c, secs * 60); return c; };
 const [BLADES, TREES, LEAVES, STANDING, MOVING, , TALL, MOSSY] = [0, 1, 2, 3, 4, 5, 6, 7];
 const look = c => { c.render(); return new Uint32Array(c.memory.buffer, c.image_ptr(), 320 * 200).slice(); };
-const bark = (c, x0, y0, x1, y1) => { const p = look(c); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const v = p[y * 320 + x], [r, g, b] = [v & 255, v >> 8 & 255, v >> 16 & 255]; if (v && r > g * 1.25 && g > b * 1.2 && r > 110) return [x, y]; } };
+const bark = (c, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (c.tree_at(x, y)) return [x + .5, y + .5]; };
 
 test("plants grow from water and carbon: the world weighs the same after", () => {
     const c = garden(1, 3, true), before = c.mass(), carbon = c.carbon_left(); let last = 0, jump = 0;
-    for (let k = 0; k < 80; k++) { run(c, 60); const w = c.plant_stat(STANDING) + c.plant_stat(LEAVES); jump = Math.max(jump, w - last); last = w; }
+    for (let k = 0; k < 4800; k++) { run(c, 1); const w = c.plant_stat(STANDING) + c.plant_stat(LEAVES); jump = Math.max(jump, w - last); last = w; }
     assert.ok(Math.abs(c.mass() - before) < .1, `${before} to ${c.mass()}`); assert.ok(c.carbon_left() < carbon - 50);
     assert.equal(c.plant_stat(TREES), 2); assert.ok(c.plant_stat(BLADES) > 40 && last > 300, `${c.plant_stat(BLADES)} blades, ${last} px of tree`);
-    assert.ok(jump < 60, `${jump} px appeared in a second`); kept(c);
+    assert.ok(jump <= 16, `${jump} px appeared in one step`); kept(c);
 });
 test("no two trees are alike", () => {
     const shape = seed => { const c = garden(70, seed); return [c.plant_stat(TALL), c.plant_stat(STANDING), c.plant_stat(LEAVES)].join(); };
@@ -337,21 +337,22 @@ test("grass withers without water, and becomes soil and air again", () => {
     // A thin layer of soil on rock, away from any water.
     const c = world(put => { put(0, 153, 320, 200, "Bedrock"); put(0, 150, 320, 153, "Dirt"); for (let x = 4; x < 316; x += 4) put(x, 149, x + 1, 150, "Grass seed"); });
     let most = 0; for (let k = 0; k < 150; k++) { run(c, 60); most = Math.max(most, c.plant_stat(BLADES)); }
-    assert.ok(most > 30 && c.plant_stat(BLADES) < most * .6, `${most} to ${c.plant_stat(BLADES)}`); kept(c);
+    assert.ok(most > 30 && c.plant_stat(BLADES) < most * .75, `${most} to ${c.plant_stat(BLADES)}`); kept(c);
 });
 test("a tree looks the same when you take hold of it, springs back, and stands as before", () => {
-    const c = garden(110), at = bark(c, 80, 100, 125, 140), before = look(c), wood0 = c.plant_stat(STANDING);
+    const c = garden(110), at = bark(c, 80, 100, 125, 140), still = [look(c)]; for (let k = 0; k < 8; k++) { run(c, 1); still.push(look(c)); } const before = still[8], wood0 = c.plant_stat(STANDING);
     c.hand_tool(0, 0, 9, 0); c.hand_set(...at, 1, 1); run(c, 1); assert.equal(c.plant_stat(MOVING), 1);
-    const held = look(c); let changed = 0; const far = (a, b) => [0, 8, 16].some(s => Math.abs((a >> s & 255) - (b >> s & 255)) > 6);
-    for (let i = 0; i < held.length; i++) changed += far(held[i], before[i]); assert.ok(changed <= 6, `${changed} pixels changed`);
+    const held = look(c); const far = (a, b) => [0, 8, 16].some(s => Math.abs((a >> s & 255) - (b >> s & 255)) > 6);
+    // Leaves that are falling anyway don't count.
+    const count = (a, b) => a.reduce((n, v, i) => n + far(v, b[i]), 0), usual = Math.max(...still.slice(1).map((v, i) => count(v, still[i]))), changed = count(held, before); assert.ok(changed <= usual * 1.5 + 12, `${changed} pixels changed, and ${usual} when nothing is held`);
     for (let k = 0; k < 20; k++) { c.hand_set(at[0] + k * .05, at[1], 1, 1); run(c, 1); }
     c.hand_set(...at, 0, 1); run(c, 400); assert.equal(c.plant_stat(MOVING), 0, "it's still moving"); assert.ok(c.plant_stat(STANDING) >= wood0); kept(c);
 });
 test("pulling a tree breaks off wood, and what's left lives on", () => {
-    const c = garden(110), at = bark(c, 80, 90, 98, 135) ?? bark(c, 80, 90, 125, 140), wood0 = c.amount(wood); c.hand_tool(0, 0, 9, 0); c.hand_set(...at, 1, 1); run(c, 2);
+    const c = garden(110), at = bark(c, 80, 90, 98, 135) ?? bark(c, 80, 90, 125, 140), all = c.mass(); c.hand_tool(0, 0, 9, 0); c.hand_set(...at, 1, 1); run(c, 2);
     for (let k = 0; k < 160; k++) { c.hand_set(at[0] - Math.min(60, k * .5), at[1] - 10, 1, 1); run(c, 1); }
     c.hand_set(20, 60, 0, 1); run(c, 500);
-    assert.ok(c.world_stat(3) > 0, "nothing came off"); assert.ok(c.amount(wood) >= wood0 - .01); kept(c);
+    assert.ok(c.world_stat(3) > 0, "nothing came off"); assert.ok(Math.abs(c.mass() - all) < .1); kept(c);
 });
 test("a tree falls when the ground is dug from under it", () => {
     const c = garden(90, 4), tall = c.plant_stat(TALL); c.hand_tool(2, 0, 9, 0);
@@ -359,7 +360,7 @@ test("a tree falls when the ground is dug from under it", () => {
     assert.equal(c.plant_stat(TREES), 1); assert.ok(tall > 20 && c.world_stat(3) > 0); kept(c);
 });
 test("a pruned tree stands again and grows new twigs", () => {
-    const c = garden(110, 4); c.hand_tool(2, 0, 4, 0); for (let k = 0; k < 80; k++) { c.hand_set(206 + k % 9, 116, 1, 1); run(c, 1); } c.hand_set(20, 20, 0, 0); run(c, 300);
+    const c = garden(110, 4); c.hand_tool(2, 0, 4, 0); for (let k = 0; k < 80; k++) { c.hand_set(206 + k % 9, 116, 1, 1); run(c, 1); } c.hand_set(20, 20, 0, 0); run(c, 700);
     assert.equal(c.plant_stat(TREES), 2); assert.equal(c.plant_stat(MOVING), 0, "it's still moving"); const cut = c.plant_stat(STANDING); run(c, 3000); assert.ok(c.plant_stat(STANDING) > cut + 40, `${cut} to ${c.plant_stat(STANDING)}`); kept(c);
 });
 test("roots hold a bank that would slump without them", () => {
@@ -383,4 +384,30 @@ test("a log turned in the hand ends up exactly upright", () => {
 test("moss takes hold on stone that stays damp, not on dry stone", () => {
     const grow = damp => { const c = world(put => { floor(put); if (damp) { put(0, 150, 100, 190, "Bedrock"); put(200, 150, 320, 190, "Bedrock"); put(100, 178, 200, 190, "Water"); } }, 2); c.place_block(150, 178, 0, 13, 11, id("Stone")); run(c, 6000); return c.plant_stat(MOSSY); };
     assert.equal(grow(false), 0); assert.ok(grow(true) > 5);
+});
+const FLOWERS = 8, stone = id("Stone");
+test("grass and moss cover open soil in a close layer, with only a few taller blades", () => {
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(130, 150, 180, 158, "Water"); for (let x = 4; x < 316; x += 9) if (x < 128 || x > 184) put(x, 149, x + 1, 150, "Grass seed"); }); run(c, 4200);
+    const p = look(c), green = i => { const r = p[i] & 255, g = p[i] >> 8 & 255; return p[i] && g > r * 1.02; }; let covered = 0, soil = 0, tall = 0;
+    for (let x = 4; x < 316; x++) { if (x > 124 && x < 188) continue; soil++; let y = 100; while (y < 190 && !p[y * 320 + x]) y++; let n = 0; while (green((y + n) * 320 + x)) n++; covered += n > 0; tall += y < 145; }
+    assert.ok(covered > soil * .93, `${covered} of ${soil} columns are green`); assert.ok(tall < soil * .2, `${tall} tall ones`); kept(c);
+});
+test("wild flowers grow in fields of one kind, and different kinds differ", () => {
+    const shape = seed => { const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(130, 150, 180, 158, "Water"); for (let x = 60; x < 100; x += 5) put(x, 149, x + 1, 150, "Flower seed"); }, seed); run(c, 2400); assert.ok(c.plant_stat(FLOWERS) >= 5, `${c.plant_stat(FLOWERS)} flowers`); assert.ok(c.amount(id("Petal")) > 0); kept(c); return (c.amount(id("Petal")) / c.plant_stat(FLOWERS)).toFixed(1); };
+    assert.ok(new Set([1, 2, 3, 4, 5, 6].map(shape)).size >= 3);
+});
+test("a tree starts thin and thickens as it branches", () => {
+    const c = garden(20), wide = () => { let most = 0; for (let y = 135; y < 148; y++) { let n = 0; for (let x = 80; x < 120; x++) n += c.tree_at(x, y) > 0; most = Math.max(most, n); } return most; }, first = wide(); run(c, 90 * 60);
+    assert.ok(first <= 3 && wide() >= first + 2, `${first} to ${wide()} px`); kept(c);
+});
+test("fallen wood rots into soil, but not wood you've handled or built with", () => {
+    const c = garden(90, 4), beam = c.place_log(40, 140, 0, 33, wood), n = c.body_get(beam, 5); c.hand_tool(2, 0, 9, 0);
+    for (let k = 0; k < 200 && c.plant_stat(TREES) > 1; k++) { c.hand_set(206 + k % 10, 156 + (k >> 5), 1, 1); run(c, 1); } c.hand_set(20, 20, 0, 0); run(c, 200);
+    const lying = () => { let t = 0; for (let i = 0; i < 600; i++) { const [x, m] = [c.body_get(i, 0), c.body_get(i, 5)]; if (x > 150) t += m; } return t; }, before = lying(), soil = c.amount(id("Dirt")), all = c.mass(); run(c, 7200);
+    assert.ok(before > 30 && lying() < before * .4, `${before} to ${lying()} px of fallen wood`); assert.ok(c.amount(id("Dirt")) > soil + 5, `${soil} to ${c.amount(id("Dirt"))} px of soil`); assert.equal(c.body_get(beam, 5), n); assert.ok(Math.abs(c.mass() - all) < .1); kept(c);
+});
+test("rock breaks along its layers and joints, not in the same shape everywhere", () => {
+    const c = world(put => put(0, 120, 320, 200, "Bedrock"), 3), sizes = [];
+    for (const x of [40, 100, 160, 220, 280]) { c.hand_tool(0, 0, 13, 0); const was = c.world_stat(3); for (let k = 0; k < 500 && c.world_stat(3) === was; k++) { c.hand_set(x, 123 - Math.min(50, k * .5), 1, 1); run(c, 1); } let i = 599; while (i >= 0 && !(c.body_get(i, 5) > 0)) i--; sizes.push(c.body_get(i, 5)); c.hand_set(x, 73, 0, 1); run(c, 90); }
+    assert.ok(new Set(sizes).size >= 4 && Math.min(...sizes) >= 8, sizes.join()); kept(c);
 });

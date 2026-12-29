@@ -3,12 +3,47 @@
 // weakest: flaws, old damage, and in wood the direction of the grain. If it gets from one side to
 // another, something comes off. If it doesn't, the damage stays and the next knock goes further.
 #include "zen.h"
+uint32_t rock_seed = 77; // this world's beds
 uint8_t rock_r[CELLS], rock_d[CELLS]; // damage to fixed rock's bonds: to the right, and down
+
+/* What things are made of inside. Nothing breaks like a uniform block: rock parts along its beds and
+ * joints and round its crystals, wood along its fibres, soil between its clods. This says, for any
+ * pixel, which bed, block, crystal or fibre it's part of; the bond between two of the same is
+ * strong, and where they differ it's weak. The same layers give each pixel its shade, so what you
+ * see is where it will break. */
+static inline uint32_t hash3(int a, int b2, uint32_t c) { uint32_t h = (uint32_t)a * 73856093u ^ (uint32_t)b2 * 19349663u ^ c * 83492791u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ h >> 16; }
+static inline float hashf(int a, int b2, uint32_t c) { return (hash3(a, b2, c) & 0xffff) / 65536.f; }
+/** The nearest of a jittered lattice of points: crystals and clods. */
+static uint32_t crystal(float x, float y, float size, uint32_t seed) {
+    int cx = floorf(x / size), cy = floorf(y / size); uint32_t id = 0; float bd = 1e9f;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { uint32_t h = hash3(cx + i, cy + j, seed); float dx = (cx + i + .15f + (h & 255) * (.7f / 255)) * size - x, dy = (cy + j + .15f + ((h >> 8) & 255) * (.7f / 255)) * size - y, e = dx * dx + dy * dy; if (e < bd) { bd = e; id = h; } }
+    return id;
+}
+typedef struct { int bed; uint32_t block, grain; } Fabric;
+static Fabric rock_fabric(float x, float y, uint32_t seed, int stone) {
+    // Beds were laid down level, then tilted and folded; joints cross them, and stop where a bed ends.
+    float tilt = (hashf(1, 0, seed) - .5f) * (stone ? 6.28f : .5f), c = cosf(tilt), s = sinf(tilt), u = x * c + y * s, v = y * c - x * s;
+    v += 2.6f * sinf(u * .043f + hashf(2, 0, seed) * 6.28f) + 1.1f * sinf(u * .13f + hashf(3, 0, seed) * 6.28f) + .5f * sinf(u * .47f);
+    const float thick = stone ? 5.5f : 7; int k = floorf(v / thick); if (v / thick - k < hashf(k, 5, seed) * .7f) k--; // beds of different thickness
+    float w = thick * (1.1f + 1.6f * hashf(k, 6, seed)) * (stone ? 1.3f : 1), lean = (hashf(k, 7, seed) - .5f) * .9f; int j = floorf((u + lean * v + hashf(k, 8, seed) * w + .7f * sinf(v * 1.3f + k)) / w);
+    return (Fabric){ k, hash3(k, j, seed + 9), crystal(x, y, stone ? 3.4f : 4.2f, seed + 11) };
+}
+/** Shade of a pixel of rock, 0 to 255: its bed, a little of its block and crystal, and some speckle. */
+int rock_tone(float x, float y, uint32_t seed, int stone) {
+    Fabric f = rock_fabric(x, y, seed, stone), a = rock_fabric(x, y - 1, seed, stone); float t = 128 + (hashf(f.bed, 21, seed) - .5f) * (stone ? 90 : 130) + ((f.block & 255) / 255.f - .5f) * 34 + ((f.grain >> 16 & 255) / 255.f - .5f) * 30 + (hashf((int)x, (int)y, seed + 5) - .5f) * 26;
+    if (a.bed != f.bed) t -= 34; else if (a.block != f.block || rock_fabric(x - 1, y, seed, stone).block != f.block) t -= 16;
+    return clampi(t, 0, 255);
+}
+/** Soil: dark humus on top, then beds of lighter subsoil, in clods. */
+int soil_tone(int x, int y, int deep) { float v = deep + 2 * sinf(x * .05f) + 1.2f * sinf(x * .17f + 2); int k = floorf(v / 6); return clampi(128 + (v < 5 ? -58 + v * 7 : (hashf(k, 3, 5) - .5f) * 84) + (hashf(x, y, 9) - .5f) * 120 + ((crystal(x, y, 4, 13) & 255) / 255.f - .5f) * 46, 0, 255); }
+/** How well a pixel of soil sits with those around it: weakest at the edge of a clod. */
+float clod(int x, int y) { uint32_t a = crystal(x, y, 5, 17); return a != crystal(x + 1, y, 5, 17) || a != crystal(x, y + 1, 5, 17) ? .55f : 1.25f; }
 
 enum { M = LN + 1, NODES = M * M }; // cracks run along pixel edges, from corner to corner
 static float cost[NODES]; static short from[NODES]; static int heap[NODES * 4], hn;
 static float heapc[NODES * 4];
-static struct { const Lump* l; float tough, splits; uint32_t seed; int hx, hy; float nx, ny, cx, cy, ring; } q;
+enum { FAB_ROCK, FAB_STONE, FAB_WOOD, FAB_BARK }; // wood that grew upright has its fibres upright
+static struct { const Lump* l; int fabric; float tough, splits; uint32_t seed; int hx, hy; float nx, ny, cx, cy, ring; } q;
 
 static inline int px(const Lump* l, int u, int v) { return u >= 0 && v >= 0 && u < LN && v < LN ? l->px[v][u] : l->fixed; }
 static inline int inside(int u, int v) { return u >= 0 && v >= 0 && u < LN && v < LN; }
@@ -17,7 +52,19 @@ static int at_surface(const Lump* l, int x, int y) {
     int n = 0; for (int j = -1; j <= 0; j++) for (int i = -1; i <= 0; i++) n += px(l, x + i, y + j) != 0;
     return n > 0 && n < 4;
 }
-static inline float flaw(int u, int v, int way) { uint32_t h = (uint32_t)(u + q.hx) * 73856093u ^ (uint32_t)(v + q.hy) * 19349663u ^ q.seed * 83492791u ^ way * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return .45f + (h & 1023) * (1.1f / 1023); }
+/** How strong the bond is between a pixel and the one to its right, or below it. */
+static float bond_of(int u, int v, int down) {
+    if (q.fabric >= FAB_WOOD) {
+        // Fibres run along the wood and end at different places, so it breaks in long splinters.
+        int up = q.fabric == FAB_BARK, along = up ? v + q.hy : u + q.hx, row = up ? u + q.hx : v + q.hy, across = up ? down : !down;
+        if (!across) return q.splits * (.55f + .9f * hashf(row, 31, q.seed)) * (.8f + .4f * hashf(along / 3, row, q.seed));
+        const int len = 9; int at = along + (int)(hash3(row, 33, q.seed) % len); return at % len == 0 ? .5f : 1.15f + .4f * hashf(at / len, row, q.seed);
+    }
+    float x = u + q.hx, y = v + q.hy; const int st = q.fabric == FAB_STONE; Fabric a = rock_fabric(x, y, q.seed, st), z = rock_fabric(x + !down, y + down, q.seed, st);
+    float k = .92f + .16f * hashf((int)x * 2 + down, (int)y, q.seed);
+    if (a.bed != z.bed) return k * .2f; if (a.block != z.block) return k * .32f; if (a.grain != z.grain) return k * (.8f + .5f * hashf(a.bed, 41, q.seed));
+    return k * (2 + 1.2f * hashf(a.bed, 41, q.seed)); // some beds are harder than others
+}
 
 /** The bond a crack breaks going from one corner to the next, or 0 if there's none there. */
 static uint8_t* bond_at(Lump* l, int x, int y, int dir, int* u, int* v, int* down) {
@@ -33,7 +80,7 @@ static uint8_t* bond_at(Lump* l, int x, int y, int dir, int* u, int* v, int* dow
 static float takes(Lump* l, int x, int y, int dir, float* aim) {
     int u, v, down; uint8_t* k = bond_at(l, x, y, dir, &u, &v, &down); if (!k) return -1;
     if (*k == 255) { *aim = .02f; return 0; }
-    float c = q.tough * (down ? q.splits : 1) * flaw(u, v, down) * (1 - *k / 255.f * .9f); *aim = c;
+    float c = q.tough * bond_of(u, v, down) * (1 - *k / 255.f * .9f); *aim = c;
     if (q.nx != 0 || q.ny != 0) *aim *= 1 + .7f * (1 - fabsf(down ? q.nx : q.ny));
     if (q.ring > 0) { float dx = x - q.cx, dy = y - q.cy, e = sqrtf(dx * dx + dy * dy); if (e < q.ring) *aim *= 1 + 5 * (1 - e / q.ring); }
     return c;
@@ -92,7 +139,8 @@ static int comes_off(Lump* l, const short* p, int n, int u, int v) {
 }
 
 /** A blow at a point (in the lump's pixels) heading along (nx, ny). Returns 1 if anything changed. */
-int lump_crack(Lump* l, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits) {
+int lump_crack(Lump* l, int fabric, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits) {
+    q.fabric = fabric;
     int sx = -1, sy = 0, changed = 0; float best = 1e9f; // things move on a little during a step, so the nearest corner is where it struck
     for (int j = 0; j <= LN; j++) for (int i = 0; i <= LN; i++) if (at_surface(l, i, j)) { float e = (i - x) * (i - x) + (j - y) * (j - y); if (e < best) { best = e; sx = i; sy = j; } }
     if (sx < 0) return 0;
@@ -135,7 +183,7 @@ static int settle_window(float x, float y) {
             rock[c] = 0; rock_r[c] = rock_d[c] = 0; ground_changed(c % W, c / W); if (c % W == (int)x && c / W == (int)y) mine = 1;
         }
         static uint8_t tone[LN][LN]; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) tone[v][u] = rock_shade[(wy + v) * W + wx + u];
-        int i = size[k] >= CHIP ? body_new(wx + LN / 2, wy + LN / 2, 0, &off, m, 0) : -1; if (i >= 0) { memcpy(b[i].tone, tone, sizeof tone); b[i].toned = 1; } if (i >= 0 && mine) body_wedged(i);
+        int i = size[k] >= CHIP ? body_new(wx + LN / 2, wy + LN / 2, 0, &off, m, 0) : -1; if (i >= 0) { memcpy(b[i].tone, tone, sizeof tone); b[i].toned = 1; b[i].gx = wx; b[i].gy = wy; b[i].bedded = 1; b[i].seed = rock_seed; } if (i >= 0 && mine) body_wedged(i);
         if (i < 0) for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) chip(wx + u + .5f, wy + v + .5f, 0, 0, m);
         if (mine) got = i;
         for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) grains_cell_freed((wy + v) * W + wx + u, 0);
@@ -147,7 +195,7 @@ void rock_hit(float x, float y, float nx, float ny, float energy) {
     float bd = 65; for (int j = -8; j <= 8; j++) for (int i = -8; i <= 8; i++) if (in_world((int)x + i, (int)y + j) && rock[((int)y + j) * W + (int)x + i] && i * i + j * j < bd) { bd = i * i + j * j; c = ((int)y + j) * W + (int)x + i; }
     if (c < 0) return;
     if (own_tree[c]) { tree_knock(c, x, y, nx, ny, energy); return; }
-    if (lump_crack(&win, 77, wx, wy, x - wx, y - wy, nx, ny, energy, mat[rock[c]][P_TOUGH], 1)) settle_window(-1, -1);
+    if (lump_crack(&win, FAB_ROCK, rock_seed, wx, wy, x - wx, y - wy, nx, ny, energy, mat[rock[c]][P_TOUGH], 1)) settle_window(-1, -1);
 }
 
 /* Pulling a piece out of fixed rock: the crack opens around what you hold as you put work in. */
@@ -169,7 +217,7 @@ int rock_grab(float x, float y, float size) {
     }
     if (e < 1 << 20 && e > size * size * .25f) { float l = sqrtf(e), t = (l - fminf(size, 13) * .4f) / l; bx = roundf(bx + (nx - bx) * t); by = roundf(by + (ny - by) * t); }
     window(bx, by); const float R = clampf(size, 4, 13);
-    q.l = &win; q.tough = mat[rock[by * W + bx]][P_TOUGH]; q.splits = 1; q.seed = 77; q.hx = wx; q.hy = wy; q.nx = q.ny = 0; q.cx = bx - wx + .5f; q.cy = by - wy + .5f; q.ring = R;
+    q.l = &win; q.tough = mat[rock[by * W + bx]][P_TOUGH]; q.splits = 1; q.fabric = FAB_ROCK; q.seed = rock_seed; q.hx = wx; q.hy = wy; q.nx = q.ny = 0; q.cx = bx - wx + .5f; q.cy = by - wy + .5f; q.ring = R;
     // Corners on the open surface, about as far away as the piece is to be big.
     int s[NODES], n = 0; float ox = 0, oy = 0;
     for (int i = 0; i < NODES; i++) { float dx = i % M - q.cx, dy = i / M - q.cy, e = sqrtf(dx * dx + dy * dy); if (e > R * .55f && e < R * 1.25f && at_surface(&win, i % M, i / M)) s[n++] = i; }

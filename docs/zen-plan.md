@@ -28,6 +28,7 @@ What that means in practice:
 - Time is sped up: grass takes seconds, rivers take minutes.
 - Growth follows rules about light, water and space, not simulated cells.
 - Leaves and grass shade the ground and weigh something, but loose matter passes through them.
+- What falls from a tree slips past its branches in small jumps, because the grid itself has no depth.
 - Roots and moss are finer than a pixel: they drink, hold and spread, but aren't weighed.
 - Chemistry is limited to what the materials list describes.
 - Glow, shading and sound are not matter, but they are always worked out from the matter's real state.
@@ -102,7 +103,7 @@ The hand is part of the physics: something loose is carried as one rigid piece, 
 
 ## Matter and change
 
-You pour from a few: **water, sand, dirt, gravel, stone, grass seed and tree seed** now; **clay** later. Moss comes by itself where wood and stone stay damp. Everything else grows, or is made by what you do.
+You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed and tree seed** now; **clay** later. Moss comes by itself where soil, wood and stone stay damp. Everything else grows, or is made by what you do.
 
 | What you see | What is really happening |
 |---|---|
@@ -117,13 +118,16 @@ You pour from a few: **water, sand, dirt, gravel, stone, grass seed and tree see
 | Raked sand | Real grains, moved one pixel over into ridges |
 | A plant growing | Water from the soil and carbon from the air become wood and leaf, one pixel at a time |
 | Grass turning to straw | Its roots can't draw any more water from the soil |
-| Leaf litter disappearing | It rots where it's damp: water and carbon go back, and a little stays as soil |
+| Dead leaves and branches turning to soil | They rot, faster where it's damp: water goes back, some carbon too, and most of the rest stays as soil |
+| Rock breaking into slabs and blocks | The crack takes the weakest way, along beds and joints |
 
 ## Trees and building
 
 - **A tree is a real structure.** Standing still, it's fixed wood on the pixel grid, which costs nothing and can't flicker. Pull it, knock it or dig it out and it wakes into wooden segments joined by springy joints, thicker at the base. Bending, snapping and falling all come from that. If it settles back where it was, it's the same pixels again.
 - **It holds its own weight.** It grew carrying it, so only what's extra strains a branch.
 - **No two are alike.** A tree is generated from parameters (branching angles, how strongly it reaches for light, taper, stiffness, leafiness) and a seed, and then grows by rules from where it stands. New kinds are new parameters in `life/index.ts`, not new code.
+- **It grows by a published model:** Pałubicki, Horel, Longay, Runions, Lane, Měch and Prusinkiewicz, [Self-organizing tree models for image synthesis](https://www.algorithmicbotany.org/papers/selforg.sig2009.html) (2009). Each season, light gathered by the leaves flows down the tree and is shared out among the buds. The leading shoot has the advantage when a tree is young and loses it with age. Branches that gather too little light for their size are shed. A branch is as thick as the twigs it feeds need. Nothing says what shape a tree should be.
+- **It has depth.** It grows in three dimensions and you see it from the front. A pixel is still one piece of wood: where branches cross, it belongs to the nearest one and is weighed once. What falls from a crown passes in front of the other branches or behind them.
 - **It grows** segment by segment from water in the soil and carbon in the air, towards light and space. Roots hold soil together.
 - **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet or dry.
 - **Cut or undermined trees** fall because nothing holds them up.
@@ -226,6 +230,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 2b. Things that break
 - [x] Stone, wood and bedrock are real pixels held together by bonds, instead of blocks with a picture on
 - [x] Knocks crack them: the energy of the blow is spent along the weakest way through, and damage adds up
+- [x] Things have insides: tilted beds and joints in bedrock, veins and crystals in stone, fibres in wood, layers and clods in soil. Cracks follow them, and they're the same layers you see
 - [x] Pieces and chips that come off are real matter with their own weight; nothing is lost
 - [x] Wood splits along its grain more easily than across, and snaps with a ragged end
 - [x] Fixed rock can be dragged: it resists, cracks open, then a piece comes away
@@ -236,16 +241,20 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 3. Growing and tending
 - [x] Seeds that need damp soil and light to sprout
 - [x] Grass and moss that spread where it's damp, drink from the soil and wilt without it
+- [x] A close, full layer of turf and moss over the soil, with only a few taller blades
+- [x] Fields of wild flowers that seed themselves: daisy, poppy, lavender, cow parsley, bluebell, buttercup and allium so far
 - [x] Trees generated from parameters, growing segment by segment, no two alike: maple, pine and willow so far
+- [x] Trees that grow as real ones do: every bud competes for light, shaded branches are shed, and shoots, leaves and trunk all start small and thicken
+- [x] Depth: trees grow in three dimensions, with branches towards you and away from you
 - [x] Roots that drink and hold soil together
 - [x] Harvesting by click and drag; pruning, after which a tree buds again
 - [x] Trees bend, snap and fall, and spring back to exactly where they were if nothing broke
 - [x] Rake: draw patterns in sand, and gather fallen leaves
 - [x] Gravel as a material to pour
 - [x] Turning a piece in your hand: scroll while you carry it, 15 degrees a notch
-- [x] Fallen leaves that rot back into soil and air, with the total mass unchanged
+- [x] Everything dead turns back into soil in the end: leaves, straw, petals, twigs and fallen branches, with the total mass unchanged. Wood you've handled or built with stays sound
 - [ ] Trees make their own seeds
-- [ ] Flowers, ferns and water plants
+- [ ] Ferns and water plants
 - [ ] A leaning or loaded tree keeps growing in its new shape; for now it waits until it can stand straight
 
 ### 4. Air and weather

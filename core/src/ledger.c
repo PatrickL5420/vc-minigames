@@ -10,7 +10,7 @@ float rndf(void) { return (rnd() & 0xffffff) / 16777216.f; }
 
 EXPORT void set_seed(uint32_t s) { seed = s ? s : 1; }
 EXPORT void set_mat(int m, int p, float v) { if (m > 0 && m < MAX_MATS && p >= 0 && p < P_COUNT) mat[m][p] = v; if (p == P_KIND && v == KIND_LIQUID) water = m; if (p == P_SILT && v > 0) soil = m; if (p == P_BEND_HZ && v > 0) timber = m;
-    if (p == P_LIFE) switch ((int)v) { case LIFE_GRASS_SEED: grass_seed = m; break; case LIFE_TREE_SEED: tree_seed = m; break; case LIFE_LEAF: leafy = m; break; case LIFE_GRASS: straw = m; break; case LIFE_MOSS: mossy = m; } }
+    if (p == P_LIFE) switch ((int)v) { case LIFE_GRASS_SEED: grass_seed = m; break; case LIFE_TREE_SEED: tree_seed = m; break; case LIFE_LEAF: leafy = m; break; case LIFE_GRASS: straw = m; break; case LIFE_MOSS: mossy = m; break; case LIFE_FLOWER_SEED: flower_seed = m; break; case LIFE_PETAL: petal = m; } }
 
 static uint8_t map[CELLS];
 EXPORT uint8_t* map_ptr(void) { return map; }
@@ -26,13 +26,14 @@ static int filled(int x, int y) { if (x < 0 || x >= W || y >= H) return 1; int k
 /** Starts a world from a picture of materials (map_ptr), one per pixel. */
 EXPORT void world_load(void) {
     world_clear();
-    int level = H;
+    int level = H; rock_seed = rnd() & 0xffff; int top[W]; for (int x = 0; x < W; x++) { top[x] = 0; while (top[x] < H - 1 && !filled(x, top[x])) top[x]++; }
     for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
         int c = y * W + x, m = map[c], k = (int)mat[m][P_KIND];
         if (!m) continue;
-        if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rnd() & 255; poured[m]++; ground_changed(x, y); }
+        if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rock_tone(x, y, rock_seed, 0); poured[m]++; ground_changed(x, y); }
         else if (k == KIND_GRAIN) {
             int i = grain_add(x + .5f, y + .5f, m);
+            if (i >= 0 && m == soil) g.shade[i] = soil_tone(x, y, y - top[x]);
             // Ground that is well supported is already at rest; the rest finds its own slope.
             if (i >= 0 && filled(x - 1, y + 1) && filled(x, y + 1) && filled(x + 1, y + 1)) grain_rest(i);
         }

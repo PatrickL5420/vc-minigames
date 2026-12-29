@@ -5,14 +5,14 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 **Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
 
 - **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
-- **Things grow.** Sow seeds in damp soil and grass spreads; trees grow by their own rules, drink, shed leaves, and can be pruned, harvested or felled.
+- **Things grow.** Sow seeds in damp soil and grass spreads; wild flowers come up in fields; trees grow by a published model of how real ones do, drink, shed leaves, and can be pruned, harvested or felled.
 - **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil slumps.
 
 - **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs water.
 - **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. Wood you put down sticks to the ground or wood it lands on, as one object. Pull hard enough and it breaks.
 - Scroll while you carry something solid to turn it.
 - **Rake:** drag along sand to draw lines in it.
-- **Sand, Dirt, Gravel, Water, Stone:** hold to pour. **Grass seed** and **Tree seed** need damp soil and light. **Remove** takes matter away.
+- **Sand, Dirt, Gravel, Water, Stone:** hold to pour. **Grass seed**, **Flower seed** and **Tree seed** need damp soil and light. **Remove** takes matter away.
 - It stops completely while hidden, closed or when Discord isn't the window in use.
 
 ## Use it

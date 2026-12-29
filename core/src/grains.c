@@ -39,7 +39,7 @@ static int slips(int i, int x, int y, int d) {
 }
 /** Damp ground can stand as a small cliff, up to a height set by how well it holds together. */
 static int stands(int i, int x, int y, int d) {
-    int tall = bond(i) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i), n = 1;
+    int tall = bond(i) * (g.mat[i] == soil ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i), n = 1;
     if (tall < 2 || fabsf(g.vx[i]) > 20 || empty(x, y + 1)) return 0;
     // A thin sliver has nothing behind it to lean on.
     int thick = 1; while (thick < 8 && !empty(x - thick * d, y)) thick++;
@@ -171,7 +171,7 @@ static float hit(int i, int x, int y, float v, int vertical) {
 }
 
 /** What's left of a speed once it has broken the material's hold on a grain. */
-static float break_away(int i, float speed) { float c = mat[g.mat[i]][P_COHESION] + 50 * bond(i) + 30 * mud(i) + 60 * rooted(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
+static float break_away(int i, float speed) { float c = (mat[g.mat[i]][P_COHESION] + 50 * bond(i)) * (g.mat[i] == soil ? clod(g.x[i], g.y[i]) : 1) + 30 * mud(i) + 60 * rooted(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
 
 /** A grain landing on other grains at speed v. Two round things meet at an angle that depends on
  * how far off centre they are, and on a bed of grains that's down to chance. Along the line

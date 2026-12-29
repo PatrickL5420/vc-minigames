@@ -35,7 +35,7 @@ float rndf(void); // 0..1
 
 // ledger.c: the only place matter is made or destroyed.
 extern double poured[MAX_MATS], removed[MAX_MATS];
-enum { LIFE_NONE, LIFE_GRASS_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS }; // the parts plants need, by material
+enum { LIFE_NONE, LIFE_GRASS_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_FLOWER_SEED, LIFE_PETAL }; // the parts plants need, by material
 extern int water, soil; // the material that soaks in, and the one that clouds water
 void world_clear(void);
 
@@ -106,7 +106,11 @@ enum { LN = 32, CHIP = 8 }; // a lump's size; anything smaller than CHIP pixels 
 typedef struct { uint8_t px[LN][LN], r[LN][LN], d[LN][LN], fixed; } Lump; // filled; damage to the bond on the right, and below (255 is broken); whether the rock goes on outside
 extern uint8_t rock_r[CELLS], rock_d[CELLS];
 int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
-int lump_crack(Lump* l, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits);
+extern uint32_t rock_seed;
+int rock_tone(float x, float y, uint32_t seed, int stone);
+int soil_tone(int x, int y, int deep);
+float clod(int x, int y);
+int lump_crack(Lump* l, int fabric, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits);
 void rock_hit(float x, float y, float nx, float ny, float energy);
 int rock_grab(float x, float y, float size);
 int rock_drag(float x, float y);
@@ -131,11 +135,14 @@ typedef struct {
     int ends;                      // which ends are joined to the next piece: 1 left, 2 right
     float sticky;                  // seconds left in which it sticks to what it settles on
     int slow;                      // steps it has been nearly still
-    uint8_t mat, used, seed, awake, held, shown, drawn, wedged, level, lined;
+    uint32_t seed; int gx, gy;     // which pattern of layers it has, and where in it the piece was
+    uint8_t bedded, grown;         // cut from bedrock; grew upright
+    uint8_t mat, used, awake, held, shown, drawn, wedged, level, lined;
     float damp[LN][LN];            // how damp each pixel of it is
     float moss[LN][LN];
     uint8_t rooted;                // the foot of a tree: the ground is around it, not under it
     uint8_t toned, tone[LN][LN];   // the shade each pixel had when it was part of something fixed
+    uint8_t lying; float rot;      // fallen wood nobody has picked up, and how far it has rotted
     int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still
     int leaves; uint8_t leaf[LN][LN], leaf_tone[LN][LN], leaf_dry[LN][LN];
 } Body;
@@ -147,6 +154,7 @@ int log_add(float x, float y, float angle, float len, int m);
 int body_new(float ox, float oy, float angle, const Lump* k, int m, int group);
 void body_wedged(int i); // it was cut out of rock: lets it slide out of its own hole
 void body_gnaw(int i, float x, float y, float r, int most);
+void body_crumble(int i, int most); // pixels at its surface come loose
 float body_cover(const Body* o, float x, float y);
 void chip(float x, float y, float vx, float vy, int m); // a loose pixel, put into the world when there's room
 double chips_waiting(int m);
@@ -185,7 +193,7 @@ int limb_root(int i, float x, float y, float strength, float thick);
 int limbs(int i, int* out, int* ground); // everything that's still one tree with a piece
 
 // plants.c
-extern int timber, leafy, straw, grass_seed, tree_seed, mossy;
+extern int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, petal;
 extern uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS]; // leaves and grass: they're in the way of light, but not of matter
 extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
 extern float rock_moss[CELLS];

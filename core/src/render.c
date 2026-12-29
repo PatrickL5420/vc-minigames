@@ -31,7 +31,7 @@ EXPORT void render(void) {
         if (x && x < W - 1 && y && y < H - 1) k *= cracked(rock[c + 1] ? rock_r[c] : 0, rock[c + W] ? rock_d[c] : 0, rock[c - 1] ? rock_r[c - 1] : 0, rock[c - W] ? rock_d[c - W] : 0);
         img[c] = mossed(shade(rock[c], k), rock_moss[c], rock_shade[c], 1.1f); damp[c] = rock_damp[c];
     }
-    for (int i = 0; i < g.n; i++) { int c = g.cell[i], m = g.mat[i]; img[c] = m == leafy || m == straw ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i])); if (root_at[c] && root_at[c] != 255) img[c] = mix(img[c], shade(timber, .8f), .38f); damp[g.cell[i]] = clampf(grain_full(i) * 1.15f, 0, 1); }
+    for (int i = 0; i < g.n; i++) { int c = g.cell[i], m = g.mat[i]; img[c] = m == leafy || m == straw || m == petal ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i])); if (m == timber && g.spare[i] > 0) img[c] = mix(img[c], shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) img[c] = mossed(img[c], g.spare[i], g.shade[i], 1); if (root_at[c] && root_at[c] != 255) img[c] = mix(img[c], shade(timber, .8f), .38f); damp[g.cell[i]] = clampf(grain_full(i) * 1.15f, 0, 1); }
     // Solids: the pattern belongs to the piece and turns with it.
     for (int i = 0; i < body_top; i++) if (b[i].used) {
         Body* o = &b[i]; const Lump* l = &o->k; float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0, u, v;
@@ -50,15 +50,15 @@ EXPORT void render(void) {
                 k = vary(o->mat, o->tone[v][u]) * (1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
             } else k *= 1 + .28f * clampf(up, -1, 1);
             k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
-            img[y * W + x] = mossed(shade(o->mat, k), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f); damp[y * W + x] = o->damp[v][u];
+            img[y * W + x] = mossed(o->rot > 0 ? mix(shade(o->mat, k), shade(soil, k), clampf(o->rot * .5f, 0, .5f)) : shade(o->mat, k), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f); damp[y * W + x] = o->damp[v][u];
         }
     }
     // Leaves and grass, behind anything solid.
-    for (int c = 0; c < CELLS; c++) if (veg[c] && !img[c]) img[c] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f);
+    for (int c = 0; c < CELLS; c++) if (veg[c] && (!img[c] || (veg[c] != leafy && g_head[c] >= 0 && g.mat[g_head[c]] != soil) || (own_tree[c] && rock[c]))) img[c] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f);
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) {
         const Body* o = &b[i]; int e = 24, u, v;
         for (int y = clampi(o->dy - e, 0, H - 1); y <= clampi(o->dy + e, 0, H - 1); y++) for (int x = clampi(o->dx - e, 0, W - 1); x <= clampi(o->dx + e, 0, W - 1); x++) {
-            if (img[y * W + x]) continue; float dx = x + .5f - o->dx, dy = y + .5f - o->dy; u = floorf(dx * o->dc + dy * o->ds + LN / 2 + .002f); v = floorf(-dx * o->ds + dy * o->dc + LN / 2 + .002f);
+            int at = body_at[y * W + x]; if (img[y * W + x] && !(at && (at == i + 1 || (o->tree && b[at - 1].tree == o->tree)))) continue; float dx = x + .5f - o->dx, dy = y + .5f - o->dy; u = floorf(dx * o->dc + dy * o->ds + LN / 2 + .002f); v = floorf(-dx * o->ds + dy * o->dc + LN / 2 + .002f);
             if (u >= 0 && v >= 0 && u < LN && v < LN && o->leaf[v][u]) img[y * W + x] = plant_shade(leafy, o->leaf_tone[v][u], o->leaf_dry[v][u] / 255.f);
         }
     }

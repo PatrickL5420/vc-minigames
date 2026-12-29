@@ -42,9 +42,11 @@ function valley(p: Painter) {
         }
     }
     // Something to start with: seeds, which grow while you watch.
-    for (let x = 4; x < WIDTH - 4; x++) if (Math.abs(x - middle) / wide > 1.3 && p.random() < .3) p.sow(x, "Grass seed");
     p.sow(Math.max(58, Math.round(middle - wide * 1.42)), "Tree seed"); // clear of the log
     p.sow(Math.round(middle + wide * 1.75), "Tree seed");
+    for (let x = 4; x < WIDTH - 4; x++) if (Math.abs(x - middle) / wide > 1.3 && p.random() < .7) p.sow(x, "Grass seed");
+    const patch = middle + (p.random() < .5 ? -1 : 1) * wide * 1.6;
+    for (let k = 0; k < 9; k++) p.sow(Math.round(patch + (p.random() - .5) * 44), "Flower seed");
     p.log(middle - 10, level - 8, .05, 44);
     p.log(28, 92, -.1, 44);
     p.stone(middle + wide + 26, 96, .4, 6, 5);
@@ -64,12 +66,12 @@ export const worlds: Record<string, { name: string; paint(p: Painter): void; }> 
 export function paintWorld(name: string, seed: number, map: Uint8Array, load: () => void, solids: Pick<Painter, "log" | "stone">) {
     let s = seed >>> 0 || 1;
     const random = () => { s = Math.imul(s ^ s >>> 15, s | 1); s ^= s + Math.imul(s ^ s >>> 7, s | 61); s = s + 0x6d2b79f5 >>> 0; return ((s ^ s >>> 14) >>> 0) / 4294967296; };
-    const later: (() => void)[] = [];
+    const later: (() => void)[] = [], seeds = new Set(["Grass seed", "Flower seed", "Tree seed"].map(n => byName(n).id)); // one to a spot
     map.fill(0);
     (worlds[name] ?? worlds.valley).paint({
         random,
         set: (x, y, m) => { map[y * WIDTH + x] = m ? byName(m).id : 0; },
-        sow: (x, seed) => { if (x < 0 || x >= WIDTH) return; let y = 0; while (y < HEIGHT && !map[y * WIDTH + x]) y++; if (y > 0 && y < HEIGHT) map[(y - 1) * WIDTH + x] = byName(seed).id; },
+        sow: (x, seed) => { if (x < 0 || x >= WIDTH) return; let y = 0; while (y < HEIGHT && !map[y * WIDTH + x]) y++; if (y > 0 && y < HEIGHT && !seeds.has(map[y * WIDTH + x])) map[(y - 1) * WIDTH + x] = byName(seed).id; },
         log: (...a) => later.push(() => solids.log(...a)),
         stone: (...a) => later.push(() => solids.stone(...a))
     });

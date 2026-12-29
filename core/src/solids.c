@@ -23,7 +23,7 @@ static Link links[MAX_JOINTS];
 static int link_top;
 
 /* The ground, as Box2D sees it: rebuilt in 16 px blocks where it changed near a solid. */
-enum { GROUND = 2 };
+enum { GROUND = 2, TREES = 4 }; // a branch that falls from a tree falls in front of it or behind it, so it ignores standing trees
 enum { BL = 16, BW = W / BL, BH = (H + BL - 1) / BL };
 static b2BodyId block[BW * BH];
 static uint8_t block_made[BW * BH], block_dirty[BW * BH];
@@ -60,17 +60,17 @@ static void build_block(int k) {
     if (block_made[k]) { b2DestroyBody(block[k]); block_made[k] = 0; }
     block_dirty[k] = 0;
     uint8_t s[BL][BL]; int any = 0, X = (k % BW) * BL, Y = (k / BW) * BL;
-    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = in && (rock[(Y + y) * W + X + x] || (resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x])); any |= s[y][x]; }
+    for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) { int in = in_world(X + x, Y + y); s[y][x] = in && ((rock[(Y + y) * W + X + x] ? 1 + (own_tree[(Y + y) * W + X + x] != 0) : 0) || (resting[(Y + y) * W + X + x] && !on_solid[(Y + y) * W + X + x])); any |= s[y][x]; }
     if (!any) return;
     b2BodyDef bd = b2DefaultBodyDef(); block[k] = b2CreateBody(world, &bd); block_made[k] = 1;
     b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = .7f; sd.filter.categoryBits = GROUND;
     // Fewest boxes: grow each one right, then down.
     for (int y = 0; y < BL; y++) for (int x = 0; x < BL; x++) if (s[y][x]) {
         int w = 1, h = 1;
-        while (x + w < BL && s[y][x + w]) w++;
-        for (; y + h < BL; h++) { int ok = 1; for (int i = 0; i < w; i++) if (!s[y + h][x + i]) { ok = 0; break; } if (!ok) break; }
+        const uint8_t kind = s[y][x]; while (x + w < BL && s[y][x + w] == kind) w++;
+        for (; y + h < BL; h++) { int ok = 1; for (int i = 0; i < w; i++) if (s[y + h][x + i] != kind) { ok = 0; break; } if (!ok) break; }
         for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) s[y + j][x + i] = 0;
-        b2Polygon p = b2MakeOffsetBox(w * .5f * M_PER_PX, h * .5f * M_PER_PX, (b2Vec2){ (X + x + w * .5f) * M_PER_PX, (Y + y + h * .5f) * M_PER_PX }, b2Rot_identity);
+        b2Polygon p = b2MakeOffsetBox(w * .5f * M_PER_PX, h * .5f * M_PER_PX, (b2Vec2){ (X + x + w * .5f) * M_PER_PX, (Y + y + h * .5f) * M_PER_PX }, b2Rot_identity); sd.filter.categoryBits = kind == 2 ? TREES : GROUND;
         b2CreatePolygonShape(block[k], &sd, &p);
     }
 }
@@ -99,7 +99,8 @@ static void reshape(int i) {
     b2ShapeDef sd = b2DefaultShapeDef(); sd.material.friction = mat[o->mat][P_FRICTION]; sd.material.restitution = .05f; sd.enableHitEvents = true;
     // Pieces of the same log overlap as it bends, so they don't collide with each other.
     if (o->group) sd.filter.groupIndex = -o->group;
-    if (o->wedged || o->rooted) sd.filter.maskBits = ~(uint64_t)GROUND;
+    if (o->wedged || o->rooted) sd.filter.maskBits = ~(uint64_t)(GROUND | TREES); else if (o->lying || o->tree) sd.filter.maskBits = ~(uint64_t)TREES;
+    if (o->tree) sd.filter.categoryBits = TREES;
     b2Vec2 pts[8]; int np = 0; for (int q = 0; q < 8; q++) { int dup = 0; for (int z = 0; z < np; z++) dup |= fabsf(pts[z].x - far_[q].x) + fabsf(pts[z].y - far_[q].y) < .01f; if (!dup) pts[np++] = far_[q]; }
     b2Hull hull = { 0 }; if (np >= 3) hull = b2ComputeHull(pts, np);
     float area = 0; for (int q = 0; q < hull.count; q++) { b2Vec2 a = hull.points[q], c = hull.points[(q + 1) % hull.count]; area += (a.x * c.y - a.y * c.x) * .5f; }
@@ -151,6 +152,7 @@ int body_add(float x, float y, float angle, float hw, float hh, int m, int group
     float bx = u0 + w * .5f - LN / 2, by = v0 + h * .5f - LN / 2, c = cosf(angle), s = sinf(angle);
     int i = body_new(x - bx * c + by * s, y - bx * s - by * c, angle, &k, m, group);
     if (i >= 0) poured[m] += b[i].n;
+    if (i >= 0 && !wood) { Body* o = &b[i]; o->toned = 1; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) o->tone[v][u] = rock_tone(u, v, o->seed, 1); }
     return i;
 }
 
@@ -292,7 +294,7 @@ static void come_apart(int i) {
         for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
         if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
         if (to[k] >= 0) {
-            Body* z = &b[to[k]]; z->seed = o->seed; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned;
+            Body* z = &b[to[k]]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->sticky = 0; memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
             if (o->leaves) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (o->leaf[y][x]) { // leaves go with the nearest wood
                 int in = 0; float bd = 1e9f; for (int j = 0; j < LN; j++) for (int q = 0; q < LN; q++) if (part[j][q]) { float e = (q - x) * (q - x) + (j - y) * (j - y); if (e < bd) { bd = e; in = part[j][q]; } }
                 if (in == k) { z->leaf[y][x] = 1; z->leaf_tone[y][x] = o->leaf_tone[y][x]; z->leaf_dry[y][x] = o->leaf_dry[y][x]; z->leaves++; o->leaf[y][x] = 0; o->leaves--; }
@@ -336,6 +338,16 @@ void body_gnaw(int i, float x, float y, float r, int most) {
     if (took) come_apart(i);
 }
 
+void body_crumble(int i, int most) {
+    Body* o = &b[i]; int took = 0;
+    for (int q = 0; q < 200 && took < most; q++) {
+        int u = rnd() % LN, v = rnd() % LN; if (!o->k.px[v][u]) continue;
+        if (u && v && u < LN - 1 && v < LN - 1 && o->k.px[v][u - 1] && o->k.px[v][u + 1] && o->k.px[v - 1][u] && o->k.px[v + 1][u]) continue;
+        float lx = u + .5f - LN / 2, ly = v + .5f - LN / 2; o->k.px[v][u] = 0; took++; chip(o->ox + lx * o->c - ly * o->s, o->oy + lx * o->s + ly * o->c, 0, 0, o->mat);
+    }
+    if (took) come_apart(i);
+}
+
 /** Knocks: what two things hit each other with goes into cracks, if there's enough of it. */
 static void knocks(void) {
     b2ContactEvents ev = b2World_GetContactEvents(world); enum { MOST = 24 };
@@ -359,7 +371,7 @@ static void knocks(void) {
         Body* o = &b[i]; if (!o->used) continue;
         const float tough = mat[o->mat][P_TOUGH], e = hit[q].e - 2.5f * tough * mat[o->mat][P_SPLITS]; if (e <= 0) continue; // the first part of a blow only makes it ring
         float dx = x - o->ox, dy = y - o->oy;
-        if (lump_crack(&o->k, o->seed, 0, 0, dx * o->c + dy * o->s + LN / 2, -dx * o->s + dy * o->c + LN / 2, nx * o->c + ny * o->s, -nx * o->s + ny * o->c, e, tough, mat[o->mat][P_SPLITS])) come_apart(i);
+        if (lump_crack(&o->k, mat[o->mat][P_BEND_HZ] > 0 ? 2 + o->grown : !o->bedded, o->seed, o->gx, o->gy, dx * o->c + dy * o->s + LN / 2, -dx * o->s + dy * o->c + LN / 2, nx * o->c + ny * o->s, -nx * o->s + ny * o->c, e, tough, mat[o->mat][P_SPLITS])) come_apart(i);
     }
 }
 
