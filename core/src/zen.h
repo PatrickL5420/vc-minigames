@@ -262,6 +262,8 @@ float air_warm(int c); float air_room(int c);
 float* air_due(int x);
 double air_water(void); // all the water in it
 void air_step(void);
+void ice_clear(void); void ice_step(float dt, float much, float high); double ice_water(void); // ice.c
+void sky_wind(float x, float y, float* a, float* e); float sky_damp(float x, float y); float sky_cloud(float x, float y); void sky_take(float x, float y, float m); void sky_give(float x, float y, float m); float sky_floor(void); // air.c
 void rain_clear(void); void rain_step(void); double rain_water(void); float rain_size(void); int rain_drop(float x, float y, float mass); // rain.c
 void tree_weigh(int c, float fx, float fy); // pushes on the branch whose leaf is at c
 const float* air_shade(float sx, float sy); // sunlight that gets past the clouds

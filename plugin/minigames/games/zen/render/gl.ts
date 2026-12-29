@@ -130,6 +130,16 @@ void main() { vec2 p = floor(drop.xy) + vec2(gl_VertexID & 1, (gl_VertexID >> 1)
 const RAIN_F = `#version 300 es
 precision mediump float; flat in float clear; uniform vec3 shine; out vec4 color; void main() { color = vec4(shine, clear); }`;
 
+// High streaks: soft strands, lit like the clouds, on the pixel grid and in a few steps.
+const ICE_V = `#version 300 es
+layout(location = 0) in vec4 ends; layout(location = 1) in vec4 sides; layout(location = 2) in vec2 thick; out float across; out float dense;
+void main() { bool far = (gl_VertexID >> 1) == 1; across = float(gl_VertexID & 1) * 2. - 1.; dense = far ? thick.y : thick.x; vec2 p = far ? ends.zw + sides.zw * across : ends.xy + sides.xy * across;
+    gl_Position = vec4(p.x / ${WIDTH / 2}. - 1., 1. - p.y / ${HEIGHT / 2}., 0, 1); }`;
+const ICE_F = `#version 300 es
+precision highp float; in float across; in float dense; uniform vec3 shine; out vec4 color;
+void main() { float e = 1. - across * across; ivec2 g = ivec2(gl_FragCoord.xy) & 3; int q = g.x ^ g.y; float dots = (float(((q & 1) << 3) | ((g.y & 1) << 2) | (q & 2) | (g.y >> 1)) + .5) / 16. - .5;
+    color = vec4(shine, clamp(floor(dense * e * 60. + .5 + dots * .7) / 60., 0., 1.)); }`;
+
 export interface HandLook { x: number; y: number; radius: number; down: boolean; marks: [x: number, y: number, shown: number][]; caught: number; shears: boolean; }
 
 export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
@@ -148,7 +158,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
         gl.linkProgram(program);
         return program;
     };
-    const falling = make(RAIN_V, RAIN_F), shine = gl.getUniformLocation(falling, "shine"), program = make(VERTEX, FRAGMENT);
+    const falling = make(RAIN_V, RAIN_F), shine = gl.getUniformLocation(falling, "shine"), strands = make(ICE_V, ICE_F), white = gl.getUniformLocation(strands, "shine"), program = make(VERTEX, FRAGMENT);
     gl.useProgram(program);
 
     const at = (name: string) => gl.getUniformLocation(program, name);
@@ -171,10 +181,12 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     for (const [name, material] of [["water", "Water"], ["soil", "Dirt"]]) gl.uniform3fv(at(name), byName(material).color.map(c => c / 255));
     const disc = at("disc"), sunColour = at("sun"), hand = at("hand"), down = at("down"), shimmer = at("shimmer"), caught = at("caught"), shears = at("shears"), marks = at("marks"), spots = new Float32Array(15);
     const drops = gl.createVertexArray(), dropData = gl.createBuffer(); gl.bindVertexArray(drops); gl.bindBuffer(gl.ARRAY_BUFFER, dropData); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1);
+    const lines = gl.createVertexArray(), lineData = gl.createBuffer(); gl.bindVertexArray(lines); gl.bindBuffer(gl.ARRAY_BUFFER, lineData);
+    [4, 4, 2].forEach((n, k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, 40, k * 16); gl.vertexAttribDivisor(k, 1); });
     const plain = gl.createVertexArray(), clouds = createClouds(gl, 3); // on units 3 to 8; 4 is the air as the core gives it
 
     return {
-        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, sky: () => Sky, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);
             gl.bindVertexArray(plain);
@@ -196,6 +208,11 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.uniform3fv(marks, spots);
             gl.uniform1f(shimmer, calm ? 0 : 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (ice.length) {
+                gl.useProgram(strands); gl.bindVertexArray(lines); gl.bindBuffer(gl.ARRAY_BUFFER, lineData); gl.bufferData(gl.ARRAY_BUFFER, ice, gl.STREAM_DRAW);
+                const [r, g, b] = [0, 1, 2].map(k => Math.min(Math.pow(sun[8 + k] * .8 + sun[11 + k] * .35, 1 / 2.2), .97)); gl.uniform3f(white, r, g, b);
+                gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ice.length / 10); gl.disable(gl.BLEND);
+            }
             if (rain.length) {
                 const day = sun[5]; gl.useProgram(falling); gl.bindVertexArray(drops); gl.bindBuffer(gl.ARRAY_BUFFER, dropData); gl.bufferData(gl.ARRAY_BUFFER, rain, gl.STREAM_DRAW);
                 gl.uniform3f(shine, .22 + .52 * day + .12 * sun[2], .27 + .56 * day + .08 * sun[3], .38 + .54 * day + .05 * sun[4]);

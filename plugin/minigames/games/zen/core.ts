@@ -33,6 +33,8 @@ interface Exports {
     puffs_ptr(): number;
     sky_step(): void;
     sky_get(k: number): number;
+    ice_draw(): number;
+    ice_ptr(): number;
     rain_draw(): number;
     rain_ptr(): number;
     hand_set(x: number, y: number, down: number, inside: number): void;
@@ -59,13 +61,13 @@ export async function unpack(packed: string) {
 
 /** How many pixels across a box of air is. */
 export const AIR = 4;
-const PUFFS = 2400, DROPS = 1600;
+const PUFFS = 2400, DROPS = 1600, STRANDS = 90 * 26;
 
 const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4, wire: 5, strip: 6 };
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -101,10 +103,14 @@ export class Core {
             sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2),
             air: new Uint8Array(x.memory.buffer, x.mist_ptr(), WIDTH * HEIGHT / AIR / AIR * 4),
             puffs: new Float32Array(x.memory.buffer, x.puffs_ptr(), PUFFS * 6),
-            rain: new Float32Array(x.memory.buffer, x.rain_ptr(), DROPS * 4)
+            rain: new Float32Array(x.memory.buffer, x.rain_ptr(), DROPS * 4),
+            ice: new Float32Array(x.memory.buffer, x.ice_ptr(), STRANDS * 10)
         };
         return this.views;
     }
+
+    /** Pieces of the high streaks: two ends, how far each spreads to the side, and how thick each is. */
+    ice() { return this.views!.ice.subarray(0, this.x.ice_draw() * 10); }
 
     /** Raindrops: x, y, length and how clear to see. */
     rain() { return this.views!.rain.subarray(0, this.x.rain_draw() * 4); }

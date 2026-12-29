@@ -455,8 +455,12 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] To agree: how many clouds there are, and how dark their shadows are
 - [x] Calmer: the sky runs on its own slow time, so clouds keep their shape as they drift, and grow and fade gently
 - [x] Flat sheets and rows of small clouds, higher up than the puffy ones. Only damp air drifts in, never cloud. The layer loses heat to the clear sky, which condenses it into a thin sheet; waves passing along it lift and lower the air, so cloud forms on each crest and clears in each trough
-- [ ] Next: streaks, lenses and breaking waves, all kept small like the others. These too must condense from damp air that's lifted or cooled, never be drawn from a formula
-- [ ] To agree: how often sheets and rows come, and whether they should also come by night
+- [x] Streaks, lenses and breaking waves, small and high up, from the same damp layer. Steady air like this makes few puffy clouds, so the sky stays uncluttered
+  - Streaks: crystals grow in small heads of cloud and fall into slower wind, and dry air takes them back. The water leaves the head and returns to the air. 90 strands follow the crystals, not each crystal
+  - Lenses: the wind bobs up and down behind the garden's highest hill. The lenses stand still while the air streams through them
+  - Breaking waves: a faster wind slides over a slower one, and the air rolls up by itself. Nothing sets their shape
+- [x] The damp layer rides the wind there really is, so high clouds no longer slip off their own damp air
+- [ ] To agree: how often each high shape comes, and whether they should also come by night
 - [x] The study's clouds in the garden's air. They still look right on 4 px boxes, which cost about a sixth of 2 px ones
   - Small random eddies stir the air inside a cloud. They stand in for tumbling towards and away from you, which a flat sky can't have, and without them clouds become smoke rings and mushrooms
   - Clouds start at one level and build upwards. That takes a broad, gentle rise of damp air under them ([how wide that is matters most](https://www.pnnl.gov/publications/role-subcloud-mesoscale-convergence-sculpting-convective-updraft-width-and-depth)), damp air just above the base, and drier air higher up that wears away the tops and sides
