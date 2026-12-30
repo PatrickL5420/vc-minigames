@@ -101,7 +101,7 @@ typedef struct {
 extern Drops d;
 extern float liq_u[GN], liq_v[GN], liq_fill[GN];   // velocity on faces, how full each cell is
 extern float liq_fx[GN], liq_fy[GN];               // velocity to add to a cell (pushes from others)
-int drop_new(float x, float y, int m);
+int drop_new(float x, float y, int m); void stream_clear(void), stream_step(void);
 void drop_drop(int i);
 int drop_add(float x, float y, int m);
 int drops_near(float x, float y, int r, int* out, int most);
@@ -194,6 +194,7 @@ static inline int body_px(const Body* o, float lx, float ly, int* u, int* v) { *
 void solids_step(void);
 
 // soak.c: water in the ground, soil in the water, and moisture in the air.
+extern int hurry; // set while a new garden grows in: see garden_grow
 extern double vapour; // given off into the air, but not by whom
 void soak_step(void);
 float soak_in(int x, float px); // water that settles on the ground in a column; returns how much

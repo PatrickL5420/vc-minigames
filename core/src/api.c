@@ -2,7 +2,7 @@
 #include "zen.h"
 /** Where nothing else moves, the sky still does. */
 EXPORT void sky_step(void) { sun_step(); air_step(); }
-EXPORT void world_step(void) { sun_step(); hand_step(); air_step(); liquid_step(); ripple_step(); froth_step(); grains_step(); solids_step(); soak_step(); damp_step(); age_step(); plants_step(); visitors_step(); }
+EXPORT void world_step(void) { sun_step(); hand_step(); air_step(); stream_step(); liquid_step(); ripple_step(); froth_step(); grains_step(); solids_step(); soak_step(); damp_step(); age_step(); plants_step(); visitors_step(); }
 EXPORT int world_stat(int k) { switch (k) { case 0: return g.n; case 1: return awake_grains; case 2: return d.n; case 3: { int n = 0; for (int i = 0; i < body_top; i++) n += b[i].used; return n; } case 4: { int n = 0; for (int i = 0; i < body_top; i++) n += b[i].used && b[i].awake; return n; } } return 0; }
 // Putting solids into a new world, and looking at what is there.
 EXPORT int place_log(float x, float y, float a, float len, int m) { int i = log_add(x, y, a, len, m); solids_raster(); return i; }
@@ -16,3 +16,5 @@ EXPORT float* drops_y(void) { return d.y; }
 EXPORT float* drops_silt(void) { return d.silt; }
 /** Average speed of the liquid, px/s. */
 EXPORT float liquid_speed(void) { float e = 0; for (int i = 0; i < d.n; i++) e += d.vx[i] * d.vx[i] + d.vy[i] * d.vy[i]; return d.n ? sqrtf(e / d.n) : 0; }
+/** A log that has lain there for a good while: soft, and sinking in. */
+EXPORT int place_old(float x, float y, float a, float len, int m, float rot) { const int i = place_log(x, y, a, len, m); if (i >= 0) for (int k = 0; k < body_top; k++) if (b[k].used && b[k].group == b[i].group) { b[k].lying = 1; b[k].rot = rot; } return i; }

@@ -53,6 +53,21 @@
     touch-action: none;
 }
 
+.mgames-zen-canvas.mgames-growing {
+    opacity: .25;
+    transition: opacity .3s;
+}
+
+.mgames-wait {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: rgb(255 255 255 / 75%);
+    line-height: 18px;
+    pointer-events: none;
+}
+
 .mgames-paused {
     position: absolute;
     inset: 0;
@@ -64,6 +79,7 @@
     pointer-events: none;
 }
 
+.mgames-wait[hidden],
 .mgames-paused[hidden],
 .mgames-choice[hidden] {
     display: none;

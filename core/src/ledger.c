@@ -16,7 +16,7 @@ static uint8_t map[CELLS];
 EXPORT uint8_t* map_ptr(void) { return map; }
 
 void world_clear(void) {
-    grains_clear(); liquid_clear(); froth_clear(); ripple_clear(); solids_clear(); hand_clear(); plants_clear(); air_clear();
+    stream_clear(); grains_clear(); liquid_clear(); froth_clear(); ripple_clear(); solids_clear(); hand_clear(); plants_clear(); air_clear();
     memset(rock, 0, sizeof rock); memset(rock_r, 0, sizeof rock_r); memset(rock_d, 0, sizeof rock_d); memset(resting, 0, sizeof resting);
     memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed); food_loose = food_in = food_out = 0;
 }

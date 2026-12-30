@@ -40,10 +40,17 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     let running = false, weather = false, days = true, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 1, exact = false;
     let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
 
+    // A new garden takes a second or two to grow in.
+    const growing = doc.createElement("div");
+    growing.className = "mgames-wait";
+    growing.textContent = "Growing a garden…";
+    growing.setAttribute("role", "status");
+    const wait = () => { growing.hidden = false; canvas.classList.add("mgames-growing"); };
+
     function hear(m: FromEngine) {
         if (dead) return;
         switch (m.type) {
-            case "ready": options.onReady?.(); break;
+            case "ready": growing.hidden = true; canvas.classList.remove("mgames-growing"); options.onReady?.(); break;
             case "failed": if (threaded) begin(false); else options.onFail?.(m.why); break;
             case "cursor": carrying = m.holding === 2; pointer(m.over, m.holding); break;
             case "stats": options.onStats?.(m.stats); break;
@@ -60,7 +67,8 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         canvas.className = "mgames-zen-canvas";
         canvas.setAttribute("role", "img");
         canvas.setAttribute("aria-label", "Zen, a small garden of soil, water, stone and plants to tend using the mouse");
-        host.append(canvas);
+        host.append(canvas, growing);
+        wait();
         listen(canvas);
         threaded = inThread;
         if (inThread) {
@@ -134,7 +142,11 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         tool(kind: Tool, material: string | null, size: number, upright = false) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size, upright }); pointer(0, 0); },
         /** Screen pixels per world pixel. `fill` keeps to it exactly, even if that means a softer picture: for small screens. */
         size(n: number, fill = false) { pixels = n; exact = fill; fit(); },
-        newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) { send({ type: "world", world, seed }); },
+        newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) {
+            wait();
+            // On the page itself, the notice has to be drawn before the work starts.
+            if (threaded) send({ type: "world", world, seed }); else setTimeout(() => { if (!dead) send({ type: "world", world, seed }); }, 50);
+        },
         calm(on: boolean) { send({ type: "calm", calm: on }); },
         /** Whether day turns to night. If not, the sun stays where it is in the middle of the morning. */
         days(on: boolean) { send({ type: "days", on: days = on }); },
@@ -147,6 +159,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
             view.removeEventListener("resize", resized);
             end();
             canvas.remove();
+            growing.remove();
         }
     };
 }

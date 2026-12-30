@@ -8,7 +8,7 @@
 import { kindNumbers, trees, wild, wildNumbers } from "./life";
 import { byName, materials, numbers } from "./materials";
 import type { Tool } from "./protocol";
-import { HEIGHT, paintWorld, WIDTH } from "./worlds";
+import { HEIGHT, paintWorld, WIDTH, worlds } from "./worlds";
 
 interface Exports {
     memory: WebAssembly.Memory;
@@ -57,7 +57,14 @@ interface Exports {
     liquid_speed(): number;
     shears_at(k: number): number;
     tip_at(q: number, k: number): number;
-    place_log(x: number, y: number, a: number, len: number, m: number): number;
+    place_old(x: number, y: number, a: number, len: number, m: number, rot: number): number;
+    place_kind(x: number, y: number, kind: number): number;
+    stream_set(x: number, y: number, side: number, rate: number, to: number, sill: number): void;
+    firm_at(x: number, y: number): number;
+    soil_at(x: number, y: number): number;
+    garden_grow(seconds: number, last: number): void;
+    garden_sow(least: number, most: number): void;
+    age_by(seconds: number): void;
     place_block(x: number, y: number, a: number, hw: number, hh: number, m: number): number;
 }
 
@@ -91,14 +98,36 @@ export class Core {
         wild.forEach((k, i) => wildNumbers(k).forEach((v, p) => this.x.set_wild(i, p, v)));
     }
 
+    /**
+     * A new garden from a seed: the same seed gives the same one. The land is laid out first, then the garden's own rules
+     * raise it: trees grow, oldest first and in each other's shade, everything else is sown where it suits, stone and
+     * bark weather, and it runs a moment to settle. The planting gets a second or two; growing it all in real time would take hours.
+     */
     newWorld(name: string, seed: number) {
-        const { x } = this;
+        const { x } = this, wood = byName("Wood").id, stone = byName("Stone").id;
         x.set_seed(seed);
-        paintWorld(name, seed, new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT), () => x.world_load(), {
-            log: (px, py, a, len) => void x.place_log(px, py, a, len, byName("Wood").id),
-            stone: (px, py, a, hw, hh) => void x.place_block(px, py, a, hw, hh, byName("Stone").id)
+        const land = paintWorld(name, seed, new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT));
+        x.world_load();
+        for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, stone);
+        for (const g of land.logs) x.place_old(g.x, g.y, g.angle, g.length, wood, g.rot);
+        if (land.stream) { const { x: at, y, side, rate, to, sill } = land.stream; x.stream_set(at, y, side, rate, to, sill); }
+        if (!(worlds[name] ?? worlds.valley).grown) return;
+        for (let i = 0; i < 60; i++) x.world_step(); // the ground takes the weight first
+        const all = [...land.trees].sort((a, b) => b.grown - a.grown);
+        all.forEach((t, i) => {
+            const kind = trees.findIndex(k => k.name === t.kind);
+            // The nearest place that will have it.
+            for (let e = 0; e < 90; e++) { const X = t.x + (e & 1 ? -1 : 1) * (e >> 1), y = this.ground(X); if (y > 0 && x.place_kind(X, y - 1, kind)) break; }
+            const next = all[i + 1]?.grown ?? 0, last = Math.min(20, t.grown - next); // the leaves of the last weeks still lie there
+            if (next) x.garden_grow(t.grown - next, 0); else { x.garden_grow(t.grown - last, 0); x.garden_grow(last, 1); }
         });
+        x.garden_sow(10, 80);
+        x.age_by(1200);
+        for (let i = 0; i < 90; i++) x.world_step();
     }
+
+    /** The first firm ground down from the sky at x that a tree could stand on, or 0 if there's water over it or none. */
+    private ground(x: number) { if (x < 3 || x > WIDTH - 4) return 0; let y = 1; while (y < HEIGHT - 1 && !this.x.firm_at(x, y)) y++; return y < HEIGHT - 9 && this.x.soil_at(x, y) ? y : 0; }
 
     tool(tool: Tool, material: number, size: number, upright: boolean) { this.x.hand_tool(TOOLS[tool], material, size, upright ? 1 : 0); }
 

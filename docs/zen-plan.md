@@ -420,7 +420,10 @@ Soil already runs at sixteen hours a second, which makes a year about nine minut
 
 A new garden comes from a seed, and looks composed and already lived in.
 
-- **The same rules plant it.** Each spot is measured and given what suits it, at mixed ages, with old trees, seedlings, fallen logs, dark topsoil and weathered stone. That takes a moment, where growing it from seed would take hours. Then it runs for a few seconds so that everything settles.
+- **The same rules raise it.** Nothing is drawn ready-made. The land is laid out, then its trees really grow there, oldest first and in each other's shade, with everything else held still and all the water and food they can use. Minutes of growing take about a second. Each spot is then measured and sown with what suits it, at mixed ages, and stone, bark and logs weather for twenty minutes' worth. Then it runs a moment to settle. All of it takes two to three seconds here, behind a notice.
+- **Composed.** One old tree leads, with stones at its foot, about a third of the way across and never in the middle. The land rises behind it to one side, something smaller answers it from the other, and there's open water, sand or meadow between. Stones come in groups of different sizes, unevenly spaced. The open part matters as much as what's in it: a [study of Ryoan-ji](https://www.nature.com/articles/419359a) found that its empty space is itself laid out, in line with where you view it from. (Read as a summary only. The proportions here are choices made by eye, not taken from it.)
+- **Three grown gardens and an empty plot.** *Valley:* a crag with a hollow under it, a pond, a beach and a meadow. *Stream:* a spring under a high bank, falling from pool to pool. *Dry garden:* sand, stones on low islands, a mound. Each can face either way.
+- **The stream is real water.** It rises from a cleft and drains away down another, as streams do on limestone, and only its weight moves it. Dam it and it backs up, and once its mouth is under water no more comes.
 - **It makes places as well as shapes:** sun and shade, dry and damp, shallow and deep, stone and rich earth, so every kind of plant has somewhere to be.
 
 ### What it may cost
@@ -465,7 +468,7 @@ What keeps that safe over time:
 
 ```
 core/                      C source, compiled by the new repo's CI
-  ledger  grains  liquid  soak  damp  solids  crack  plants  hand  air  sun
+  ledger  grains  liquid  soak  damp  solids  crack  plants  hand  air  sun  stream  age
   box2d/                   unmodified Box2D 3, plus a small platform file
 plugin/minigames/          the only folder VoiceCaptions copies
   index.tsx  styles.css    plugin definition; CSS prefix mgames-
@@ -810,11 +813,16 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] How fast it all goes, agreed with you: about ten minutes for a beam to go silver, twenty for lichen to show
 
 **6f. World generation**
-- [ ] Same seed, same world; a new one each time you ask
-- [ ] Composed, not just random: a clear focal point, open space, balanced sides
-- [ ] A variety of features: hills, ponds, streams, overhangs, caves, boulders, sand beds, layers of soil over rock
-- [ ] A home for every kind of plant
-- [ ] Planted by the same rules, at mixed ages, so it opens grown in and already weathered
+- [x] Same seed, same world; a new one each time you ask
+- [x] Composed, not just random: a clear focal point, open space, balanced sides
+- [x] A variety of features: hills, ponds, streams, overhangs, hollows, boulders, sand beds, layers of soil over rock
+- [x] A home for every kind of plant: all 29 came up somewhere in 12 valleys, about 20 in any one
+- [x] Planted by the same rules, at mixed ages, so it opens grown in and already weathered
+- [x] A stream with a spring and an outlet, which backs up if it's dammed
+- [x] A notice while a garden grows in
+- [ ] Deeper caves to look into, with their own damp and shade plants
+- [ ] A grown wood as a starting garden, once the woods have been agreed
+- [ ] Shown to you, for you to approve: the three gardens
 
 **Throughout**
 - [ ] Pace: still, slow, faster

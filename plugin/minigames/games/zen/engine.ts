@@ -14,7 +14,7 @@ import { HEIGHT, WIDTH } from "./worlds";
 const STEP = 1000 / 60;
 
 export function createEngine(send: (m: FromEngine) => void) {
-    let core: Core | undefined, renderer: ReturnType<typeof createRenderer> | undefined, canvas: OffscreenCanvas | HTMLCanvasElement | undefined;
+    let module: WebAssembly.Module | undefined, core: Core | undefined, renderer: ReturnType<typeof createRenderer> | undefined, canvas: OffscreenCanvas | HTMLCanvasElement | undefined;
     let running = false, stopped = false, calm = false, frame = 0, last = 0, owed = 0, quiet = 0, redraw = true, weather = false, days = true;
     let tool: { tool: Tool; material: number; size: number; upright: boolean; } = { tool: "hand", material: 0, size: 9, upright: false };
     const hand = { x: WIDTH / 2, y: HEIGHT / 2, down: false, inside: false }, seen = { x: hand.x, y: hand.y };
@@ -43,6 +43,17 @@ export function createEngine(send: (m: FromEngine) => void) {
         canvas.width = WIDTH * scale;
         canvas.height = HEIGHT * scale;
         redraw = true;
+    }
+
+    /** Every garden starts with a core of its own, so nothing of the last one can change it. */
+    function begin(world: string, seed: number) {
+        const made = new Core(module!);
+        made.x.air_weather(weather ? 1 : 0);
+        made.x.air_breeze(calm ? 0 : 1);
+        made.x.sun_hold(days ? 0 : 1);
+        made.newWorld(world, seed);
+        made.tool(tool.tool, tool.material, tool.size, tool.upright);
+        core = made; quiet = last = owed = 0; redraw = true;
     }
 
     function tick(now: number) {
@@ -100,14 +111,9 @@ export function createEngine(send: (m: FromEngine) => void) {
                     calm = m.calm;
                     setScale(m.scale);
                     renderer = createRenderer(canvas);
-                    const made = new Core(await unpack(m.core));
+                    module = await unpack(m.core);
                     if (stopped) return;
-                    made.x.air_weather(weather ? 1 : 0);
-                    made.x.air_breeze(calm ? 0 : 1);
-                    made.x.sun_hold(days ? 0 : 1);
-                    made.newWorld(m.world, m.seed);
-                    made.tool(tool.tool, tool.material, tool.size, tool.upright);
-                    core = made;
+                    begin(m.world, m.seed);
                     send({ type: "ready" });
                     wake();
                 } catch (e) {
@@ -132,13 +138,13 @@ export function createEngine(send: (m: FromEngine) => void) {
                 if (running) wake();
                 else { cancelAnimationFrame(frame); frame = 0; }
                 break;
-            case "world": core?.newWorld(m.world, m.seed); quiet = 0; redraw = true; break;
+            case "world": if (module) { begin(m.world, m.seed); send({ type: "ready" }); } break;
             case "stats": statsOn = m.on; statsAt = 0; break;
             case "stop":
                 stopped = true;
                 cancelAnimationFrame(frame);
                 renderer?.destroy();
-                core = renderer = canvas = undefined;
+                core = module = renderer = canvas = undefined;
                 break;
         }
     };
