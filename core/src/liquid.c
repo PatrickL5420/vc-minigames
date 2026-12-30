@@ -298,9 +298,12 @@ static void crowding(void) {
     for (int j = J0; j <= J1; j++) for (int i = I0; i <= I1; i++) { int c = j * GW + i; row[c] = open_[c] * .75f + ((i ? open_[c - 1] : 0) + (i < GW - 1 ? open_[c + 1] : 0)) * .125f; }
     for (int j = J0; j <= J1; j++) for (int i = I0; i <= I1; i++) {
         int c = j * GW + i; float room = row[c] * .75f + ((j ? row[c - GW] : 0) + (j < GH - 1 ? row[c + GW] : 0)) * .125f;
-        dens[c] = room > .05f ? near_[c] / room * open_[c] : 0;
+        dens[c] = room > .05f ? (near_[c] + fminf(froth_gas[c], 1.6f)) / room * open_[c] : 0;
     }
 }
+/** How full of liquid it is around a point, 0 to 1, and how hard it's pressed there: nothing for water that's falling. */
+float liquid_full(float x, float y) { return clampf(lerp4(near_, x / HC - .5f, y / HC - .5f) * .25f, 0, 1); }
+float liquid_held(float x, float y) { return press[clampi(y / HC, 0, GH - 1) * GW + clampi(x / HC, 0, GW - 1)]; }
 /** How much liquid touches a point, 0 to 1. */
 float liquid_touch(float x, float y) { return d.n ? clampf(lerp4(near_, x / HC - .5f, y / HC - .5f) * .6f - .15f, 0, 1) : 0; }
 

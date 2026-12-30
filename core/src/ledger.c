@@ -16,7 +16,7 @@ static uint8_t map[CELLS];
 EXPORT uint8_t* map_ptr(void) { return map; }
 
 void world_clear(void) {
-    grains_clear(); liquid_clear(); solids_clear(); hand_clear(); plants_clear(); air_clear();
+    grains_clear(); liquid_clear(); froth_clear(); solids_clear(); hand_clear(); plants_clear(); air_clear();
     memset(rock, 0, sizeof rock); memset(rock_r, 0, sizeof rock_r); memset(rock_d, 0, sizeof rock_d); memset(resting, 0, sizeof resting);
     memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed);
 }
@@ -50,7 +50,7 @@ EXPORT double amount(int m) {
     for (int i = 0; i < g.n; i++) t += g.mat[i] == m;
     for (int i = 0; i < d.n; i++) if (d.mat[i] == m) t += d.mass[i];
     // The same matter in other places.
-    if (m == water) { t += air_water(); for (int i = 0; i < g.n; i++) t += g.wet[i]; for (int i = 0; i < body_top; i++) if (b[i].used) t += b[i].wet; }
+    if (m == water) { t += air_water() + froth_water(); for (int i = 0; i < g.n; i++) t += g.wet[i]; for (int i = 0; i < body_top; i++) if (b[i].used) t += b[i].wet; }
     if (m == soil) { for (int i = 0; i < d.n; i++) t += d.silt[i]; for (int i = 0; i < g.n; i++) t += g.silt[i]; }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].mat == m) t += b[i].n;
     t += chips_waiting(m) + plants_hold(m);

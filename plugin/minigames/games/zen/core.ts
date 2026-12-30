@@ -26,6 +26,8 @@ interface Exports {
     image_ptr(): number;
     liquid_ptr(): number;
     path_ptr(): number;
+    froth_ptr(): number;
+    froth_draw(): number;
     sun_ptr(): number;
     sun_get(k: number): number;
     mist_draw(): void;
@@ -68,7 +70,7 @@ const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prun
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; path: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; path: Uint8Array; froth: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -102,6 +104,7 @@ export class Core {
             image: new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4),
             liquid: new Uint8Array(x.memory.buffer, x.liquid_ptr(), WIDTH * HEIGHT * 4),
             path: new Uint8Array(x.memory.buffer, x.path_ptr(), WIDTH * HEIGHT * 4),
+            froth: new Uint8Array(x.memory.buffer, x.froth_ptr(), WIDTH * HEIGHT * 4),
             sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2),
             air: new Uint8Array(x.memory.buffer, x.mist_ptr(), WIDTH * HEIGHT / AIR / AIR * 4),
             puffs: new Float32Array(x.memory.buffer, x.puffs_ptr(), PUFFS * 6),
@@ -113,6 +116,9 @@ export class Core {
 
     /** Pieces of the high streaks: two ends, how far each spreads to the side, and how thick each is. */
     ice() { return this.views!.ice.subarray(0, this.x.ice_draw() * 10); }
+
+    /** The froth, pixel by pixel, while there is any. */
+    froth() { return this.x.froth_draw() ? this.views!.froth : null; }
 
     /** Raindrops: x, y, length and how clear to see. */
     rain() { return this.views!.rain.subarray(0, this.x.rain_draw() * 4); }

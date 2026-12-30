@@ -491,14 +491,18 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] It settles as a thin skin on the bed, which fast water stirs up again
   - [x] Murky water lets less light through to the plants below
 - [ ] Texture: ripples, currents and surface patterns from the real flow
-- [ ] Froth and bubbles made by churning, that drift, gather and pop
+- [x] Froth and bubbles made by churning, that drift, gather and pop
+  - [x] Falling water drags air down with it; every bubble holds a skin of real water, so froth takes up three to five times the room of its water, or more as it drains
+  - [x] Bubbles rise, swirl with the current, draw each other in, heap up, join and burst; soil makes them last
+  - [x] White from light scattered inside it, further through big, dry bubbles than small, wet ones (Vera, Saint-Jalmes and Durian 2001)
 - [ ] Edges: wet shorelines, thin films, drips and droplets that cling
 - [x] Behaviour: smoother surface at rest, better streams and small waterfalls
   - [x] A still pond keeps its volume: loose water closes up under its own weight, crowded water spreads gently
   - [x] Falling water holds together (surface tension), leaves an edge as a sheet and breaks up lower down
 - [x] No bright line or gap under floating things
   - [x] Water is pressed up against whatever floats, also after it has been disturbed
-- [x] Pick a look from three samples: the garden pond, soft green-blue and a little cloudy
+- [x] Pick a look from three samples: the garden pond, soft green-blue
+  - [x] Clear to start with: you see the garden through it, and only stirred soil clouds it
 - [ ] Speed check with a full pond
 
 ### 6. The slow world

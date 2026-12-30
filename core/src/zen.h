@@ -107,6 +107,11 @@ void drop_remove(int i);
 void liquid_step(void);
 float liquid_touch(float x, float y);
 void liquid_clear(void);
+float liquid_full(float x, float y); float liquid_held(float x, float y);
+
+// froth.c
+extern float froth_gas[GN]; void froth_clear(void); void froth_step(void); double froth_water(void);
+
 void liquid_sample(float x, float y, float* u, float* v, float* fill);
 void liquid_push(float x, float y, float du, float dv); // momentum given to the liquid at a point
 
@@ -191,7 +196,7 @@ void damp_step(void);
 void damp_clear(void);
 void sun_step(void);
 void sun_clear(void);
-float sun_air(void); float sun_warm(int c); float steam(float t); // how warm the day is, and a pixel; how much vapour air can hold, against 25 degrees
+float sun_get(int k); float sun_air(void); float sun_warm(int c); float steam(float t); // how warm the day is, and a pixel; how much vapour air can hold, against 25 degrees
 float dries(int c); float sun_now(void); void sun_day(int n, const float* way, float* share); void light_sweep(float sx, float sy, const uint8_t* kind, const float* passes, int n, float* out); // how fast a pixel dries where it is: 1 at 25 degrees
 
 void solids_clear(void);

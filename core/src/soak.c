@@ -35,7 +35,7 @@ void soak_start(int level) {
         int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : level - g.y[i], s = above <= 0 ? 1 : holds(m, above);
         g.wet[i] = s * mat[m][P_PORES]; g.seen[i] = s; poured[water] += g.wet[i];
         // Ponds have a little fine soil on their beds already.
-        const int up = g.cell[i] - W; if (above < 0 && up >= 0 && g_head[up] < 0 && !rock[up]) poured[soil] += g.silt[i] = .25f + .5f * rndf();
+        const int up = g.cell[i] - W; if (above < 0 && up >= 0 && g_head[up] < 0 && !rock[up]) poured[soil] += g.silt[i] = .1f + .25f * rndf();
     }
 }
 
