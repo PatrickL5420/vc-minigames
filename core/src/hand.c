@@ -2,7 +2,7 @@
 // can be added to the table at the bottom.
 #include "zen.h"
 #include <stdlib.h>
-enum { T_HAND, T_POUR, T_REMOVE, T_RAKE, T_PRUNE, T_WIRE, T_STRIP };
+enum { T_HAND, T_POUR, T_REMOVE, T_PRUNE, T_WIRE, T_STRIP };
 static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
 // What you hold is one rigid handful: every grain and drop keeps its place in it.
 enum { MAX_HELD = 12000 };
@@ -138,23 +138,6 @@ static void tool_remove(void) {
     for (int q = 0; q < 5; q++) { float a = rndf() * 6.283f, e = rndf() * r * .6f; int x = floorf(h.x + cosf(a) * e), y = floorf(h.y + sinf(a) * e); if (in_world(x, y) && rock[y * W + x]) { tree_cut(y * W + x); removed[rock[y * W + x]]++; rock[y * W + x] = 0; ground_changed(x, y); grains_wake_near(x + .5f, y + .5f, 1.6f); } }
 }
 
-/** Tines every few pixels push grains out of the furrow and up on to the ridge beside it. They're
- * the same grains, moved one pixel over, so the lines last exactly as long as the ground lets them. */
-static int top_at(int x) { int from = clampi(h.y - 12 - h.size * .3f, 1, H - 1), to = clampi(h.y + 12 + h.size * .3f, 0, H - 1); for (int y = from; y <= to; y++) { int c = y * W + x; if (rock[c] || body_at[c]) return -1; if (g_head[c] >= 0) return y == from || !resting[c] ? -1 : y; } return -1; }
-static void tool_rake(void) {
-    if (!h.down) return; float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 12) return;
-    enum { GAP = 8 }; static const signed char want[GAP] = { -1, -1, 0, 1, 2, 1, 0, -1 }; // pixels above the average, near enough
-    int x0 = clampi(h.x - h.size, 3, W - 4), x1 = clampi(h.x + h.size, 3, W - 4);
-    for (int i = 0; i < g.n; i++) if (mat[g.mat[i]][P_AIR] > 0 && fabsf(g.x[i] - h.x) < h.size && fabsf(g.y[i] - h.y) < 8) { grain_wake(i); g.vx[i] += (clampf(h.vx, -120, 120) - g.vx[i]) * .5f; g.vy[i] = -12; }
-    for (int x = x0; x <= x1; x++) {
-        int p = x % GAP, dx = p < 4 ? 1 : -1, y = top_at(x), z = top_at(x + dx); if (y < 0 || z < 0 || p == 4) continue;
-        // It moves one over while this side stands further above its line than the other does.
-        if ((z - y) - (want[p] - want[p + dx]) < 1 || z < y - 1) continue;
-        int i = g_head[y * W + x]; if (mat[g.mat[i]][P_LIFE] > 0 || root_at[y * W + x]) continue;
-        grain_wake(i); g.vx[i] = g.vy[i] = 0; if (z <= y && !grains_carry(&i, 1, 0, -1, 0, 0)) continue; if (z < y && !grains_carry(&i, 1, 0, -1, 0, 0)) continue; grains_carry(&i, 1, dx, 0, 0, 0);
-    }
-}
-
 /** The hand leads the wind: air that sets off just behind it, gathers speed, and eases off as it arrives.
  * A slow hand makes a breeze and a fast one a strong gust, up to a limit. The shears are held
  * steady, so branches stay still to be cut. */
@@ -193,12 +176,12 @@ static void tool_wire(void) {
 /** Strip: a click takes the bark and leaves off a branch, and leaves it standing as deadwood. */
 static void tool_strip(void) { const float reach = 2 + h.size * .1f; if (!h.down) shears_aim(h.x, h.y, reach, 1); else { if (!h.was) branch_strip(h.x, h.y, reach); shears_hold(h.x, h.y); } }
 
-static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_rake, tool_prune, tool_wire, tool_strip };
+static void (*const tools[])(void) = { tool_hand, tool_pour, tool_remove, tool_prune, tool_wire, tool_strip };
 void hand_step(void) {
     float vx = (h.x - h.px) / DT, vy = (h.y - h.py) / DT; h.vx += (vx - h.vx) * .5f; h.vy += (vy - h.vy) * .5f; h.px = h.x; h.py = h.y;
     if (!h.down && h.was) let_go();
-    shears_away(); if ((h.tool != T_PRUNE && h.tool != 6) || !(h.inside || h.down)) shears_down();
-    if (h.inside || h.down) { tools[clampi(h.tool, 0, 6)](); if (!h.down) stir(); }
+    shears_away(); if ((h.tool != T_PRUNE && h.tool != T_STRIP) || !(h.inside || h.down)) shears_down();
+    if (h.inside || h.down) { tools[clampi(h.tool, 0, T_STRIP)](); if (!h.down) stir(); }
     fan();
     h.was = h.down;
 }

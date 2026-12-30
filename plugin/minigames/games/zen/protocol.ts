@@ -5,7 +5,7 @@
 
 // What the page and the engine say to each other.
 
-export type Tool = "hand" | "pour" | "remove" | "rake" | "prune" | "wire" | "strip";
+export type Tool = "hand" | "pour" | "remove" | "prune" | "wire" | "strip";
 
 export type ToEngine =
     | { type: "start"; canvas: OffscreenCanvas | HTMLCanvasElement; core: string; scale: number; seed: number; world: string; calm: boolean; }
@@ -15,6 +15,7 @@ export type ToEngine =
     | { type: "scale"; scale: number; }
     | { type: "run"; running: boolean; }
     | { type: "calm"; calm: boolean; }
+    | { type: "weather"; on: boolean; }
     | { type: "world"; world: string; seed: number; }
     | { type: "stats"; on: boolean; }
     | { type: "stop"; };

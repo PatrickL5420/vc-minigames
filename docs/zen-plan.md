@@ -100,7 +100,7 @@ Left click or moving the mouse. Scrolling over the world changes the size, which
 
 The hand is part of the physics: something loose is carried as one rigid piece, at the angle you took it, and something fixed to the ground is only tugged. A handful of loose matter keeps its shape until you let go, and stops at what's solid.
 
-**Toolbar:** Hand, Pour (with material swatches), Remove, a size slider, and World (pace, new world, settings). It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
+**Toolbar:** Hand, tree tools (Prune, with Wire and Strip in its list), the materials in lists (ground, water, building, plants), Remove, and a Weather switch, which is off to start with. Size and new worlds are in the title bar. It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
 
 ## Matter and change
 
@@ -116,7 +116,6 @@ You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed
 | Cloudy water clearing | The soil sinks where water is slow, and is ground again |
 | Puddles drying, dew forming | Moisture moves between surfaces and the air until they balance |
 | Rain and mist | Vapour rises, cools, forms droplets, and they get heavy enough to fall |
-| Raked sand | Real grains, moved one pixel over into ridges |
 | A plant growing | Water from the soil and carbon from the air become wood and leaf, one pixel at a time |
 | Grass turning to straw | Its roots can't draw any more water from the soil |
 | Dead leaves and branches turning to soil | They rot, faster where it's damp: water goes back, some carbon too, and most of the rest stays as soil |
@@ -261,7 +260,7 @@ Everything new should be an added file, not an edit to existing code. Five place
 |---|---|---|
 | **A material** | One entry of properties: density, friction, stickiness, thickness, strength, heat, what it melts or burns into | Clay, snow, metal, honey, acid |
 | **A slow process** | A small file: what it reads, how often it runs, which transfers it requests | Seasons, tides, dunes, earthquakes, glaciers |
-| **A tool** | A small file: what the hand does while pressed | Rake, watering can, shears, wind chime |
+| **A tool** | A small file: what the hand does while pressed | Watering can, shears, wind chime |
 | **A living thing** | A growth recipe built from the same joints and grains | Vines, mushrooms, koi, worms |
 | **A look or sound** | A layer that reads the world's state | Heat haze, night, rain sounds |
 
@@ -283,7 +282,7 @@ What keeps that safe over time:
 - **640 × 400 world,** 1 screen pixel each by default in Discord, and as large as fits on the web page, resizing in whole steps.
 - **Mood:** quiet and refined. Soft light, muted natural colours, gentle contrast.
 - **Starting gardens:** a valley with a pond, a dry sand-and-stone garden, a stream, an empty plot. Yours is saved on your PC.
-- **Sound** is off by default, and made from what's happening: trickles, drips, sand under a rake, leaves.
+- **Sound** is off by default, and made from what's happening: trickles, drips, pouring sand, leaves.
 - **Reduced motion** turns off window sloshing and flicker. Physics carries on.
 - **Pausing:** clicking elsewhere, minimising, switching apps or closing freezes everything. The first click back only wakes it. Closing stops the thread.
 
@@ -383,7 +382,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] A bare stump goes on trying to sprout until it gets light
 - [x] Harvesting by click and drag; pruning, after which a tree buds again
 - [x] Trees bend, snap and fall, and spring back to exactly where they were if nothing broke
-- [x] Rake: draw patterns in sand, and gather fallen leaves
+- [x] The rake was taken out again: it wasn't needed
 - [x] Gravel as a material to pour
 - [x] Turning a piece in your hand: scroll while you carry it, 15 degrees a notch
 - [x] Everything dead turns back into soil in the end: leaves, straw, petals, twigs and fallen branches, with the total mass unchanged. Beams and posts stay sound
@@ -394,6 +393,11 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] A tree that can't get back to where it stood keeps growing in its new shape
 
 ### 4. Air and weather
+- [x] Weather (clouds, humidity and rain) is off to start with, and has a switch on the toolbar. It adds little for what it costs
+  - [x] Without it, all the sky's water is one amount. What dries off the garden goes there, and what's too much runs back into the pond
+  - [x] Switching it off lets the clouds fade over several seconds; switching it on lets new ones form. No water is lost either way
+  - [x] The hand's breeze works either way
+- [x] Mist is drawn on nights without clouds too
 - [x] Moving air, stirred by the hand: it flows round the ground, water and solids, is slowed by leaves, and dies away. It sways trees, grass and flowers and ripples water
 - [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
 - [x] The hand's wind follows close behind the cursor: a breeze from a slow hand, a gust from a fast one. It rustles what it passes and is gone a moment later, and it hardly stirs the air itself, so clouds and mist are left in peace
@@ -543,7 +547,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] **Roots, seeds and fallen leaves:** easy to pick out from soil without standing out
 
 **Mineral materials**
-- [ ] **Sand:** fine, warm and quiet, so raked lines read clearly through light and shadow; darker when damp
+- [ ] **Sand:** fine, warm and quiet, so its slopes read clearly through light and shadow; darker when damp
 - [ ] **Gravel:** separate small stones in a few related greys
 - [ ] **Stone:** faces, veins and speckle that run through the whole piece, so a break shows the inside
 - [ ] **Bedrock:** broad layers, calm enough to sit behind everything else

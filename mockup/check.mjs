@@ -29,9 +29,13 @@ const parts = {
         assert.equal(p.workers().length, 1, "it should run in a background thread");
         await p.evaluate(() => { const i = document.body.appendChild(document.createElement("input")); i.id = "chat"; i.focus(); });
         const c = await p.locator("canvas").boundingBox(), at = (x, y) => [c.x + x * 2, c.y + y * 2];
-        const pick = name => p.getByRole("button", { name, exact: true }).click();
+        const pick = async (name, list) => { if (list) await p.getByRole("button", { name: `More: ${list}` }).click(); await (list ? p.locator(".mgames-list:not([hidden])") : p).getByRole("button", { name, exact: true }).click(); };
+        // A list closes when something in it is chosen, or by a click anywhere else.
+        const lists = () => p.locator(".mgames-list:not([hidden])").count();
+        await pick("Wire", "tree tools"); assert.equal(await lists(), 0); assert.equal(await p.getByRole("button", { name: "Wire", exact: true }).getAttribute("aria-pressed"), "true");
+        await p.getByRole("button", { name: "More: plants" }).click(); assert.equal(await lists(), 1); await p.screenshot({ path: shots + "list.png" }); await pick("Weather"); assert.equal(await lists(), 0);
         await pick("Water"); await p.mouse.move(...at(150, 40)); await p.mouse.down(); await wait(900); await p.mouse.up();
-        await pick("Beam"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
+        await pick("Beam", "building"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
         await p.screenshot({ path: shots + "play.png" });
         // While you carry something solid, the wheel turns it and leaves the size alone.
         await p.mouse.wheel(0, 100); await wait(150); assert.equal(await p.locator(".mgames-choice[aria-label=Size] [aria-pressed=true]").count(), 1, "turning a beam changed the size"); await p.mouse.up(); await wait(100);
@@ -55,6 +59,8 @@ const parts = {
         for (let i = 0; i < 5; i++) { await p.locator(".mgames-close").click(); await wait(80); if (i < 4) { await p.locator("#launch").click(); await wait(250); } }
         await wait(200);
         assert.equal(await p.locator("[class^=mgames-]:not(#launch)").count(), 0, "elements left behind");
+        // A busy computer takes a moment to end a thread that was only just starting.
+        const from = Date.now(); while (p.workers().length && Date.now() - from < 5000) await wait(50);
         assert.equal(p.workers().length, 0, "threads left behind");
         assert.ok(await p.evaluate(() => added >= 20), "the listener count isn't counting");
         assert.equal(await p.evaluate(() => live), 0, "listeners left behind");

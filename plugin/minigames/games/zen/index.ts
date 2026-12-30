@@ -12,7 +12,7 @@ import { byName } from "./materials";
 import type { FromEngine, Stats, ToEngine, Tool } from "./protocol";
 import { HEIGHT, WIDTH } from "./worlds";
 
-export { materials } from "./materials";
+export { groups, materials } from "./materials";
 export type { Stats, Tool } from "./protocol";
 export { HEIGHT, WIDTH, worlds } from "./worlds";
 
@@ -37,7 +37,7 @@ export type Zen = ReturnType<typeof createZen>;
 export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     const doc = host.ownerDocument, view = doc.defaultView!;
     let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
-    let running = false, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 1, exact = false;
+    let running = false, weather = false, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 1, exact = false;
     let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
 
     function hear(m: FromEngine) {
@@ -78,6 +78,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         fit(true);
         send({ type: "start", canvas: surface, core, scale, seed: options.seed ?? Math.floor(Math.random() * 2 ** 31), world: options.world ?? "valley", calm: !!options.calm }, inThread ? [surface as OffscreenCanvas] : undefined);
         send(tool);
+        if (weather) send({ type: "weather", on: true });
         if (options.onStats) send({ type: "stats", on: true });
         send({ type: "run", running });
     }
@@ -134,6 +135,8 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         size(n: number, fill = false) { pixels = n; exact = fill; fit(); },
         newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) { send({ type: "world", world, seed }); },
         calm(on: boolean) { send({ type: "calm", calm: on }); },
+        /** Clouds, humidity and rain. Off to start with: it takes a good part of the work. */
+        weather(on: boolean) { send({ type: "weather", on: weather = on }); },
         get threaded() { return threaded; },
         destroy() {
             if (dead) return;

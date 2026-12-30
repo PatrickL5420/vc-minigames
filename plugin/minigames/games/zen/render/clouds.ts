@@ -103,7 +103,7 @@ function noise() {
     return out;
 }
 
-export interface Sky { air: Uint8Array; puffs: Float32Array; count: number; }
+export interface Sky { mist: boolean; air: Uint8Array; puffs: Float32Array; count: number; }
 
 /** Makes the picture of the clouds in a texture on unit `unit`; units above it are used here too. */
 export function createClouds(gl: WebGL2RenderingContext, unit: number) {
@@ -139,7 +139,7 @@ export function createClouds(gl: WebGL2RenderingContext, unit: number) {
     const splat = program(PUFF_V, PUFF_F, { rough: NOISE }), fill = program(FULL, BODY_F, { raw: RAW, air: AIR_ }), shine = program(FULL, LIGHT_F, { body: BODY, air: AIR_ }), see = program(FULL, LOOK_F, { body: BODY, lights: LIGHTS, air: AIR_ });
     const none = gl.createVertexArray(), balls = gl.createVertexArray(), buffer = gl.createBuffer(); gl.bindVertexArray(balls); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0); gl.vertexAttribDivisor(0, 1); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16); gl.vertexAttribDivisor(1, 1); gl.bindVertexArray(null);
-    let turn = 0, any = false, clear = true, wait = 0;
+    let turn = 0, any = false, misty = false, clear = true, wait = 0;
     // Where there's no graphics card and the processor draws, the sky's picture is made less often.
     const info = gl.getExtension("WEBGL_debug_renderer_info"), rest = info && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) ? 3 : 0;
 
@@ -149,8 +149,9 @@ export function createClouds(gl: WebGL2RenderingContext, unit: number) {
         wait = clear ? 0 : rest;
         const now = turn; turn = (turn + 1) % 3;
         if (now === 0) {
-            const { air, puffs, count } = sky(); any = count > 0; if (!any && clear) return;
-            gl.activeTexture(gl.TEXTURE0 + AIR_); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / AIR, HEIGHT / AIR, gl.RGBA, gl.UNSIGNED_BYTE, air);
+            const { mist, air, puffs, count } = sky(); any = count > 0;
+            if (mist || misty) { gl.activeTexture(gl.TEXTURE0 + AIR_); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / AIR, HEIGHT / AIR, gl.RGBA, gl.UNSIGNED_BYTE, air); }
+            misty = mist; if (!any && clear) return;
             gl.bindVertexArray(balls); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, puffs.subarray(0, count * 6), gl.STREAM_DRAW);
             gl.useProgram(splat.p); gl.viewport(0, 0, VX, VY); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0);
             for (let g = 0; g < GROUPS; g++) { gl.bindFramebuffer(gl.FRAMEBUFFER, toRaw[g]); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(splat.at.first, g * 4); if (any) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); }

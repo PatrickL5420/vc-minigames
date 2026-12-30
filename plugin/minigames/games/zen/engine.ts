@@ -15,7 +15,7 @@ const STEP = 1000 / 60;
 
 export function createEngine(send: (m: FromEngine) => void) {
     let core: Core | undefined, renderer: ReturnType<typeof createRenderer> | undefined, canvas: OffscreenCanvas | HTMLCanvasElement | undefined;
-    let running = false, stopped = false, calm = false, frame = 0, last = 0, owed = 0, quiet = 0, redraw = true;
+    let running = false, stopped = false, calm = false, frame = 0, last = 0, owed = 0, quiet = 0, redraw = true, weather = false;
     let tool: { tool: Tool; material: number; size: number; upright: boolean; } = { tool: "hand", material: 0, size: 9, upright: false };
     const hand = { x: WIDTH / 2, y: HEIGHT / 2, down: false, inside: false }, seen = { x: hand.x, y: hand.y };
     let cursor = "";
@@ -102,6 +102,7 @@ export function createEngine(send: (m: FromEngine) => void) {
                     renderer = createRenderer(canvas);
                     const made = new Core(await unpack(m.core));
                     if (stopped) return;
+                    made.x.air_weather(weather ? 1 : 0);
                     made.newWorld(m.world, m.seed);
                     made.tool(tool.tool, tool.material, tool.size, tool.upright);
                     core = made;
@@ -122,6 +123,7 @@ export function createEngine(send: (m: FromEngine) => void) {
             case "turn": core?.x.hand_turn(m.angle); break;
             case "scale": setScale(m.scale); break;
             case "calm": calm = m.calm; redraw = true; break;
+            case "weather": weather = m.on; core?.x.air_weather(weather ? 1 : 0); break;
             case "run":
                 running = m.running;
                 if (running) wake();

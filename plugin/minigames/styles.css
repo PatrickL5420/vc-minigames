@@ -84,13 +84,20 @@
 
 .mgames-toolbar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 4px;
+    align-items: flex-end;
+    gap: 4px;
     width: 0; /* as wide as the stage, wrapping instead of stretching the window */
     min-width: 100%;
     box-sizing: border-box;
     padding: 8px;
+    container-type: inline-size;
+}
+
+/* Where there's little room, some buttons are only their icon. */
+@container (max-width: 760px) {
+    .mgames-brief {
+        display: none;
+    }
 }
 
 .mgames-divider {
@@ -136,6 +143,44 @@
 .mgames-launch:focus-visible {
     outline: 2px solid var(--control-primary-background-default, #5865f2);
     outline-offset: -2px;
+}
+
+/* A button with an arrow beside it that opens a list above. */
+.mgames-split {
+    position: relative;
+    display: flex;
+}
+
+.mgames-split > .mgames-button:first-child {
+    padding-right: 3px;
+    border-radius: var(--radius-sm, 8px) 0 0 var(--radius-sm, 8px);
+}
+
+.mgames-arrow {
+    padding: 0 1px;
+    border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+}
+
+.mgames-list {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    z-index: 1; /* over the stage */
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border-subtle, rgb(255 255 255 / 10%));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-surface-higher, #2b2b31);
+    box-shadow: var(--shadow-high, 0 8px 24px rgb(0 0 0 / 40%));
+}
+
+.mgames-list[hidden] {
+    display: none;
+}
+
+.mgames-end {
+    margin-left: auto;
 }
 
 .mgames-close {

@@ -31,7 +31,8 @@ interface Exports {
     froth_draw(): number;
     sun_ptr(): number;
     sun_get(k: number): number;
-    mist_draw(): void;
+    mist_draw(): number;
+    air_weather(on: number): void;
     mist_ptr(): number;
     puffs_draw(): number;
     puffs_ptr(): number;
@@ -67,7 +68,7 @@ export async function unpack(packed: string) {
 export const AIR = 4;
 const PUFFS = 2400, DROPS = 1600, STRANDS = 90 * 26;
 
-const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, rake: 3, prune: 4, wire: 5, strip: 6 };
+const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, prune: 3, wire: 4, strip: 5 };
 
 export class Core {
     readonly x: Exports;
@@ -127,8 +128,8 @@ export class Core {
 
     /** The air, box by box, and the puffs its clouds are made of. */
     sky() {
-        this.x.mist_draw();
-        return { air: this.views!.air, puffs: this.views!.puffs, count: this.x.puffs_draw() };
+        const mist = this.x.mist_draw() > 0;
+        return { mist, air: this.views!.air, puffs: this.views!.puffs, count: this.x.puffs_draw() };
     }
 
     /** Where the sun's disc is, its colour, the light of the sky, what falls on the clouds, and how hard it rains. */

@@ -6,8 +6,8 @@ import { id, run, W, world as whole, xy } from "./lib.mjs";
 
 // These use a corner of the world, 320 by 200: the bottom left, walled off.
 const UP = 200;
-const world = (paint, seed) => {
-    const c = whole(put => paint((x0, y0, x1, y1, m) => put(x0, y0 + UP, x1, y1 + UP, m)), seed), at = f => (x, y, ...more) => c[f](x, y + UP, ...more);
+const world = (paint, seed, weather) => {
+    const c = whole(put => paint((x0, y0, x1, y1, m) => put(x0, y0 + UP, x1, y1 + UP, m)), seed, weather), at = f => (x, y, ...more) => c[f](x, y + UP, ...more);
     return { ...c, hand_set: at("hand_set"), ground_full: at("ground_full"), place_log: at("place_log"), tip_at: (q, k) => c.tip_at(q, k) - (k === 1 ? UP : 0) };
 };
 const floor = put => { put(0, 190, W, 200, "Bedrock"); put(320, 40, 326, 190, "Bedrock"); };
@@ -21,7 +21,7 @@ test("random use of every tool: nothing lost, nothing out of place", () => {
     run(c, 1800); // trees and grass to play with
     let s = 99; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed", "Flower seed", "Fern spore", "Water seed"].map(id);
     for (let k = 0; k < 100; k++) {
-        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .4 ? 0 : t < .68 ? 1 : t < .78 ? 2 : t < .83 ? 3 : t < .88 ? 4 : t < .95 ? 5 : 6, pour[Math.floor(r() * 11)], 2 + r() * (k % 4 ? 14 : 38), 0);
+        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .4 ? 0 : t < .68 ? 1 : t < .78 ? 2 : t < .84 ? 3 : t < .93 ? 4 : 5, pour[Math.floor(r() * 11)], 2 + r() * (k % 4 ? 14 : 38), 0);
         const dx = (r() - .5) * 200, dy = (r() - .5) * 200, n = 5 + Math.floor(r() * 20); if (r() < .3) c.hand_turn((r() - .5) * 3); drag(c, x, y, x + dx, y + dy, n); c.hand_set(x + dx, y + dy, 0, r() < .8 ? 1 : 0); run(c, 30 - n);
         const m = c.world_stat(0), [gx, gy] = xy(c, "grains", m), cells = new Set();
         for (let i = 0; i < m; i++) cells.add(Math.floor(gy[i]) * W + Math.floor(gx[i]));
@@ -73,22 +73,23 @@ test("a handful pulled up from below keeps to the pointer's line and heaps nothi
 test("a pruned tree buds again below the cut, and weighs what it should", () => {
     const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(280, 150, 320, 160, "Water"); for (const x of [40, 90, 140, 190, 240]) put(x, 149, x + 1, 150, "Tree seed"); }, 4), m = c.mass(); run(c, 4200);
     const trees = c.plant_stat(1), before = c.plant_stat(3); assert.ok(trees >= 4 && before > 200, `${trees} trees, ${before} px`);
-    let cuts = 0; c.hand_tool(4, 0, 5, 0); for (const x of [40, 90, 140, 190, 240]) { c.hand_set(x + 15, 115, 0, 1); run(c, 2); const a = c.tip_at(0, 0), b = c.tip_at(0, 1); if (a < 0) continue; c.hand_set(a, b, 0, 1); run(c, 1); c.hand_set(a, b, 1, 1); run(c, 1); c.hand_set(x, 20, 0, 1); run(c, 1); cuts++; }
+    let cuts = 0; c.hand_tool(3, 0, 5, 0); for (const x of [40, 90, 140, 190, 240]) { c.hand_set(x + 15, 115, 0, 1); run(c, 2); const a = c.tip_at(0, 0), b = c.tip_at(0, 1); if (a < 0) continue; c.hand_set(a, b, 0, 1); run(c, 1); c.hand_set(a, b, 1, 1); run(c, 1); c.hand_set(x, 20, 0, 1); run(c, 1); cuts++; }
     const cut = c.plant_stat(3); run(c, 1500); assert.ok(cuts > 1 && cut < before, `${cuts} cuts, ${before} to ${cut}`);
     assert.ok(c.plant_stat(1) === trees && c.plant_stat(3) > cut * .8, `${cut} to ${c.plant_stat(3)}`); assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
     // Wiring and stripping change its shape and its bark, and none of its weight.
-    for (const tool of [5, 6]) { c.hand_tool(tool, 0, 30, 0); for (const x of [40, 90, 140]) { let X = x + 6, Y = 125; for (let k = 0; k < 900; k++) { const a = x - 15 + k % 30, b = 108 + (k / 30 | 0); if (Math.abs(a - x) > 4 && c.tree_at(a, b + UP)) { X = a; Y = b; break; } } drag(c, X, Y, X, Y, 1); drag(c, X, Y, X + 18, Y + 15, 40); c.hand_set(x, 20, 0, 1); run(c, 100); } }
+    for (const tool of [4, 5]) { c.hand_tool(tool, 0, 30, 0); for (const x of [40, 90, 140]) { let X = x + 6, Y = 125; for (let k = 0; k < 900; k++) { const a = x - 15 + k % 30, b = 108 + (k / 30 | 0); if (Math.abs(a - x) > 4 && c.tree_at(a, b + UP)) { X = a; Y = b; break; } } drag(c, X, Y, X, Y, 1); drag(c, X, Y, X + 18, Y + 15, 40); c.hand_set(x, 20, 0, 1); run(c, 100); } }
     assert.ok(c.plant_stat(14) > 0, "nothing was stripped"); assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
 });
 
 test("a clear night brings mist, a sunny day clears it, and no water is lost", () => {
-    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(90, 150, 230, 175, "Water"); }), mist = () => { let t = 0; for (let x = 2; x < W; x += 4) for (let y = 100; y < 180; y += 4) t += c.air_get(2, x, y + UP); return t; };
+    const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(90, 150, 230, 175, "Water"); }, 7, true), mist = () => { let t = 0; for (let x = 2; x < W; x += 4) for (let y = 100; y < 180; y += 4) t += c.air_get(2, x, y + UP); return t; };
     const colder = () => c.air_get(6, 42, 100 + UP) - c.air_get(6, 42, 146 + UP); // the air by the ground, against the air above it
     c.sun_set(1); run(c, 60 * 25); const night = mist(), cold = colder(); assert.ok(night > .02 && cold > 1, `mist ${night}, colder by ${cold}`); kept(c);
     c.sun_set(11); run(c, 60 * 40); assert.ok(mist() < night * .3, `mist ${night} to ${mist()}`); kept(c);
+    for (const on of [0, 1]) { c.air_weather(on); run(c, 60 * 12); kept(c); } // switched off and on again
 });
 test("shade keeps the ground cooler and damper than the sun does", () => {
-    const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(0, 300, W, 330, "Dirt"); put(290, 270, 360, 282, "Bedrock"); put(350, 270, 360, 340, "Bedrock"); }, 3);
+    const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(0, 300, W, 330, "Dirt"); put(290, 270, 360, 282, "Bedrock"); put(350, 270, 360, 340, "Bedrock"); }, 3, true);
     const damp = x => { let t = 0; for (let y = 300; y < 303; y++) t += c.ground_full(x, y); return t; };
     let open = 0, shade = 0; c.sun_set(11.5); for (let k = 0; k < 50; k++) { run(c, 60); open += c.sunlit(150, 299) / 50; shade += c.sunlit(320, 299) / 50; } // clouds come and go
     assert.ok(open > shade * 2, `${open} ${shade}`);

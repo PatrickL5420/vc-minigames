@@ -20,8 +20,9 @@ export function load(seed = 7) {
     return c;
 }
 /** Starts a world: paint(put) with put(x0, y0, x1, y1, name) filling rectangles. */
-export function world(paint, seed) {
+export function world(paint, seed, weather = false) {
     const c = load(seed);
+    if (weather) c.air_weather(1);
     const map = new Uint8Array(c.memory.buffer, c.map_ptr(), W * H);
     map.fill(0);
     paint((x0, y0, x1, y1, name) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) map[y * W + x] = name ? id(name) : 0; });
