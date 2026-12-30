@@ -16,6 +16,7 @@ export type ToEngine =
     | { type: "run"; running: boolean; }
     | { type: "calm"; calm: boolean; }
     | { type: "weather"; on: boolean; }
+    | { type: "days"; on: boolean; }
     | { type: "world"; world: string; seed: number; }
     | { type: "stats"; on: boolean; }
     | { type: "stop"; };

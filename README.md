@@ -15,6 +15,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 - **Prune:** click a branch to cut it; what will go lights up first. Drag to trim twigs. The white circles are suggestions, and the shears glide on to them. New shoots come from below each cut.
 - **Wire:** drag a branch to bend it. The wire holds it until it has set. **Strip:** click a branch to leave it as bare, bleached deadwood. White circles mark good ones, by what growers write about [deadwood on bonsai](https://www.bonsaiempire.com/basics/styling/deadwood) and [its uses](https://en.wikipedia.org/wiki/Deadwood_bonsai_techniques).
 - The arrows on the toolbar open lists: tree tools, ground, building and plants. The button beside each keeps the one you used last.
+- **Day and night** can be switched off: the sun then stays in the middle of the morning.
 - **Weather** turns on clouds, humidity and rain. It's off to start with, as it adds about a fifth to the work of each step. The breeze behind your hand is always there.
 - **Sand, Dirt, Gravel, Water, Stone:** hold to pour. **Grass**, **Flowers** and **Tree** sow seeds, which need damp soil and light; **Fern** doesn't mind shade; **Water plant** goes in water, and what comes up depends on how deep. **Remove** takes matter away.
 - It stops completely while hidden, closed or when Discord isn't the window in use.

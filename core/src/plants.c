@@ -63,8 +63,9 @@ static Blade blades[MAX_BLADES]; static int nblades, nfl;
 
 EXPORT void set_kind(int k, int p, float v) { if (k >= 0 && k < MAX_KINDS && p >= 0 && p < K_COUNT) { kinds[k][p] = v; if (k >= nkinds) nkinds = k + 1; } }
 static uint8_t lies[W]; // where a seed is waiting
+static void plants_wet_clear(void);
 void plants_clear(void) {
-    memset(trees, 0, sizeof trees); wire_.tree = -1; cut_tree = tip_tree = -1; ntip = 0; nblades = nfl = 0; tick = 0; carbon = 40000; abroad = 0; memset(lies, 0, sizeof lies);
+    memset(trees, 0, sizeof trees); wire_.tree = -1; cut_tree = tip_tree = -1; ntip = 0; nblades = nfl = 0; plants_wet_clear(); tick = 0; carbon = 40000; abroad = 0; memset(lies, 0, sizeof lies);
     memset(veg, 0, sizeof veg); memset(veg_tree, 0, sizeof veg_tree); memset(root_at, 0, sizeof root_at); memset(root_show, 0, sizeof root_show); memset(own_tree, 0, sizeof own_tree); memset(rock_moss, 0, sizeof rock_moss);
     for (int c = 0; c < CELLS; c++) light[c] = 1; ways(); shone = 0;
 }
@@ -167,11 +168,11 @@ static void grass(void) {
 // ---- Wild plants. One kind of seed holds them all. What comes up depends on the spot, by how ecologists describe where
 // plants live: each kind has a light, a damp and a richness it likes best (Ellenberg's values), and does worse the further
 // a place is from that. Nothing says what grows where.
-enum { MAX_FLOWERS = 700, MAX_PARTS = 160, MAX_ORGANS = 48, MAX_PATH = 48 };
+enum { MAX_FLOWERS = 700, MAX_PARTS = 300, MAX_ORGANS = 48, MAX_PATH = 48 };
 enum { GONE, STALK, BLADE, HEAD, RUNNER, FLOAT }; // a part: a stem, a leaf, a flower head, a creeping stem or a floating pad
 typedef struct { uint8_t what, made, tone; signed char up, side; float at, full, takes, age, ang, curl, dry; } Organ; // made: its pixels so far; up: what it grew from, and how far along (99 is the tip); full: its length when grown, and how long that takes
 typedef struct {
-    short x, y; uint8_t kind, n, np, bolts, turn, fits; Organ org[MAX_ORGANS];
+    short x, y, np; uint8_t kind, n, bolts, turn, fits, strand; Organ org[MAX_ORGANS];
     float sap, sugar, dry, next, rest, age, life, tall, worth, reach, pull, lit, deep; // worth: how well it does here; reach: how much its stems stretch; pull: which way the light is
     signed char rx[MAX_PATH], ry[MAX_PATH]; uint8_t ra[MAX_PATH]; // where it has crept
     signed char px[MAX_PARTS]; short py[MAX_PARTS]; uint8_t of[MAX_PARTS], look[MAX_PARTS]; // where each pixel is now, which part it belongs to, and what it looks like
@@ -270,6 +271,7 @@ static void bolt(Flower* o, float size, float deep) {
 }
 
 // ---- Where a plant's pixels are.
+static void strand_fit(Flower* o, const short* first, const short* last);
 static float part_x[MAX_PARTS], part_y[MAX_PARTS], part_a[MAX_PARTS];
 static void put_part(Flower* o, int organ, float x, float y, float a, int what, int tone) { if (o->np >= MAX_PARTS) return; const int k = o->np++; part_x[k] = x; part_y[k] = y; part_a[k] = a; o->px[k] = clampi(roundf(x), -120, 120); o->py[k] = roundf(y); o->of[k] = organ; o->look[k] = what << 4 | clampi(tone, 0, 15); }
 static void layout(Flower* o) {
@@ -279,7 +281,7 @@ static void layout(Flower* o) {
     for (int i = 0; i < o->n; i++) {
         const Organ* e = &o->org[i]; first[i] = o->np; last[i] = -1; if (e->what == GONE || !e->made) continue;
         float x, y, a = e->ang; int from = 0;
-        if (e->up < 0) { x = e->at; y = habit == PAD ? -o->deep : 0; }
+        if (e->up < 0) { x = e->at; y = 0; }
         else { const int p = e->up; if (last[p] < 0) continue; int q = clampi(first[p] + (int)e->at, first[p], last[p]); if (o->org[p].what == RUNNER) { x = part_x[q]; y = part_y[q]; a = part_a[q]; } else { x = part_x[q]; y = part_y[q]; a += (part_a[q] - o->org[p].ang) * .8f; } from = 1; }
         const float t = clampf(e->age / e->takes, 0, 1), limp = clampf(o->dry * 1.4f - .15f, 0, 1);
         if (e->what == RUNNER) { for (int k = 0; k < e->made; k++) { const int z = e->side < 0 ? k : MAX_PATH / 2 + k; put_part(o, i, o->rx[z], o->ry[z], o->ra[z] * .7854f, LEAFY, 4 + e->tone + (z * 7 % 5)); } }
@@ -289,7 +291,7 @@ static void layout(Flower* o) {
             if (f[F_SHAPE] == ROUND && f[F_SIZE] >= .8f) y -= 1; for (int k = 0; k < e->made; k++) put_part(o, i, x + m[k].dx, y + m[k].dy, a, m[k].what, m[k].tone + e->tone - 1);
         } else {
             // A stem bows under what it carries; a leaf bows by itself. Without water both go limp.
-            const float full = fmaxf(e->full, 2), side = fabsf(a) > .05f ? (a > 0 ? 1 : -1) : (o->x & 1 ? 1 : -1), bend = e->what == STALK ? e->curl * full + side * load[i] * full * .0006f + (f[F_SHAPE] == BELL && e->up < 0 ? side * .9f * t : 0) : side * f[F_BOW] * (e->up < 0 ? 1 : .5f);
+            const float full = fmaxf(e->full, 2), side = fabsf(a) > .05f ? (a > 0 ? 1 : -1) : (o->x & 1 ? 1 : -1), bend = e->side == 2 && e->what == STALK ? 0 : e->what == STALK ? e->curl * full + side * load[i] * full * .0006f + (f[F_SHAPE] == BELL && e->up < 0 ? side * .9f * t : 0) : side * f[F_BOW] * (e->up < 0 ? 1 : .5f);
             const float coil = habit == FROND ? side * 5 * (1 - t) * (1 - t) : 0; const int feather = habit == FROND && e->what == BLADE; const float a0 = a; int step = 0;
             for (int k = 0; k < e->made; k++) {
                 const float s = (step + 1) / full; a = a0 + bend * s + side * limp * 1.8f * s * s + coil * s * s * s; if (habit == RIBBON) a += sinf(step * .5f + e->tone * 2 + i) * .45f;
@@ -300,19 +302,131 @@ static void layout(Flower* o) {
         }
         last[i] = o->np - 1;
     }
+    if (o->strand) strand_fit(o, first, last);
+}
+static int open_cell(int x, int y) { if (!in_world(x, y)) return 0; const int c = y * W + x; return !rock[c] && !firm(c) && !body_at[c]; }
+/* ---- Plants in water. Each stem and leaf is a chain of joints, a few pixels apart, moved by what's around each joint. Moving water drags it along,
+ * its own buoyancy lifts it, and its stiffness brings it back: the balance that decides how water plants bend (Luhar and Nepf, 2011). What the
+ * water gives a plant, the plant takes from the water. Lily leaves float on stems that reach to the root, and go where the surface goes until
+ * the stem is taut. Lengths are kept in whole pixels of the grid, so a stem never stretches or gaps. */
+enum { JOINT = 4, LINKS = 128, MAX_STRANDS = 120 };
+typedef struct {
+    uint8_t used, moved, nj[MAX_ORGANS], floats[MAX_ORGANS]; short first[MAX_ORGANS], pt[MAX_ORGANS], start[MAX_ORGANS]; int n;
+    float bx[MAX_ORGANS], by[MAX_ORGANS], tilt[MAX_ORGANS], L[MAX_ORGANS]; // where each part begins, and how long it is
+    float x[LINKS], y[LINKS], u[LINKS], v[LINKS], sx[LINKS], sy[LINKS], rx[LINKS], ry[LINKS], len[LINKS]; // from the plant's foot; s: as shown; r: how it would stand in still water
+    signed char ox[MAX_PARTS], oy[MAX_PARTS];
+} Strand;
+static Strand strand[MAX_STRANDS + 1]; static float knock[W];
+static int strand_free(Flower* o) { if (o->strand) { strand[o->strand].used = 0; o->strand = 0; stale = 1; } return 0; }
+/** Whether a plant stands in water, and so moves with it. */
+static void strand_check(Flower* o) {
+    const int h = wild[o->kind][F_HABIT]; if (h == FROND || h == CREEP || h == TURF) return; const float t = liquid_touch(o->x + .5f, o->y + .5f);
+    if (o->strand) { if (t < .05f && h != PAD && h != RIBBON) strand_free(o); return; }
+    if (t < .35f && h != PAD && h != RIBBON) return; for (int i = 1; i <= MAX_STRANDS; i++) if (!strand[i].used) { memset(&strand[i], 0, sizeof *strand); strand[i].used = 1; o->strand = i; stale = 1; return; }
+}
+/** A point t pixels along a part. */
+static void along(const Strand* s, const float* X, const float* Y, int i, float t, float* x, float* y) {
+    const int n = s->nj[i], f = s->first[i]; if (!n || t <= 0) { *x = s->bx[i]; *y = s->by[i]; return; }
+    const int k = clampi((int)(t / JOINT), 0, n - 1); const float ax = k ? X[f + k - 1] : s->bx[i], ay = k ? Y[f + k - 1] : s->by[i], q = clampf((t - k * JOINT) / s->len[f + k], 0, 1); *x = ax + (X[f + k] - ax) * q; *y = ay + (Y[f + k] - ay) * q;
+}
+/** Puts the plant's pixels where its joints are. */
+static void strand_show(Flower* o) {
+    Strand* s = &strand[o->strand]; int prev = -1, px_ = 0, py_ = 0;
+    for (int j = 0; j < s->n; j++) { const float a = s->x[j] - s->sx[j], e = s->y[j] - s->sy[j]; if (fabsf(a) > .3f) s->sx[j] = s->x[j] - copysignf(.3f, a); if (fabsf(e) > .3f) s->sy[j] = s->y[j] - copysignf(.3f, e); } // too small to see: it stays put, so nothing flickers
+    for (int k = 0; k < o->np; k++) {
+        const int i = o->of[k]; const Organ* e = &o->org[i]; float x, y;
+        if (i != prev) { if (e->up >= 0) along(s, s->sx, s->sy, e->up, s->pt[i], &s->bx[i], &s->by[i]); px_ = roundf(s->bx[i]); py_ = roundf(s->by[i]); prev = i; }
+        if (s->nj[i]) { along(s, s->sx, s->sy, i, k - s->start[i] + (e->up >= 0), &x, &y); px_ += clampi((int)roundf(x) - px_, -1, 1); py_ += clampi((int)roundf(y) - py_, -1, 1); }
+        else { px_ = roundf(s->bx[i]) + s->ox[k]; py_ = roundf(s->by[i]) + s->oy[k] + (e->what == FLOAT ? (int)roundf(s->tilt[e->up >= 0 ? e->up : i] * s->ox[k]) : 0); }
+        const int X = clampi(px_, -120, 120), Y = py_ > 0 && wild[o->kind][F_HABIT] != PAD && !s->nj[i] ? 0 : py_; if (X != o->px[k] || Y != o->py[k]) { o->px[k] = X; o->py[k] = Y; s->moved = 1; }
+    }
+}
+/** After a plant has been laid out as it would stand in still water: joints for what's new, and the rest stay where they've got to. */
+static void strand_fit(Flower* o, const short* first, const short* last) {
+    static Strand was; Strand* s = &strand[o->strand]; was = *s; s->n = 0; memset(s->floats, 0, sizeof s->floats); const int pad = wild[o->kind][F_HABIT] == PAD;
+    for (int i = 0; i < o->n; i++) {
+        const Organ* e = &o->org[i]; s->nj[i] = 0; s->start[i] = first[i]; s->first[i] = s->n; s->L[i] = 0; if (last[i] < 0) continue; const int from = e->up >= 0; float rx, ry;
+        if (from) { const int q = clampi(first[e->up] + (int)e->at, first[e->up], last[e->up]); rx = part_x[q]; ry = part_y[q]; s->pt[i] = q - first[e->up] + (o->org[e->up].up >= 0); if (pad && (e->what == FLOAT || e->what == HEAD)) s->floats[e->up] = 1 + (e->what == FLOAT) * (last[i] - first[i]); }
+        else { rx = part_x[first[i]]; ry = part_y[first[i]]; s->bx[i] = rx; s->by[i] = ry; }
+        for (int k = first[i]; k <= last[i]; k++) { s->ox[k] = clampi(roundf(part_x[k] - rx), -120, 120); s->oy[k] = clampi(roundf(part_y[k] - ry), -120, 120); }
+        const int L = last[i] - first[i] + from; if ((e->what != STALK && e->what != BLADE) || L < 1) continue; const int n = (L + JOINT - 1) / JOINT; if (s->n + n > LINKS) continue;
+        s->nj[i] = n; s->L[i] = L; if (from) along(s, s->x, s->y, e->up, s->pt[i], &s->bx[i], &s->by[i]); float ax = rx, ay = ry, X = s->bx[i], Y = s->by[i];
+        for (int j = 0; j < n; j++) {
+            const int t = j + 1 < n ? (j + 1) * JOINT : L, q = first[i] + t - from, z = s->n + j, w = was.first[i] + j; s->rx[z] = part_x[q] - ax; s->ry[z] = part_y[q] - ay; ax = part_x[q]; ay = part_y[q]; s->len[z] = t - j * JOINT;
+            if (j < was.nj[i]) { s->x[z] = was.x[w]; s->y[z] = was.y[w]; s->u[z] = was.u[w]; s->v[z] = was.v[w]; s->sx[z] = was.sx[w]; s->sy[z] = was.sy[w]; }
+            else { s->x[z] = s->sx[z] = X + s->rx[z]; s->y[z] = s->sy[z] = Y + s->ry[z]; s->u[z] = s->v[z] = 0; }
+            X = s->x[z]; Y = s->y[z];
+        }
+        s->n += n;
+    }
+    strand_show(o); s->moved = 1;
+}
+/** Where the water's surface is in a column, close to a height, or -1. */
+static float water_top(float x, float y) {
+    int n = 0; float a = liquid_touch(x, y), e; if (a > .35f) { while (n++ < 90) { e = a; y--; if (y < 1) return -1; a = liquid_touch(x, y); if (a <= .35f) return y + (.35f - a) / fmaxf(e - a, .01f); } return -1; }
+    while (n++ < 12) { e = a; y++; if (y > H - 2) return -1; a = liquid_touch(x, y); if (a > .35f) return y - (a - .35f) / fmaxf(a - e, .01f); } return -1;
+}
+/** Turns r by the turn there is from p to q. */
+static void turned(float px, float py, float qx, float qy, float* rx, float* ry) { const float l = sqrtf((px * px + py * py) * (qx * qx + qy * qy)); if (l < 1e-4f) return; const float c = (px * qx + py * qy) / l, s = (px * qy - py * qx) / l, x = *rx; *rx = x * c - *ry * s; *ry = x * s + *ry * c; }
+static void strand_step(Flower* o) {
+    Strand* s = &strand[o->strand]; const int habit = wild[o->kind][F_HABIT], floppy = habit == PAD || habit == RIBBON; const float dt = 2 * DT, limp = clampf(1 - o->dry, .1f, 1); float ox[LINKS / 2], oy[LINKS / 2];
+    for (int i = 0; i < o->n; i++) {
+        const int n = s->nj[i], f = s->first[i]; const Organ* e = &o->org[i]; if (!n || n > LINKS / 2) continue; if (e->up >= 0) along(s, s->x, s->y, e->up, s->pt[i], &s->bx[i], &s->by[i]);
+        for (int j = 0; j < n; j++) {
+            const int z = f + j; const float X = o->x + s->x[z] + .5f, Y = o->y + s->y[z] + .5f; ox[j] = s->x[z]; oy[j] = s->y[z]; float u, v, full; liquid_sample(X, Y, &u, &v, &full); const float w = clampf((full - .25f) * 3, 0, 1);
+            if (w > 0) { const float k = 14 * dt * w / (1 + 14 * dt), a = (u - s->u[z]) * k, q = (v - s->v[z]) * k; s->u[z] += a; s->v[z] += q; liquid_push(X, Y, a * -.08f, q * -.08f); if (floppy) s->v[z] -= 45 * w * dt; }
+            if (w < 1) { float a, q; air_sample(X, Y, &a, &q); s->u[z] += (clampf(a, -110, 110) - s->u[z]) * 1.6f * dt * (1 - w); if (floppy) s->v[z] += GRAVITY * (1 - w) * dt; const int c = clampi(X, 0, W - 1); if (knock[c] > 0 && !floppy) s->u[z] += ((c * 7 + i) & 1 ? 1 : -1) * fminf(knock[c] * .12f, 14) * (j + 1) / n; }
+            s->u[z] = clampf(s->u[z] * .985f, -150, 150); s->v[z] = clampf(s->v[z] * .985f, -150, 150); s->x[z] += s->u[z] * dt; s->y[z] += s->v[z] * dt;
+        }
+        if (s->floats[i]) { // it lies on the surface, and rides the waves
+            const int z = f + n - 1; const float X = clampf(o->x + s->x[z] + .5f, 0, W - 1), Y = o->y + s->y[z] + .5f, half = fmaxf(s->floats[i] * .5f, 1), top = water_top(X, Y); if (top >= 0) {
+                s->y[z] += clampf(top - .6f - ripple_at(X) - Y, -2, 2) * .6f; const float l = water_top(clampf(X - half, 0, W - 1), Y), r = water_top(clampf(X + half, 0, W - 1), Y);
+                s->tilt[i] += ((l >= 0 && r >= 0 ? clampf((r - ripple_at(X + half) - l + ripple_at(X - half)) / (2 * half), -.45f, .45f) : 0) - s->tilt[i]) * .2f; } }
+#define KEEP(A, B, S) { const float dx = s->x[B] - s->x[A], dy = s->y[B] - s->y[A], m = fmaxf(fmaxf(fabsf(dx), fabsf(dy)), 1e-3f), q = (m - s->len[B]) / m * .5f; s->x[B] -= dx * q; s->y[B] -= dy * q; s->x[A] += dx * q; s->y[A] += dy * q; }
+        for (int r = 0; r < 2; r++) for (int j = n - 1; j > 0; j--) KEEP(f + j - 1, f + j, 1)
+#undef KEEP
+        // From the foot up: each joint is drawn towards where it stands at rest, seen from the one before.
+        const float k = (habit == PAD ? .05f : habit == RIBBON ? .04f : e->what == STALK ? .34f : .26f) * limp; float px = s->bx[i], py = s->by[i], wx = 0, wy = 0, vx = 0, vy = 0;
+        if (e->up >= 0 && s->nj[e->up]) { const int q = s->first[e->up] + clampi(s->pt[i] / JOINT, 0, s->nj[e->up] - 1), first_ = q == s->first[e->up]; wx = s->rx[q]; wy = s->ry[q]; vx = s->x[q] - (first_ ? s->bx[e->up] : s->x[q - 1]); vy = s->y[q] - (first_ ? s->by[e->up] : s->y[q - 1]); }
+        for (int j = 0; j < n; j++) {
+            const int z = f + j; float rx = s->rx[z], ry = s->ry[z]; if (wx || wy) turned(wx, wy, vx, vy, &rx, &ry); s->x[z] += (px + rx - s->x[z]) * k; s->y[z] += (py + ry - s->y[z]) * k;
+            const float dx = s->x[z] - px, dy = s->y[z] - py, m = fmaxf(fmaxf(fabsf(dx), fabsf(dy)), 1e-3f), l = s->len[z] / m; s->x[z] = px + dx * l; s->y[z] = py + dy * l;
+            const int X = floorf(o->x + s->x[z] + .5f), Y = floorf(o->y + s->y[z] + .5f); if (!open_cell(X, Y)) { int up = 1; while (up < 5 && !open_cell(X, Y - up)) up++; if (up < 5) s->y[z] -= up; else { s->x[z] = ox[j]; s->y[z] = oy[j]; } }
+            wx = s->rx[z]; wy = s->ry[z]; vx = s->x[z] - px; vy = s->y[z] - py; px = s->x[z]; py = s->y[z]; s->u[z] = (px - ox[j]) / dt; s->v[z] = (py - oy[j]) / dt;
+        }
+    }
+    strand_show(o);
+}
+static void paint_wet(void);
+/** Everything that grows in water, moved along with it. */
+static void strands(void) {
+    static struct { float x, y, half; float* u; } pad[400]; int np = 0, moved = 0;
+    for (int i = 0; i < nfl; i++) if (fl[i].strand) { Strand* s = &strand[fl[i].strand]; for (int q = 0; q < fl[i].n && np < 400; q++) if (s->floats[q] && s->nj[q]) { const int z = s->first[q] + s->nj[q] - 1; pad[np].x = fl[i].x + s->x[z]; pad[np].y = fl[i].y + s->y[z]; pad[np].half = s->floats[q] * .5f; pad[np++].u = &s->u[z]; } }
+    for (int a = 0; a < np; a++) for (int e = a + 1; e < np; e++) { const float d_ = pad[e].x - pad[a].x, r = pad[a].half + pad[e].half + 1; if (fabsf(d_) < r && fabsf(pad[e].y - pad[a].y) < 4) { const float push = (r - fabsf(d_)) * (d_ < 0 ? -1 : 1) * 1.2f; *pad[a].u -= push; *pad[e].u += push; } } // leaves push each other aside
+    for (int i = 0; i < nfl; i++) if (fl[i].strand) { strand_step(&fl[i]); moved |= strand[fl[i].strand].moved; strand[fl[i].strand].moved = 0; }
+    memset(knock, 0, sizeof knock); if (moved && !stale) paint_wet();
 }
 static inline int flower_cell(const Flower* o, int k) { int x = o->x + o->px[k], y = o->y + o->py[k]; return in_world(x, y) ? y * W + x : -1; }
 static inline int flower_mat(const Flower* o, int k) { return o->look[k] >> 4 ? petal : frond; }
 static inline int flower_tone(const Flower* o, int k) { return o->kind << 6 | o->look[k]; }
 static inline float flower_dry(const Flower* o, int k) { return fmaxf(o->dry, o->org[o->of[k]].dry); }
 /** What's drawn of grass and small plants, painted afresh. What they're made of is kept by the plants, not by the picture. */
-static void paint(void) {
-    static int was[24000], nwas; for (int k = 0; k < nwas; k++) if (!veg_tree[was[k]]) veg[was[k]] = 0; nwas = 0; stale = 0; memset(ground_at, 0, sizeof ground_at);
-#define PAINT(C, M, TONE_, DRY, UP) { const int c = C; if (!(veg[c] && veg_tree[c]) && nwas < 24000) { if (!veg[c]) was[nwas++] = c; veg[c] = M; veg_tone[c] = TONE_; veg_dry[c] = DRY; veg_up[c] = UP; } }
-    for (int i = 0; i < nblades; i++) for (int k = 0; k < blades[i].h; k++) { const int x = blade_x(&blades[i], k), y = blades[i].y - k; if (in_world(x, y)) { PAINT(y * W + x, straw, blades[i].tone, blades[i].dry * 255, k); ground_at[x] = blades[i].y + 1; } }
-    for (int i = 0; i < nfl; i++) { const Flower* o = &fl[i]; const int h = wild[o->kind][F_HABIT], stiff = h == PAD || h == CREEP; for (int k = 0; k < o->np; k++) { const int at = flower_cell(o, k); if (at < 0) continue; PAINT(at, flower_mat(o, k), flower_tone(o, k), clampf(flower_dry(o, k), 0, 1) * 255, stiff ? 0 : clampi(-o->py[k], 0, 200)); ground_at[at % W] = o->y + 1; } }
-#undef PAINT
+static int wet_was[24000], nwet; static void wet_wipe(void) { for (int k = 0; k < nwet; k++) if (!veg_tree[wet_was[k]]) veg[wet_was[k]] = 0; nwet = 0; }
+#define PAINT(C, M, TONE_, DRY, UP) { veg[C] = M; veg_tone[C] = TONE_; veg_dry[C] = DRY; veg_up[C] = UP; }
+/** The ones in water move often, so they're painted by themselves. */
+static void paint_wet(void) {
+    wet_wipe(); for (int i = 0; i < nfl; i++) if (fl[i].strand) { const Flower* o = &fl[i]; for (int k = 0; k < o->np; k++) { const int c = flower_cell(o, k); if (c < 0 || (veg[c] && veg_up[c] != 255) || rock[c] || nwet >= 24000) continue; if (!veg[c]) wet_was[nwet++] = c; PAINT(c, flower_mat(o, k), flower_tone(o, k), clampf(flower_dry(o, k), 0, 1) * 255, 255) } }
 }
+static void paint(void) {
+    static int was[24000], nwas; wet_wipe(); for (int k = 0; k < nwas; k++) if (!veg_tree[was[k]]) veg[was[k]] = 0; nwas = 0; stale = 0; memset(ground_at, 0, sizeof ground_at);
+#define PUT(C, M, TONE_, DRY, UP) { const int c = C; if (!(veg[c] && veg_tree[c]) && nwas < 24000) { if (!veg[c]) was[nwas++] = c; PAINT(c, M, TONE_, DRY, UP) } }
+    for (int i = 0; i < nblades; i++) for (int k = 0; k < blades[i].h; k++) { const int x = blade_x(&blades[i], k), y = blades[i].y - k; if (in_world(x, y)) { PUT(y * W + x, straw, blades[i].tone, blades[i].dry * 255, k); ground_at[x] = blades[i].y + 1; } }
+    for (int i = 0; i < nfl; i++) if (!fl[i].strand) { const Flower* o = &fl[i]; const int h = wild[o->kind][F_HABIT], stiff = h == CREEP; for (int k = 0; k < o->np; k++) { const int at = flower_cell(o, k); if (at < 0) continue; PUT(at, flower_mat(o, k), flower_tone(o, k), clampf(flower_dry(o, k), 0, 1) * 255, stiff ? 0 : clampi(-o->py[k], 0, 200)); ground_at[at % W] = o->y + 1; } }
+#undef PUT
+    paint_wet();
+}
+#undef PAINT
+static void plants_wet_clear(void) { memset(strand, 0, sizeof strand); nwet = 0; }
 static double flowers_hold(int m) { double t = 0; for (int i = 0; i < nfl; i++) for (int k = 0; k < fl[i].n; k++) { const Organ* e = &fl[i].org[k]; if (e->what != GONE && (e->what == HEAD ? petal : frond) == m) t += e->made; } return t; }
 
 // ---- Losing parts.
@@ -324,7 +438,7 @@ static void trim(Flower* o, uint8_t* keep, int gone) {
     for (int i = 0; i < o->n; i++) { Organ* e = &o->org[i]; if (e->what == GONE || keep[i] >= e->made && keep[i]) continue; for (int q = seen[i]; q < e->made; q++) if (q >= keep[i]) { const int m = e->what == HEAD ? petal : frond; if (gone) removed[m]++; else { chip(o->x + .5f, o->y + .5f, 0, 0, m); chip_look(o->kind << 6 | 8, o->dry); } } if (keep[i]) { e->made = keep[i]; e->full = keep[i]; e->age = e->takes; } else { e->what = GONE; e->made = 0; } }
     while (o->n && o->org[o->n - 1].what == GONE) o->n--; layout(o); stale = 1;
 }
-static void flower_end(int i) { uint8_t none[MAX_ORGANS] = { 0 }; trim(&fl[i], none, 0); const int j = (fl[i].y + 1) * W + fl[i].x; if (j < CELLS && root_at[j] == 255) root_at[j] = 0; vapour += fl[i].sap; fl[i] = fl[--nfl]; stale = 1; }
+static void flower_end(int i) { uint8_t none[MAX_ORGANS] = { 0 }; trim(&fl[i], none, 0); const int j = (fl[i].y + 1) * W + fl[i].x; if (j < CELLS && root_at[j] == 255) root_at[j] = 0; vapour += fl[i].sap; strand_free(&fl[i]); fl[i] = fl[--nfl]; stale = 1; }
 /** Cuts a plant wherever it lies within r of a point. With `most`, no more than one part of it. Returns whether it did. */
 static int flower_clip(Flower* o, float x, float y, float r, int one, int gone) {
     uint8_t keep[MAX_ORGANS]; memset(keep, 255, sizeof keep); int seen[MAX_ORGANS], any = 0; memset(seen, 0, sizeof seen);
@@ -337,7 +451,6 @@ static void turf_cut(int x, int y);
 // ---- Growing.
 static int free_growth; // for pictures
 static int afford(Flower* o, int m) { if (free_growth) { poured[m]++; return 1; } if (o->sugar < .8f || !pay(&o->sap, m)) return 0; o->sugar -= .8f; return 1; }
-static int open_cell(int x, int y) { if (!in_world(x, y)) return 0; const int c = y * W + x; return !rock[c] && !firm(c) && !body_at[c]; }
 static int holds_on(int x, int y) { if (!in_world(x, y)) return 0; const int c = y * W + x; return rock[c] || (firm(c) && footing(c)) || (body_at[c] && !b[body_at[c] - 1].held); }
 /** The way out from the surface something creeps on, in eighths of a turn from straight up, or -1 if there's nothing to hold. */
 static int creep_out(int x, int y) { int u = 0, v = 0, n = 0; for (int j = -1; j <= 1; j++) for (int e = -1; e <= 1; e++) if ((e || j) && holds_on(x + e, y + j)) { u -= e * (e && j ? 1 : 2); v -= j * (e && j ? 1 : 2); n += !(e && j); } if (!n) return -1; if (!u && !v) return 0; const int a = (int)roundf(atan2f(u, -v) / .7854f); return (a + 8) & 7; }
@@ -368,13 +481,16 @@ static int creep(Flower* o, Organ* e) {
 /** One moment of a plant's growth. `worth` is how well it does where it is, 0 to 1. */
 static void tend(Flower* o, float dt) {
     const float* f = wild[o->kind]; const int habit = f[F_HABIT], aquatic = f[F_TO] > 0, deep = o->deep; int blades_ = 0, stems = 0, runners = 0, floats = 0, heads = 0;
-    for (int i = 0; i < o->n; i++) { const Organ* e = &o->org[i]; if (e->up < 0) { blades_ += e->what == BLADE; stems += e->what == STALK; runners += e->what == RUNNER; floats += e->what == FLOAT; } heads += e->what == HEAD; }
+    for (int i = 0; i < o->n; i++) { const Organ* e = &o->org[i]; if (e->up < 0) { blades_ += e->what == BLADE; stems += e->what == STALK && e->side != 2; runners += e->what == RUNNER; } floats += e->what == STALK && e->side == 2; heads += e->what == HEAD; }
     const float size = .55f + .5f * o->worth, lasts_ = f[F_LIFE] * .3f; // grown in a poor place, every part is smaller
     // A new part, when it's time and there's something to make it with.
     if ((o->rest -= dt) <= 0) {
-        o->rest = 1.6f + rndf() * 1.4f; const int side = (o->turn++ & 1) ? 1 : -1; const float open = habit == RIBBON || habit == PAD || !aquatic ? 0 : deep;
+        o->rest = 1.6f + rndf() * 1.4f; const int side = (o->turn++ & 1) ? 1 : -1; const float open = habit == RIBBON || !aquatic ? 0 : deep;
         if (habit == CREEP) { if (runners < 2) organ_new(o, RUNNER, -1, 0, clampf(f[F_LONG] * size * o->tall, 2, MAX_PATH / 2), 0, 8 + f[F_LONG] * 1.6f, 0), o->org[o->n - 1].side = runners ? 1 : -1; }
-        else if (habit == PAD) { if (floats < f[F_LEAVES] && deep > 1) { const int w = f[F_LONG] * size, slot = floats; int at = 0; for (int q = 0; q < 12; q++) { const int s_ = ((q + 1) / 2) * (w + 2) * (q & 1 ? 1 : -1); int taken = 0; for (int i = 0; i < o->n; i++) taken |= o->org[i].what == FLOAT && fabsf(o->org[i].at - s_) < w; if (!taken) { at = s_; break; } } organ_new(o, FLOAT, -1, at, w, 0, 14, 0); (void)slot; } }
+        else if (habit == PAD) { if (floats < f[F_LEAVES] && deep > 1) { // a floating leaf, on a stem from the root; the small ones share theirs
+            const int w = fmaxf(f[F_LONG] * size, 2); int from = -1; if (w < 4) for (int i = 0; i < o->n && from < 0; i++) if (o->org[i].what == STALK && o->org[i].up < 0 && o->org[i].side == 2 && !o->org[i].dry) from = i;
+            const float up = from < 0 ? deep : fminf(deep * .6f, 9); float at = 0; for (int q = 0; q < 12; q++) { const float s_ = ((q + 1) / 2) * (w + 2) * (q & 1 ? 1 : -1); int taken = 0; for (int i = 0; i < o->n; i++) taken |= o->org[i].what == STALK && o->org[i].side == 2 && o->org[i].up == from && fabsf(o->org[i].ang * up - s_) < w; if (!taken) { at = s_; break; } }
+            const float l = fmaxf(up, fabsf(at)) * 1.08f + 2; const int s = organ_new(o, STALK, from, from < 0 ? 0 : fmaxf(o->org[from].full - up, 1), l, clampf(at / up, -1, 1), 5 + l * .4f, 0); if (s >= 0) { o->org[s].side = 2; organ_new(o, FLOAT, s, 99, w, 0, 9, 0); } } }
         else if (blades_ < f[F_LEAVES]) { const int many = f[F_LEAVES], q = o->turn % many; const float out = (many > 1 ? (float)((q + 1) / 2) / (many / 2) : .6f) * side; float l = f[F_LONG] * size * o->tall * (.75f + rndf() * .5f) * (1 + (o->reach - 1) * .5f) + open; if (habit == RIBBON) l = fminf(l, deep - 3); organ_new(o, BLADE, -1, many > 3 ? out * many * .28f : 0, l, out * f[F_WIDE] * (.7f + rndf() * .5f), 6 + l * .5f, 0); }
         // It flowers when it's grown and has enough put by, not at an age.
         if (stems < f[F_STEMS] && (blades_ >= f[F_LEAVES] || floats >= f[F_LEAVES]) && o->sugar > 1.5f + .3f * f[F_TALL] * size && o->age < o->life * .8f) { bolt(o, size, open); if (!free_growth) o->rest += 5; }
@@ -391,7 +507,8 @@ static void tend(Flower* o, float dt) {
             if (afford(o, e->what == HEAD ? petal : frond)) { e->made++; made++; e->age += dt; }
         }
         // Stems right themselves and lean to the light.
-        if (e->what == STALK && e->up < 0 && e->made > 1) { const float l = fmaxf(e->made, 2), A = e->ang + e->curl * l - want - e->ang * .5f; e->curl += dt * .035f * (-2.5f * A / l - e->curl); }
+        if (e->what == STALK && e->side == 2 && e->made >= (int)roundf(e->full) && e->full < 110 && o->strand) { float x, y; const Strand* s = &strand[o->strand]; along(s, s->x, s->y, i, 999, &x, &y); const int taut = fmaxf(fabsf(x - s->bx[i]), fabsf(y - s->by[i])) > .93f * s->L[i]; e->curl = taut && liquid_touch(o->x + x + .5f, o->y + y - 1.5f) > .35f ? e->curl + dt : 0; if (e->curl > 3) { e->curl = 2.6f; e->full += 1; } } // drowned: its stem lengthens until the leaf floats again
+        if (e->what == STALK && e->side != 2 && e->up < 0 && e->made > 1) { const float l = fmaxf(e->made, 2), A = e->ang + e->curl * l - want - e->ang * .5f; e->curl += dt * .035f * (-2.5f * A / l - e->curl); }
         // Leaves and spent stems wither in their turn, and new ones take their place.
         if (e->up < 0 && e->what != RUNNER && e->age > lasts_ * (.8f + .13f * e->tone) + e->takes) { e->dry += dt / 24; for (int k = i + 1; k < o->n; k++) if (o->org[k].up >= 0 && o->org[k].what != GONE) { int r = k; while (o->org[r].up >= 0) r = o->org[r].up; if (r == i) o->org[k].dry = e->dry; } }
     }
@@ -399,7 +516,7 @@ static void tend(Flower* o, float dt) {
 }
 static int wild_new(int x, int y, int kind, float sap) {
     if (nfl >= MAX_FLOWERS || kind < 1 || kind >= nwild || !in_world(x, y) || !spaced(x, y, kind)) return 0;
-    Flower* o = &fl[nfl]; memset(o, 0, sizeof *o); o->x = x; o->y = y; o->kind = kind; o->sap = sap; o->sugar = 4.5f; /* what a seed has in it */ o->rest = rndf(); o->tall = .85f + rndf() * .3f; o->reach = 1; o->worth = .6f; o->turn = rnd() & 3; o->life = wild[kind][F_LIFE] * (.7f + rndf() * .6f); o->deep = depth(x, y); o->fits = 1;
+    Flower* o = &fl[nfl]; memset(o, 0, sizeof *o); o->x = x; o->y = y; o->kind = kind; o->sap = sap; o->sugar = 4.5f; /* what a seed has in it */ o->rest = rndf(); o->tall = .85f + rndf() * .3f; o->reach = 1; o->worth = .6f; o->turn = rnd() & 3; o->life = wild[kind][F_LIFE] * (.7f + rndf() * .6f); o->deep = depth(x, y); o->fits = 1; strand_check(o);
     nfl++; const int j = (y + 1) * W + x; if (y + 1 < H && g_head[j] >= 0 && !root_at[j]) root_at[j] = 255; return 1;
 }
 /** Takes up to px of water from the drops round a spot. */
@@ -435,7 +552,7 @@ static void flowers(void) {
         const float half = .15f * exp2f((f[F_LIGHT] - 7) / 1.26f); o->sugar = clampf(o->sugar + dt * (green_ * .075f * o->lit / (o->lit + half) * (.3f + .7f * o->worth) - all * .012f), 0, 3 + all * .35f);
         const int bad = o->sap < .015f || !o->fits, old = o->age > o->life;
         o->dry = clampf(o->dry + (bad || old ? dt / 26 : o->dry < .7f ? -dt / 12 : dt / 26), 0, 1); if (o->dry >= 1) { flower_end(i); continue; }
-        if (!bad && !old) tend(o, dt); layout(o);
+        if (!bad && !old) tend(o, dt); strand_check(o); layout(o);
         if (bad || old || (o->next -= dt) > 0) continue; // grown: now and then one of its own comes up close by, where there's room and it suits
         o->next = 25 + rndf() * 40; if (all < 4 || o->sap < .1f || o->age < 30) continue; const int far_ = 6 + f[F_ROOM] * 2, x = o->x + (int)((rndf() + rndf() - 1) * far_), wet = f[F_TO] > 2; int near_ = 0; for (int k = 0; k < nfl; k++) near_ += fl[k].kind == o->kind && abs(fl[k].x - x) < 30;
         if (near_ * f[F_ROOM] > 26) continue; for (int q = 0; q < 17; q++) { const int y = o->y + (q & 1 ? -(q + 1) / 2 : q / 2); Site s; if (!site(x, y, &s)) continue; if (match(o->kind, &s, 0) > .2f && (wet || drift(o->kind, x) > .1f) && wild_new(x, y, o->kind, .04f)) o->sap -= .04f; break; }
@@ -1217,7 +1334,7 @@ static float lean_[W], leanv[W];
 static void drips(void) {
     const float k = 2 * DT;
     for (int i = 0; i < d.n; i++) {
-        if (d.fl[i] & G_HELD) continue; const int x = d.x[i], y = d.y[i]; if (!in_world(x, y)) continue; const int c = y * W + x, wood = tree_wood(c), ti = wood ? own_tree[c] - 1 : veg[c] ? veg_tree[c] - 1 : -1; if (ti < 0 && veg[c] && !wood && d.vy[i] > 30) { leanv[x] += ((x * 7 + (int)d.x[i]) & 1 ? 1 : -1) * d.mass[i] * d.vy[i] * .012f; d.vy[i] *= .97f; } if (ti < 0 || trees[ti].awake) continue;
+        if (d.fl[i] & G_HELD) continue; const int x = d.x[i], y = d.y[i]; if (!in_world(x, y)) continue; const int c = y * W + x, wood = tree_wood(c), ti = wood ? own_tree[c] - 1 : veg[c] ? veg_tree[c] - 1 : -1; if (ti < 0 && veg[c] && !wood && d.vy[i] > 30) { knock[x] += d.mass[i] * d.vy[i]; leanv[x] += ((x * 7 + (int)d.x[i]) & 1 ? 1 : -1) * d.mass[i] * d.vy[i] * .012f; d.vy[i] *= .97f; } if (ti < 0 || trees[ti].awake) continue;
         const int q = wood ? own[c] : veg_node[c]; if (q >= trees[ti].n) continue; Node* o = &trees[ti].node[q]; o->hx += d.mass[i] * d.vx[i] * k / DT; o->hy += d.mass[i] * d.vy[i] * k / DT; d.vx[i] *= 1 - k; d.vy[i] *= 1 - k;
     }
 }
@@ -1241,7 +1358,7 @@ static void rustle(void) {
     still = most < .03f; if (still) memset(lean_, 0, sizeof lean_), memset(leanv, 0, sizeof leanv);
 }
 int blown(int c, int* x, int* y) {
-    *x = c % W; *y = c / W; const float up = veg_up[c], a = lean_[*x]; if (up < 1 || a == 0) return 0;
+    *x = c % W; *y = c / W; const float up = veg_up[c], a = lean_[*x]; if (up < 1 || a == 0 || veg_up[c] == 255) return 0;
     const int s = (int)roundf(clampf(a * up * (1 + up * .12f) * .35f, -4, 4)); if (!s) return 0; *x += s; return 1;
 }
 static void grow(int ti) {
@@ -1474,7 +1591,7 @@ static void deadwood(void) {
 
 void plants_step(void) {
     if (tick % 60 == 21) deadwood();
-    tick++; if (tick & 1) rustle(); drips(); for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) bend(i);
+    tick++; if (tick & 1) rustle(); else strands(); drips(); for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) bend(i);
     for (int i = 0; i < MAX_TREES; i++) if (trees[i].used && (tick + i) % EVERY == 0) { if (trees[i].awake) sway(i); else if (wire_.tree != i) grow(i); }
     switch (tick % (2 * EVERY)) { case 1: shine(); break; case 4: grass(); break; case 6: flowers(); break; case 9: foliage(); break; case 12: litter(); break; case 14: arrive(); break; }
     if (stale) paint(); if (tick % 32 == 15) moss(); if (tick % 64 == 47) roots_show();

@@ -34,6 +34,7 @@ interface Exports {
     sun_ptr(): number;
     sun_get(k: number): number;
     mist_draw(): number;
+    sun_hold(on: number): void;
     air_weather(on: number): void;
     mist_ptr(): number;
     puffs_draw(): number;

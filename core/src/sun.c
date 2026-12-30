@@ -95,8 +95,13 @@ static void settle_(void) {
         const float air = air_warm(c); if (kind_[c] == NONE) heat[c] = air; else if (kind_[c] >= WATER_) heat[c] = pond + 1.5f * power * a; else heat[c] += (air + gains[kind_[c]] * power * a - 10 * (1 - skylight) * e - heat[c]) * warm;
     }
 }
+/* Day and night can be switched off. The sun then glides to the middle of the morning, the short way round, and stays. */
+#define STAYS 10.f
+static int held_;
+EXPORT void sun_hold(int on) { held_ = on; }
 EXPORT void sun_step(void) {
-    hour += DT * (up_ > 0 ? 13.f / DAY : 11.f / NIGHT); if (hour >= 24) hour -= 24; if (tick % EVERY == 0) place();
+    if (held_) { float to = STAYS - hour; to += to > 12 ? -24 : to < -12 ? 24 : 0; if (fabsf(to) > .002f) { hour += clampf(to * 1.3f, -3, 3) * DT; if (hour < 0) hour += 24; if (hour >= 24) hour -= 24; place(); } }
+    else hour += DT * (up_ > 0 ? 13.f / DAY : 11.f / NIGHT); if (hour >= 24) hour -= 24; if (tick % EVERY == 0) place();
     switch (tick++ % EVERY) { case 0: look_(); break; case 1: light_sweep(sx, sy, kind_, P_SEEN, KINDS_, direct); break; case 2: clouds_(); break; case 3: sky_sweep(); break; case 4: settle_(); break; case 5: on_clouds_(); break; }
 }
 EXPORT uint8_t* sun_ptr(void) { return out; }

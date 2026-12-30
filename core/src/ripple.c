@@ -14,6 +14,8 @@ void ripple_clear(void) { memset(h_, 0, sizeof h_); memset(v_, 0, sizeof v_); me
 /** Something small strikes the water: mass, and how fast it was going down. */
 void ripple_hit(float x, float mass, float speed) { const int c = x; if (c > 1 && c < W - 2) { const float p = clampf(mass * speed * .12f, 0, 11) * clampf(1 + v_[c] / 14, 0, 1); v_[c] -= p; v_[c - 1] -= p * .6f; v_[c + 1] -= p * .6f; } }
 
+/** How high the ripples stand in a column. */
+float ripple_at(float x) { const int c = clampi(x, 0, W - 1); return top_[c / HC] >= 0 ? h_[c] : 0; }
 static void waves(int a, int e) { // one pool, from column a up to e
     static float line[W + 2 * REACH + 8], pull[W + 4]; const int n = e - a; float* m = line + REACH; memcpy(m, h_ + a, sizeof(float) * n);
     for (int k = 1; k <= REACH; k++) { const int i = (k - 1) % (2 * n), l = i < n ? i : 2 * n - 1 - i; m[-k] = m[l]; m[n - 1 + k] = m[n - 1 - l]; } // the banks send them back

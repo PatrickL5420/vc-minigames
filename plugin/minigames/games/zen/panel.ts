@@ -14,6 +14,7 @@ const ICONS = {
     prune: "M5 3l7.500 10.500M15 3L7.500 13.500M7.700 15.200a2 2 0 1 1-4 0a2 2 0 1 1 4 0M16.300 15.200a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
     wire: "M3 16C6 16 6 5 10 5s4 7 7 7M5.500 12.500l3 1.500M6.500 8.500l3 1.500M9 4l1.500 3M13 6l-1 3",
     strip: "M10 17V8M10 11L6 7M10 9l4-4M6 7V4M6 7H3.500M14 5V2.500M14 5h2.500",
+    days: "M10 6.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0-7M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100",
     weather: "M6 15.500a3.500 3.500 0 0 1-.3-7A4.500 4.500 0 0 1 14.300 8a3.800 3.800 0 0 1-.3 7.500H6",
     remove: "M4 6h12M8 6V4h4v2M5.500 6l.8 10h7.400l.8-10"
 };
@@ -47,8 +48,9 @@ export function mountZen(stage: HTMLElement, toolbar: HTMLElement, header: HTMLE
         { name: "Remove", options: [{ value: "remove", text: "Remove", icon: ICONS.remove, title: "Remove", brief: true }] }
     ], using, v => { using = v; apply(); });
     const weather = toggle({ text: "Weather", icon: ICONS.weather, brief: true, title: "Weather: clouds, humidity and rain. Off to start with, as it takes more of your computer" }, false, on => zen.weather(on));
-    weather.classList.add("mgames-end");
-    toolbar.append(tools, weather);
+    const days = toggle({ text: "Day and night", icon: ICONS.days, brief: true, title: "Day and night. Switched off, the sun stays in the middle of the morning" }, true, on => zen.days(on));
+    days.classList.add("mgames-end");
+    toolbar.append(tools, days, weather);
     apply();
     return { run: zen.run, calm: zen.calm, zen, destroy() { tools.close(); zen.destroy(); toolbar.replaceChildren(); header.replaceChildren(); stage.replaceChildren(); } };
 }

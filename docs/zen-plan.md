@@ -100,7 +100,7 @@ Left click or moving the mouse. Scrolling over the world changes the size, which
 
 The hand is part of the physics: something loose is carried as one rigid piece, at the angle you took it, and something fixed to the ground is only tugged. A handful of loose matter keeps its shape until you let go, and stops at what's solid.
 
-**Toolbar:** Hand, tree tools (Prune, with Wire and Strip in its list), the materials in lists (ground, water, building, plants), Remove, and a Weather switch, which is off to start with. Size and new worlds are in the title bar. It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
+**Toolbar:** Hand, tree tools (Prune, with Wire and Strip in its list), the materials in lists (ground, water, building, plants), Remove, a Day and night switch, which is on to start with, and a Weather switch, which is off. Size and new worlds are in the title bar. It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
 
 ## Matter and change
 
@@ -306,6 +306,7 @@ Each plant is a small structure that builds itself, as the trees do, from far fe
 - **It pays for what it builds.** Leaves catch light, roots bring water and food, and the plant spends that on leaves, roots or flowers. In shade it stretches; in poor soil it makes more root; with little of anything it stays small.
 - **Each part grows on a curve,** slowly, then fast, then to a stop at its final size. The [beta growth function](https://pmc.ncbi.nlm.nih.gov/articles/PMC4244967) does this with three numbers that mean something: final size, when it gets there, and when it's fastest.
 - **It feels the world:** stems lean to the light, nod under their heads, bow when wet or brushed, and stand up again. How they right themselves follows [Bastien and others](https://pmc.ncbi.nlm.nih.gov/articles/PMC3545775): a stem curves by how far it points from where it wants to, and straightens by feeling its own bend.
+- **In water, it moves with the water.** Every stem and leaf is a chain of joints. The water at each joint drags it along, its own buoyancy lifts it and its stiffness straightens it, which is the balance that [decides how water plants bend](https://dspace.mit.edu/handle/1721.1/79075). What the water gives, it loses, so plants calm it. Lily leaves float on stems that reach the root: they drift, tilt with the waves and go under when a stem is taut. One that stays drowned [lengthens its stem](https://link.springer.com/article/10.1007/BF00124772) until the leaf floats again. How stiff each kind is, is an estimate.
 - **What you'll see at this size:** most plants are 2 to 20 pixels tall, so kinds differ by outline, habit, colour and movement. A leaf is one to three pixels, too small to have a shape of its own.
 
 ### From seed to soil
@@ -581,6 +582,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Falling things slowed by the air
 
 **The sun**
+- [x] A switch for day and night. Off, the sun glides to the middle of the morning and stays
 - [x] A sun that crosses the sky as it does in late spring at 35° north, with soft dawn, dusk and night
 - [ ] To agree: how long a day and a night take (now eight minutes, and just under two), and the sky's colours
 - [x] Shadows from everything: ground, stone, wood, leaves, floating things, and dimming under water
@@ -742,6 +744,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] In a drought, plants close their pores and hold on
 - [x] Seed that ants and mice carry in under ledges and beams, where none can fall. You don't see them, only what they leave
 - [x] Ivy that rides along as the trunk under it sways and thickens
+- [x] Water plants that bend, stream and float with the water around each part of them, and slow it down
 - [ ] Watch how fast it all grows with you: about a minute from seed to flower now
 
 **6c. Generations**
