@@ -491,6 +491,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] It settles as a thin skin on the bed, which fast water stirs up again
   - [x] Murky water lets less light through to the plants below
 - [ ] Texture: ripples, currents and surface patterns from the real flow
+- [x] Water in the air is a clear lens: you see through it, bent more towards its edge, with a thin rim and glints of sun and no shading
 - [x] Froth and bubbles made by churning, that drift, gather and pop
   - [x] Falling water drags air down with it; every bubble holds a skin of real water, so froth takes up three to five times the room of its water, or more as it drains
   - [x] Bubbles rise, swirl with the current, draw each other in, heap up, join and burst; soil makes them last

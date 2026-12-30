@@ -75,7 +75,7 @@ static void draw_trees(void) {
 static uint8_t path[CELLS * 4];
 EXPORT uint8_t* path_ptr(void) { return path; }
 static void reach(void) {
-    enum { AIR_, WET, IN_, BED }; static uint8_t is[CELLS], used[H]; static float up[W + 2], on[W + 2];
+    enum { AIR_, WET, IN_, BED }; static uint8_t is[CELLS], used[H]; static float up[W + 2], on[W + 2]; static uint8_t firm[W + 2];
     // Only the rows and columns that have water in or beside them.
     uint8_t rows[H]; memset(rows, 0, sizeof rows); int x0 = W, x1 = 0;
     for (int k = 0; k < d.n; k++) { const int x = d.x[k], y = clampi((int)d.y[k], 0, H - 1); rows[y] = 1; if (x < x0) x0 = x; if (x > x1) x1 = x; }
@@ -92,15 +92,19 @@ static void reach(void) {
         }
         x = e == x ? e + 1 : e;
     }
-    // Down from the surface, then up from the bed, spreading a little to the sides. What floats is passed through.
+    // Down from the surface, then up from the bed, spreading a little to the sides. What floats is passed through. Water that rests on nothing has no bed: it's flying.
     for (int way = 0; way < 2; way++) {
-        memset(up, 0, sizeof up); memset(on, 0, sizeof on);
+        memset(up, 0, sizeof up); memset(on, 0, sizeof on); memset(firm, 0, sizeof firm);
         for (int j = 0; j < H; j++) {
-            const int y = way ? H - 1 - j : j, e = y * W, back = way ? e + W : e - W; if (!live[y]) { memset(up, 0, sizeof up); continue; }
+            const int y = way ? H - 1 - j : j, e = y * W, back = way ? e + W : e - W; if (!live[y]) { memset(up, 0, sizeof up); memset(firm, 0, sizeof firm); continue; }
+            if (way) { // does it rest on anything, itself or through the water beside it?
+                static uint8_t now[W + 2]; for (int x = x0; x < x1; x++) { const int c = e + x; now[x + 1] = (is[c] == WET || is[c] == IN_) && (y > H - 3 || firm[x] || firm[x + 1] || firm[x + 2] || is[c + W] == BED || (img[c + W] && g_head[c + W] >= 0)); }
+                for (int x = x0 + 1; x < x1; x++) now[x + 1] |= now[x] && is[e + x] == WET; for (int x = x1 - 2; x >= x0; x--) now[x + 1] |= now[x + 2] && is[e + x] == WET; memcpy(firm, now, sizeof firm);
+            }
             for (int x = x0; x < x1; x++) {
                 const uint8_t k = is[e + x]; if (k == AIR_ || k == BED || !j) { on[x + 1] = 0; continue; }
                 float t = 2 * up[x + 1], n = 2; if (x && (way || is[back + x - 1] != BED)) { t += up[x]; n++; } if (x < W - 1 && (way || is[back + x + 1] != BED)) { t += up[x + 2]; n++; }
-                const float v = on[x + 1] = t / n + (k == WET); path[(e + x) * 4 + way] = v > 127 ? 254 : v * 2;
+                const float v = on[x + 1] = way && !firm[x + 1] ? 100 : t / n + (k == WET); path[(e + x) * 4 + way] = v > 127 ? 254 : v * 2;
                 if (!way) { const int b_ = back + x, o = is[b_] == AIR_ ? 0 : ((path[b_ * 4 + 3] * 2 + (x ? path[b_ * 4 - 1] : 0) + (x < W - 1 ? path[b_ * 4 + 7] : 0)) >> 2) - 18; path[(e + x) * 4 + 3] = k == IN_ ? 255 : o > 0 ? o : 0; }
             }
             memcpy(up, on, sizeof up);

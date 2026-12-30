@@ -77,14 +77,21 @@ vec3 pool(vec2 p, vec2 d, vec3 back, vec3 shine, vec2 light, float grain, float 
     seen = mix(seen, vec3(.17, .125, .09) * shine, way.a); // the underside of what floats
     float mirror = (tint.w * exp(-down / (8. + 34. * tint.w)) * mix(.35, 1., still) + .30 * smoothstep(2.2, .6, down) * (1. - way.a)) * wide;
     body = mix(body, seen * mix(vec3(1), vec3(1.12), smoothstep(2., .6, down)), clamp(mirror, 0., .92));
-    // A thin stream bends the light like a lens: bright along the side that faces the light, darker along the other.
-    float fast = smoothstep(.16, .8, d.y), thin = 1. - wide * smoothstep(1., 4., down + bed);
-    vec2 tilt = vec2(rough(p + vec2(1, 0)) - rough(p - vec2(1, 0)), rough(p + vec2(0, 1)) - rough(p - vec2(0, 1)));
-    float faces = dot(tilt, normalize(vec2(p.x - disc.x, max(p.y - disc.y, 60.)))) * 1.8;
-    body = mix(body, vec3(.46, .68, .70) * shine, .30 * thin);
-    body += (vec3(.30, .34, .33) * min(max(faces, 0.), .6) - vec3(.20, .17, .15) * max(-faces, 0.)) * shine * max(thin, .5 * smoothstep(3., 1., down) * (1. - way.a) * fast);
+    float fast = smoothstep(.16, .8, d.y), thin = max(1. - wide * smoothstep(1., 4., down + bed), smoothstep(45., 90., bed)); // water in the air, or too thin to have a colour
+    vec2 tilt = vec2(rough(p + vec2(1, 0)) - rough(p - vec2(1, 0)), rough(p + vec2(0, 1)) - rough(p - vec2(0, 1))); vec2 to = normalize(vec2(disc.x - p.x, min(disc.y - p.y, -60.)));
+    if (thin > 0.) {
+        // A stream or a drop is a round lens of clear water. Straight through the middle you see what's behind it; towards the edge the light is bent
+        // more and more, by 2 (asin b - asin b / 1.33), so what you see there comes from the other side. Only the very rim mirrors, and the sun glints in it.
+        float b = min(length(tilt) * 1.9, .97), turn = 2. * (asin(b) - asin(b / 1.333)), rim = .02 + .98 * pow(1. - sqrt(1. - b * b), 5.); vec2 out_ = -tilt / max(length(tilt), 1e-4);
+        vec2 seen_ = clamp(p - out_ * min(tan(turn), 2.5) * 190., vec2(1.), size - 1.);
+        vec3 lens = back + sky(seen_, day, low) - sky(p, day, low); lens = mix(lens, sky(clamp(p + out_ * 120., vec2(1.), size - 1.), day, low) * 1.12, rim);
+        lens += (vec3(.022, .032, .034) + vec3(.15, .17, .17) * smoothstep(.55, .95, b) + sun * .9 * light.r * pow(max(dot(out_, to), 0.), 14.) * smoothstep(.4, .8, b)) * mix(.4, 1., day);
+        body = mix(body, lens, thin);
+    }
+    // On a pool, the side of a wave that faces the sun catches it.
+    body += vec3(.30, .34, .33) * clamp(dot(-tilt, to) * 1.8, 0., .6) * shine * .5 * smoothstep(3., 1., down) * (1. - way.a) * fast * (1. - thin);
     // Broken water is white with trapped air.
-    body = mix(body, vec3(.84, .92, .94) * shine, fast * (1. - smoothstep(3., 14., down) * wide) * mix(.14, .22, shimmer) * (.7 + .3 * speck));
+    body = mix(body, vec3(.84, .92, .94) * shine, fast * (1. - smoothstep(3., 14., down) * wide) * mix(.14, .22, shimmer) * (.7 + .3 * speck) * (1. - thin * .75));
     return body;
 }
 
