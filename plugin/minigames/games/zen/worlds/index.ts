@@ -187,7 +187,7 @@ function canyon(l: Land) {
     const seam = Math.round(l.from(252, 258)), back = wall + l.from(58, 66), roof = (x: number) => seam + 6 * ((x - wall) / 60) ** 2 - 1; l.hollow(wall - 6, back, roof, x => level - 11 - 5 * smooth((x - wall) / 40), -1);
     l.shape("Black earth", (x, y) => x > wall - 4 && x < back && y > level - 13 - 5 * smooth((x - wall) / 40) && y < level - 4 - 13 * smooth((x - back + 30) / 30) + low(x * 3), ["Sandstone"]);
     const bed = l.line([[140, 3], [50, 1.2]]); for (const [y, w] of [[seam - 3, 3], [l.from(176, 190), 2]] as const) l.shape("Clay", (x, Y) => Math.abs(Y - y - bed(x) * .5 - (x < 200 ? 4 : 0)) < w && (x < 190 || x > wall + 14), ["Sandstone"]);
-    for (let k = 0; k < 4; k++) { const x = Math.round(wall + 9 + k * 13 + l.from(-3, 3)), y = Math.round(roof(x)) + 2; l.shape(null, (X, Y) => Math.abs(X - x) < 2 && Y > y - 7 && Y < y + 6); l.springs.push({ x, y: y - 1, side: 0, rate: 5 }); }
+    for (let k = 0; k < 4; k++) { const x = Math.round(wall + 9 + k * 13 + l.from(-3, 3)), y = Math.round(roof(x)) + 2; l.shape(null, (X, Y) => Math.abs(X - x) < 2 && Y > y - 7 && Y < y + 6); l.springs.push({ x, y: y - 1, side: 0, rate: 12 }); }
     l.drain = { x: b - 6, sill: level };
     // An arch, where a softer bed has gone.
     const ax = l.from(560, 584), ay = other + l.from(40, 48), aw = l.from(26, 34), ah = l.from(16, 21), rough = l.line([[19, 1.6], [7, .8]]); l.shape(null, (x, y) => ((x - ax) / aw) ** 2 + ((y - ay + rough(x)) / ah) ** 2 < 1 && y < ay + ah * .6); l.shape("Sand", (x, y) => ((x - ax) / aw) ** 2 + ((y - ay) / ah) ** 2 < 1.3 && y >= ay + ah * .6 && y < ay + ah * .6 + 5, ["Sandstone"]);
