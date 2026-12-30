@@ -142,6 +142,19 @@ export const trees: TreeKind[] = [
     { name: "Larch", height: 95, lead: .63, leadOld: .54, vigour: 1.9, angle: 1.35, twigAngle: .8, light: .16, wander: .2, up: [.36, .04, -.05], shade: 0.11, cone: .42, bare: .18, shed: .24, pairs: false, shoot: 3, leafSize: 2.2, leafFill: 10, leafDeep: 5, twig: 0.28, pipe: 2.2, backBuds: true, sun: 0.2, lean: 0.25, wood: [.52, .15, .9, .45], bark: [2, 1, .5, 2, .8, 0], skin: [[176, 138, 94], [138, 98, 76]], color: [124, 158, 84], second: [150, 180, 100],
         // Small rose-red cones before the needles are full, brown by autumn, and kept for years.
         flowers: { turns: [224, 172, 62], share: .1, crowded: true, bloom: .08, keeps: 20, ripens: 222, hangs: 260, falls: 27, bees: 0, self: .1, sexes: 1, most: 34, color: [[198, 92, 112], [206, 186, 104]], fruit: [[150, 146, 90], [132, 96, 70]] } },
+    // Four for the second five gardens. How well the first three bear shade is from the same table: 1.72, 1.93 and 2.73. The almond's is judged.
+    // Low, dense and wide, with stems that sweep along the ground before they rise: it bends under snow instead of breaking.
+    { name: "Mountain pine", height: 48, lead: .5, leadOld: .43, vigour: 1.5, angle: 1.25, twigAngle: .8, light: .24, wander: .4, up: [.12, .12, .1], shade: 0.2, cone: 0, bare: .12, shed: .15, pairs: false, shoot: 2, leafSize: 2.4, leafFill: 15, leafDeep: 4, twig: 0.33, pipe: 2.2, backBuds: false, sun: 0.22, lean: 0.75, wood: [.47, .2, 1.1, .45], bark: [1.9, .8, .8, 2, .8, 0], skin: [[128, 104, 86], [92, 78, 72]], color: [54, 88, 58], second: [76, 112, 70],
+        flowers: { share: .08, bloom: .06, keeps: 22, ripens: 900, hangs: 80, falls: 27, bees: 0, self: .1, sexes: 1, most: 14, color: [[178, 88, 112], [214, 186, 104]], fruit: [[124, 122, 84], [142, 100, 68]] } },
+    // A small, thorny tree with a dense crown, leaning away from the wind. White with blossom, then red with haws.
+    { name: "Hawthorn", height: 56, lead: .5, leadOld: .43, vigour: 1.9, angle: 1, twigAngle: .9, light: .34, wander: .46, up: [.16, .06, .04], shade: 0.18, cone: 0, bare: .22, shed: .2, pairs: false, shoot: 2, leafSize: 2.2, leafFill: 12, leafDeep: 4, twig: 0.31, pipe: 2.15, backBuds: true, sun: 0.2, lean: 0.6, wood: [.43, .5, .7, 1.2], bark: [1.4, 1, .6, 2, .6, 0], skin: [[110, 92, 78], [112, 104, 94]], color: [88, 126, 60], second: [116, 150, 72],
+        flowers: { turns: [198, 122, 58], share: .7, crowded: true, bloom: .1, keeps: 34, ripens: 230, hangs: 170, bees: 1, self: .05, sexes: 0, most: 60, birds: true, color: [[238, 232, 226], [250, 246, 240]], fruit: [[134, 144, 70], [176, 32, 38]] } },
+    // Slender and open, with feathery leaves, cream flowers, and bunches of scarlet berries into the autumn.
+    { name: "Rowan", height: 72, lead: .55, leadOld: .47, vigour: 2, angle: .85, twigAngle: .8, light: .36, wander: .28, up: [.26, .1, .02], shade: 0.14, cone: 0, bare: .24, shed: .22, pairs: false, shoot: 3, leafSize: 2.5, leafFill: 11, leafDeep: 5, twig: 0.29, pipe: 2.2, backBuds: true, sun: 0.22, lean: 0.35, wood: [.3, .4, .7, 1.3], bark: [4, .4, .6, 4, .25, 0], skin: [[122, 104, 90], [146, 140, 130]], color: [96, 138, 68], second: [126, 160, 80],
+        flowers: { turns: [214, 92, 52], share: .4, crowded: true, bloom: .09, keeps: 28, ripens: 170, hangs: 200, birds: true, bees: 1, self: .05, sexes: 0, most: 60, color: [[232, 226, 196], [246, 240, 218]], fruit: [[200, 166, 70], [220, 60, 34]] } },
+    // Hardly more than a bush, with many stems: pink all over before its leaves are out.
+    { name: "Dwarf almond", height: 34, lead: .47, leadOld: .42, vigour: 2, angle: .7, twigAngle: .7, light: .36, wander: .3, up: [.18, .14, .06], shade: 0.13, cone: 0, bare: .06, shed: .2, pairs: false, shoot: 2, leafSize: 2, leafFill: 10, leafDeep: 4, twig: 0.3, pipe: 2.15, backBuds: true, sun: 0.2, lean: 0.4, wood: [.5, .6, .8, 1.2], bark: [2.4, .3, .5, 3, .3, 0], skin: [[136, 104, 86], [120, 104, 94]], color: [120, 152, 82], second: [146, 172, 96],
+        flowers: { turns: [212, 150, 64], share: 1, crowded: true, bloom: .12, keeps: 40, ripens: 190, hangs: 90, bees: 1, self: 0, sexes: 0, most: 24, color: [[232, 116, 156], [248, 168, 192]], fruit: [[162, 170, 104], [170, 132, 88]] } },
 ];
 
 /** The numbers in the order the core expects (the K_ list in core/src/plants.c). */
@@ -149,7 +162,7 @@ export const kindNumbers = (k: TreeKind) => [k.height, k.lead, k.leadOld, k.vigo
 const flowerNumbers = (f: Flowers, leaf: Colour) => [f.turns ? 1 : 0, f.share, f.crowded ? 1 : 0, f.bloom, f.keeps, f.ripens, f.hangs, f.falls ?? 0, f.bees, f.self, f.sexes, f.most, f.birds ? 1 : 0, ...f.color[0], ...f.color[1], ...f.fruit[0], ...f.fruit[1], ...(f.turns ?? leaf)];
 
 // Wild plants. One kind of seed holds them all: what comes up is what suits the spot. Each kind is only numbers: how it's
-// built, and where it likes to live. To add one, add an entry (64 at most; the first is the turf).
+// built, and where it likes to live. To add one, add an entry (96 at most; the first is the turf).
 //
 // `likes` is what ecologists use to say where a plant lives, Ellenberg's indicator values, here as worked out for Britain
 // (Hill and others 1999): light from 1 (deep shade) to 9 (full sun), damp from 1 (parched) to 12 (always under water), and
@@ -161,7 +174,11 @@ export const habits = ["turf", "clump", "frond", "creep", "pad", "ribbon"] as co
 /** The shape of a flower head. */
 export const shapes = ["round", "cup", "bell", "club"] as const;
 /** What it can root in, added together. */
-const SOIL = 1, SAND = 2, GRAVEL = 4, ROCK = 8;
+/** Gardens with plants of their own. */
+export const HOMES = ["downs", "steppe", "mountain"] as const;
+export type Home = typeof HOMES[number];
+
+const SOIL = 1, SAND = 2, GRAVEL = 4, ROCK = 8, PEAT = 16;
 type Color = [number, number, number];
 
 export interface WildKind {
@@ -204,6 +221,10 @@ export interface WildKind {
     runs?: boolean;
     /** It makes its own food from the air, and enriches the ground, as clover does. */
     fixes?: boolean;
+    /** Only in the sea, where `likes` gives the share of its time under water, out of 12, in place of damp. Or on land, but only by the sea. */
+    salt?: "sea" | "coast";
+    /** The garden it belongs to, if it isn't found everywhere. */
+    home?: Home;
     /** Quick to come up on bare ground, and soon crowded out. */
     first?: boolean;
     leaf: Color;
@@ -271,6 +292,37 @@ export const wild: WildKind[] = [
     { name: "Field wormwood", habit: "clump", likes: [8, 3, 5], ground: SOIL | SAND | GRAVEL, leaves: [4, 3, .9, .3], stems: [3, 7, .4], up: [3, 1.6], bloom: [2, 1, .8, 1, .5], room: 7, life: 1500, seeds: "drops", self: .5, wind: true, leaf: [146, 156, 126], petals: [176, 154, 100] },
     { name: "Crested hair-grass", habit: "clump", likes: [8, 4, 2], ground: SOIL | SAND | GRAVEL, leaves: [6, 4, 1, .4], stems: [3, 6.5, .3], bloom: [3, 0, .8, .6], room: 5, life: 1200, seeds: "drops", self: .1, wind: true, leaf: [136, 154, 110], petals: [208, 196, 150] },
     { name: "Blue moor grass", habit: "clump", likes: [7, 6, 2], ground: GRAVEL | ROCK, leaves: [5, 4, .9, .7], stems: [2, 5.5, .3], bloom: [0, 0], size: .5, shape: "club", room: 5, life: 1500, first: true, seeds: "drops", self: .1, wind: true, leaf: [112, 142, 116], petals: [128, 118, 158] },
+    // For the second five gardens. Chalk, moor and shore are from the same table; the steppe, gentian and edelweiss from its Austrian counterpart (Karrer and others, 2024).
+    // Thin turf over chalk.
+    { name: "Horseshoe vetch", home: "downs", habit: "creep", likes: [8, 3, 2], ground: SOIL | GRAVEL | ROCK, leaves: [2, 6], up: [.4, 1], bloom: [0, 0, 1, 1], heads: 6, room: 7, life: 1300, seeds: "drops", self: .05, fixes: true, leaf: [98, 128, 78], petals: [242, 204, 62] },
+    { name: "Pyramidal orchid", home: "downs", habit: "clump", likes: [8, 4, 3], ground: SOIL, leaves: [3, 2.6, .8, .5], stems: [1, 6.5, .1], bloom: [3, 0, .5, .8, .9], size: .5, room: 4, life: 800, seeds: "blows", falls: 6, self: .05, leaf: [106, 140, 84], petals: [214, 84, 150] },
+    { name: "Pasqueflower", home: "downs", habit: "clump", likes: [7, 3, 3], ground: SOIL | GRAVEL, leaves: [4, 2.2, 1.1, .5], stems: [2, 3.6, .35], bloom: [0, 0], size: 1, shape: "cup", room: 5, life: 1500, seeds: "blows", falls: 14, self: .3, leaf: [126, 146, 106], petals: [132, 92, 176], middle: [236, 198, 74] },
+    // Moor and bog.
+    { name: "Heather", habit: "clump", likes: [7, 6, 2], ground: PEAT | SAND, leaves: [2, 2, 1, .2], stems: [6, 5, .85], up: [3, 1.1], bloom: [3, 0, .8], room: 5, life: 1800, seeds: "drops", self: .2, leaf: [92, 104, 66], petals: [178, 104, 164] },
+    { name: "Cotton grass", habit: "clump", likes: [8, 9, 1], ground: PEAT, deep: [0, 4], leaves: [3, 6, .3, .3], stems: [3, 8.5, .22], bloom: [0, 0], size: 1, room: 5, life: 1300, seeds: "blows", falls: 7, self: .3, wind: true, runs: true, leaf: [116, 134, 84], petals: [244, 242, 232] },
+    { name: "Round-leaved sundew", habit: "clump", likes: [8, 9, 1], ground: PEAT, leaves: [6, 1.6, 1.25, .1], stems: [1, 3.6, .1], bloom: [3, 0, .8, .4], size: .3, room: 3, life: 700, seeds: "drops", self: .9, first: true, leaf: [206, 84, 66], petals: [240, 232, 226] },
+    { name: "Bog asphodel", habit: "clump", likes: [8, 9, 1], ground: PEAT, deep: [0, 1], leaves: [3, 3.4, .6, .4], stems: [1, 6, .1], bloom: [4, 0, .8, .7], size: .5, room: 3, life: 1200, seeds: "shakes", self: .4, runs: true, leaf: [146, 148, 72], petals: [240, 186, 62] },
+    { name: "Bog moss", habit: "creep", likes: [7, 9, 1], ground: PEAT, deep: [0, 3], leaves: [2, 9], up: [.95, 1.4], room: 6, life: 1800, leaf: [148, 160, 74], petals: [148, 160, 74] },
+    { name: "Red bog moss", habit: "creep", likes: [8, 8, 1], ground: PEAT, leaves: [2, 7], up: [.95, 1.4], room: 6, life: 1800, leaf: [168, 78, 66], petals: [168, 78, 66] },
+    // High mountain turf, scree and cracks.
+    { name: "Trumpet gentian", home: "mountain", habit: "clump", likes: [8, 4, 3], ground: SOIL | GRAVEL, leaves: [5, 1.5, 1.2, .1], stems: [2, 1.8, .4], bloom: [0, 0], size: 1, shape: "cup", room: 4, life: 1500, seeds: "shakes", self: .1, leaf: [90, 128, 74], petals: [48, 72, 190] },
+    { name: "Edelweiss", home: "mountain", habit: "clump", likes: [9, 4, 2], ground: SOIL | GRAVEL | ROCK, leaves: [4, 1.6, 1.1, .3], stems: [2, 3, .4], up: [1, 1], bloom: [0, 0], size: 1, room: 4, life: 1100, seeds: "blows", falls: 14, self: .5, leaf: [150, 162, 136], petals: [240, 240, 226], middle: [222, 206, 132] },
+    { name: "Moss campion", home: "mountain", habit: "creep", likes: [9, 5, 1], ground: GRAVEL | ROCK | SOIL, leaves: [2, 4], up: [.9, 1], bloom: [0, 0, 1, 1], heads: 7, room: 6, life: 1800, seeds: "shakes", self: .2, first: true, leaf: [104, 140, 74], petals: [232, 122, 168] },
+    { name: "Purple saxifrage", home: "mountain", habit: "creep", likes: [8, 6, 2], ground: GRAVEL | ROCK, leaves: [2, 7], up: [.6, 1], bloom: [0, 0, 1, 1], heads: 6, room: 7, life: 1800, seeds: "shakes", self: .4, leaf: [96, 116, 84], petals: [178, 92, 172] },
+    // Steppe.
+    { name: "Feather grass", home: "steppe", habit: "clump", likes: [8, 2, 2], ground: SOIL | SAND | GRAVEL, leaves: [5, 7, .45, .7], stems: [4, 11, .5], bloom: [2, 0, 1.6, 2.6, .5], room: 7, life: 1700, seeds: "blows", falls: 12, self: .8, wind: true, leaf: [158, 162, 112], petals: [236, 228, 204] },
+    { name: "Spring adonis", home: "steppe", habit: "clump", likes: [7, 3, 2], ground: SOIL, leaves: [2, 1.8, 1, .3], stems: [3, 3.4, .5], up: [3, 1.4], bloom: [0, 0], size: 1.1, room: 5, life: 1500, seeds: "drops", self: .1, leaf: [112, 142, 72], petals: [246, 208, 54], middle: [212, 162, 44] },
+    { name: "Wild tulip", home: "steppe", habit: "clump", likes: [7, 4, 5], ground: SOIL, leaves: [3, 3.4, .7, .5], stems: [1, 5, .12], bloom: [0, 0], size: 1.1, shape: "cup", room: 4, life: 900, seeds: "shakes", self: .2, runs: true, leaf: [116, 142, 108], petals: [214, 62, 50], middle: [240, 200, 70] },
+    { name: "Dwarf iris", home: "steppe", habit: "clump", likes: [9, 2, 2], ground: SOIL | GRAVEL | ROCK, leaves: [5, 3, .6, .2], stems: [2, 2.8, .3], bloom: [0, 0], size: 1, room: 5, life: 1500, seeds: "drops", self: .1, runs: true, leaf: [124, 148, 112], petals: [118, 78, 168], middle: [238, 206, 92] },
+    { name: "Steppe sage", home: "steppe", habit: "clump", likes: [8, 3, 4], ground: SOIL, leaves: [4, 2.4, 1.1, .3], stems: [4, 6.5, .4], up: [1, 1.4], bloom: [4, 0, .8], room: 6, life: 1300, seeds: "drops", self: .3, leaf: [112, 134, 94], petals: [110, 84, 184] },
+    // The shore. How much of its time each spends under water follows the order they always grow in; channelled wrack is in the air for up to 90% of it (Fish and Fish, 1996). The rest is judged.
+    { name: "Rock samphire", habit: "clump", likes: [8, 6, 5], ground: SOIL | GRAVEL | ROCK, leaves: [5, 2.6, 1, .2], stems: [2, 4, .4], up: [2, 1.4], bloom: [5, 0, 0, 1.6, 1.1], room: 5, life: 1500, seeds: "floats", self: .5, salt: "coast", leaf: [120, 158, 116], petals: [222, 220, 142] },
+    { name: "Channelled wrack", habit: "ribbon", likes: [8, 1.6, 5], ground: GRAVEL | ROCK, leaves: [6, 4, 1.1], room: 4, life: 1500, salt: "sea", leaf: [150, 128, 56], petals: [150, 128, 56] },
+    { name: "Bladder wrack", habit: "ribbon", likes: [7, 5, 5], ground: GRAVEL | ROCK, leaves: [6, 8, .9], room: 5, life: 1500, salt: "sea", leaf: [122, 112, 48], petals: [122, 112, 48] },
+    { name: "Serrated wrack", habit: "ribbon", likes: [6, 9, 5], ground: GRAVEL | ROCK, leaves: [5, 11, .7], room: 6, life: 1500, salt: "sea", leaf: [96, 88, 44], petals: [96, 88, 44] },
+    { name: "Oarweed", habit: "ribbon", likes: [6, 12, 5], ground: GRAVEL | ROCK, leaves: [4, 24, .35], room: 9, life: 1800, salt: "sea", leaf: [128, 92, 40], petals: [128, 92, 40] },
+    { name: "Sea lettuce", habit: "ribbon", likes: [8, 11, 5], ground: GRAVEL | ROCK, leaves: [5, 5, 1], room: 5, life: 500, first: true, salt: "sea", leaf: [126, 184, 74], petals: [126, 184, 74] },
+    { name: "Coral weed", habit: "creep", likes: [6, 12, 5], ground: GRAVEL | ROCK, leaves: [2, 12], up: [.8, 1.3], room: 6, life: 1800, salt: "sea", leaf: [222, 132, 156], petals: [222, 132, 156] },
 ];
 
 const leaving = ["drops", "blows", "floats", "flings", "shakes"];
@@ -278,5 +330,5 @@ const leaving = ["drops", "blows", "floats", "flings", "shakes"];
 export const wildNumbers = (k: WildKind) => {
     const [n, long, out, bow] = k.leaves ?? [0, 0], [stems, tall, lean] = k.stems ?? [0, 0], [up, upLong] = k.up ?? [0, 0], [tip, side, gap, stalk, spread] = k.bloom ?? [0, 0];
     return [habits.indexOf(k.habit), n, long, out ?? 0, bow ?? 0, stems, tall, lean ?? 0, up, upLong, tip, side, gap ?? 1, stalk ?? 0, spread ?? .8, k.size ?? 0, shapes.indexOf(k.shape ?? "round"), k.heads ?? 0, k.climbs ? 1 : 0, ...k.likes, k.ground, ...(k.deep ?? [0, 0]), k.room, k.life, k.first ? 1 : 0, ...k.leaf, ...k.petals, ...(k.middle ?? k.petals),
-        k.seeds ? 1 + leaving.indexOf(k.seeds) : 0, k.falls ?? 0, k.self ?? .3, k.wind ? 1 : 0, k.once ? 1 : 0, k.runs ? 1 : 0, k.fixes ? 1 : 0];
+        k.seeds ? 1 + leaving.indexOf(k.seeds) : 0, k.falls ?? 0, k.self ?? .3, k.wind ? 1 : 0, k.once ? 1 : 0, k.runs ? 1 : 0, k.fixes ? 1 : 0, k.salt ? k.salt === "sea" ? 1 : 2 : 0, k.home ? 1 << HOMES.indexOf(k.home) : 0];
 };

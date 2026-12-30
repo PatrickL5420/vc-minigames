@@ -22,9 +22,9 @@ static const float DT = 1.f / 60;
 #define MASS_SCALE (M_PER_PX * M_PER_PX) // px of water -> kg in Box2D
 
 // Materials are numbered here and described by numbers sent from materials.ts.
-enum { MAX_MATS = 32 };
+enum { MAX_MATS = 48 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_FLOW, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_AIR_ENTRY, P_EVEN, P_EARTH, P_FABRIC, P_COUNT };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_FLOW, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_AIR_ENTRY, P_EVEN, P_EARTH, P_FABRIC, P_ACID, P_COUNT };
 extern float mat[MAX_MATS][P_COUNT];
 /** Ground that anything can root in: how rich it is to begin with. */
 #define EARTH(m) (mat[m][P_EARTH] > 0)
@@ -113,6 +113,9 @@ float liquid_touch(float x, float y);
 void liquid_clear(void);
 extern int liquid_ticks; float liquid_full(float x, float y); float liquid_held(float x, float y);
 
+// sea.c
+void sea_clear(void), sea_step(void); int sea_here(void), sea_salt(int y); float sea_covers(int x, int y);
+
 // ripple.c
 void ripple_clear(void); void ripple_step(void); void ripple_hit(float x, float mass, float speed); int liquid_tops(short* top); float ripple_at(float x);
 
@@ -128,7 +131,7 @@ typedef struct { uint8_t px[LN][LN], r[LN][LN], d[LN][LN], fixed; } Lump; // fil
 extern uint8_t rock_r[CELLS], rock_d[CELLS];
 int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
 extern uint32_t rock_seed;
-enum { FAB_ROCK, FAB_STONE, FAB_WOOD, FAB_BARK, FAB_LIME, FAB_SAND, FAB_SLATE, FAB_BASALT, FAB_TUFA }; // how things are put together inside. Wood that grew upright has its fibres upright
+enum { FAB_ROCK, FAB_STONE, FAB_WOOD, FAB_BARK, FAB_LIME, FAB_SAND, FAB_SLATE, FAB_BASALT, FAB_TUFA, FAB_CHALK, FAB_GRANITE, FAB_LOESS }; // how things are put together inside. Wood that grew upright has its fibres upright
 int rock_tone(float x, float y, uint32_t seed, int fabric);
 int soil_tone(int x, int y, int deep);
 float clod(int x, int y);

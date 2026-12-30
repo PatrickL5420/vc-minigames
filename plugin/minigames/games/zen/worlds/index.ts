@@ -11,6 +11,10 @@ import { byName } from "../materials";
 export const WIDTH = 640;
 export const HEIGHT = 400;
 
+/** What water looks like: what's dissolved in it, how much light it sends back, how bright that is, and how much it mirrors. */
+export type Tint = [dissolved: number, back: number, bright: number, mirror: number];
+export const CLEAR: Tint = [.06, .05, .6, .2];
+
 export type Random = () => number;
 export interface Stone { x: number; y: number; angle: number; w: number; h: number; /** Of ordinary stone if it isn't given. */ of?: string; }
 export interface Log { x: number; y: number; angle: number; length: number; }
@@ -70,6 +74,9 @@ export class Land {
     readonly lakes: { a: number; b: number; y: number; deep: number; }[] = [];
     /** Which stretch of the water starts out warm, and how warm it is. */
     warm?: { a: number; b: number; heat: number; };
+    tint = CLEAR;
+    /** The sea: the middle of its tide, how far that goes up and down, and the stretch at the edge where it comes and goes. */
+    sea?: { mid: number; range: number; a: number; b: number; side: number; };
     constructor(readonly random: Random) { }
 
     /** A number from a to b. */
@@ -294,6 +301,93 @@ function springs(l: Land) {
     l.group(438, [9, 6, 4], .9, "Basalt"); l.stones.push({ x: 540, y: level + 1, angle: .1, w: 10, h: 8, of: "Basalt" }); l.flip = l.random() < .5;
 }
 
+/** White hills under thin turf. The down thins out into an arch with a needle beyond it, and a pond lies between. */
+function downs(l: Land) {
+    const low = l.line([[180, 2.4], [80, 1]]), j = (n = 5) => l.from(-n, n), level = Math.round(l.from(354, 360)), a = 306, b = Math.round(430 + j()), top = l.from(112, 122); l.rock = "Chalk";
+    l.path([[0, level - 34], [70, level - 24], [150, level - 6], [220, level - 10], [a - 8, level - 6], [b + 8, level - 5], [520, level - 22], [639, level - 60]], low, 6);
+    l.pool(a, b, level, l.from(18, 23), 3);
+    // The down runs in from the right in one sweep, and comes down on the far side of the pond.
+    l.draw([[720, 330, 170], [650, 236, 116], [580, top + 62, 66], [500, top + 26, 38], [420, top + 8, 21], [348, top + 22, 13], [292, top + 66, 11], [258, top + 128, 14], [240, 310, 22], [232, 380, 38], [230, 440, 52]]);
+    // A lower fold of it lies in front, and another answers it from the left.
+    l.draw([[740, 470, 150], [650, 372, 78], [580, 340, 46], [520, 350, 32], [470, 382, 24], [440, 420, 24]]);
+    l.draw([[-60, 420, 130], [0, 340, 74], [50, 318, 48], [96, 340, 34], [140, 378, 28], [170, 420, 26]]);
+    // The needle: what's left of an arch that fell long ago.
+    const n = 146 + j(); l.draw([[n - 4, 440, 50], [n, 360, 31], [n + 5, 290, 21], [n + 9, 226, 15], [n + 10, 186, 13]]);
+    l.springs.push({ x: a + 6, y: level - 2, side: 1, rate: 6 }); l.drains.push({ x: b - 12, sill: level });
+    l.skin = (x, y) => l.water[x] && y > level ? [["Clay", 3], ["Pebbles", 2]] : [["Black earth", 4], ["Dirt", y > 300 ? 12 : 8]];
+    l.trees.push({ x: 612, kind: "Beech" }, { x: 574, kind: "Beech" }, { x: 532, kind: "Beech" }, { x: l.from(436, 450), kind: "Hawthorn" }, { x: l.from(352, 366), kind: "Juniper" }, { x: 48, kind: "Hawthorn" }, { x: 14, kind: "Rowan" }, { x: 566, y: 270, kind: "Juniper" });
+    l.group(b + 30, [9, 6], .9, "Chalk"); l.stones.push({ x: a + 42, y: level + 5, angle: j(.3), w: 10, h: 7, of: "Chalk" }); l.flip = l.random() < .5;
+}
+
+/** A granite shore: a great arch from the cliff into the sea, pools in the rock at every height of the tide, and a stack. */
+function shore(l: Land) {
+    const low = l.line([[150, 2], [60, 1]]), j = (n = 5) => Math.round(l.from(-n, n)), mid = 324, range = 15, high = mid - range, out = mid + range, top = l.from(112, 122); l.rock = "Granite";
+    const pools = [{ a: 168, b: 214 + j(), y: high + 4 }, { a: 228 + j(4), b: 284 + j(), y: high + 11 }, { a: 300 + j(4), b: 372 + j(), y: high + 19 }];
+    l.path([[0, high - 12], [120, high - 9], [160, high - 4], [380, high + 24], [404, out + 4], [426, 358], [470, 362], [639, 364]], low, 3);
+    pools.forEach((p, k) => { l.pool(p.a, p.b, p.y, 13 + k * 3, 9); for (let x = p.b + 7; x < (pools[k + 1]?.a ?? 392) - 3; x++) l.top[x] = p.y + 1; });
+    for (let x = 388; x < WIDTH; x++) if (l.top[x] > out) l.water[x] = out;
+    l.draw([[-50, 330, 140], [-6, 216, 88], [50, top + 42, 48], [120, top + 14, 27], [206, top, 15], [292, top + 12, 11], [366, top + 50, 11], [420, top + 112, 14], [450, 296, 21], [464, 360, 33], [468, 430, 46]]);
+    l.draw([[-60, 460, 150], [10, 350, 84], [62, 312, 40], [106, 316, 24], [140, 340, 22]]);
+    // The stack stands alone, a broad one with turf on it.
+    const n = 556 + j(4); l.draw([[n - 2, 440, 44], [n, 350, 29], [n + 4, 280, 23], [n + 8, 226, 20]]);
+    l.sea = { mid, range, a: 392, b: 638, side: 1 };
+    l.skin = (x, y) => y > out + 8 ? [["Sand", 3]] : y > high - 8 ? l.water[x] ? [["Pebbles", 1]] : [] : [["Black earth", 5], ["Dirt", 13]];
+    l.trees.push({ x: 20, kind: "Mountain pine" }, { x: l.from(62, 76), kind: "Japanese black pine" }, { x: l.from(132, 146), kind: "Hawthorn" }, { x: l.from(230, 250), kind: "Juniper" }, { x: n + 8, kind: "Mountain pine" }, { x: 84, y: 270, kind: "Rowan" });
+    l.group(400, [8, 6], .9, "Granite"); l.stones.push({ x: 424, y: 350, angle: .2, w: 11, h: 8, of: "Granite" }); l.tint = [.03, .07, .62, .24]; l.flip = l.random() < .5;
+}
+
+/** Pale cliffs of wind-blown dust under a deep cap of black earth. They leap over a shallow lake that has no way out but the air. */
+function steppe(l: Land) {
+    const low = l.line([[210, 2.6], [90, 1.1]]), j = (n = 5) => l.from(-n, n), level = Math.round(l.from(358, 363)), a = 282, b = Math.round(438 + j()), top = l.from(116, 126); l.rock = "Loess rock";
+    l.path([[0, level - 30], [80, level - 20], [160, level - 12], [a - 10, level - 6], [b + 10, level - 5], [520, level - 24], [639, level - 40]], low, 6);
+    l.pool(a, b, level, l.from(11, 14), 3);
+    // Two leaps, the first low and short, the second long and high, running up into the plain.
+    l.draw([[-60, 330, 92], [0, 286, 52], [54, 262, 27], [104, 262, 16], [148, 290, 15], [176, 340, 24], [190, 400, 40], [194, 450, 54]]);
+    l.draw([[196, 450, 54], [206, 370, 30], [224, 290, 17], [262, top + 88, 12], [320, top + 34, 11], [392, top + 6, 14], [470, top + 4, 24], [548, top + 34, 50], [630, 240, 104], [720, 330, 180]]);
+    l.draw([[740, 470, 160], [640, 374, 82], [572, 346, 50], [516, 358, 34], [470, 392, 28], [446, 430, 26]]);
+    l.skin = (x, y) => l.water[x] && y > level ? [["Clay", 4], ["Sand", 2]] : [["Black earth", 13], ["Loess", 7]];
+    l.trees.push({ x: 604, kind: "Chinese elm" }, { x: 556, kind: "Dwarf almond" }, { x: l.from(498, 512), kind: "Dwarf almond" }, { x: l.from(424, 440), kind: "Chinese elm" }, { x: 344, kind: "Dwarf almond" }, { x: 30, kind: "Hawthorn" }, { x: 84, kind: "Dwarf almond" }, { x: 560, y: 262, kind: "Dwarf almond" }, { x: b + 34, y: 300, kind: "Dwarf almond" });
+    l.group(b + 22, [7, 5], .9, "Sandstone"); l.tint = [.1, .1, .6, .24]; l.flip = l.random() < .5;
+}
+
+/** Granite piled in worn pillows, a capstone across two of the piles, and at their feet a bog of brown pools and red moss. */
+function moor(l: Land) {
+    const low = l.line([[140, 2.2], [60, 1.2]]), j = (n = 5) => l.from(-n, n), level = Math.round(l.from(350, 355)); l.rock = "Granite";
+    l.path([[0, 262], [60, 280], [110, 312], [150, level - 10], [400, level - 8], [450, level - 12], [520, level - 14], [580, 330], [639, 326]], low, 6);
+    const pools = [{ a: 200, b: 230, d: 14 }, { a: 262, b: 306, d: 20 }, { a: 334, b: 356, d: 12 }].map(p => ({ a: Math.round(p.a + j(3)), b: Math.round(p.b + j(3)), d: p.d }));
+    // The hill comes down on the left in long swells, one before the other.
+    l.draw([[-60, 300, 140], [10, 226, 74], [62, 238, 50], [108, 290, 36], [144, 350, 26], [166, 400, 26]]);
+    l.draw([[-60, 460, 140], [20, 360, 72], [72, 344, 40], [112, 366, 28], [140, 400, 24]]);
+    // On the right stand three ribs, one inside the other, each lower and further round than the last: what's left of a dome that came away in shells.
+    const top = l.from(106, 116); l.draw([[720, 300, 90], [668, 190, 48], [612, top + 24, 27], [548, top + 4, 17], [484, top + 20, 13], [434, top + 70, 13], [406, 250, 18], [396, 330, 28], [392, 430, 42]]);
+    l.draw([[730, 360, 84], [676, 268, 46], [628, 222, 26], [576, 206, 16], [526, 222, 14], [492, 266, 17], [474, 330, 28], [468, 430, 42]]);
+    l.draw([[740, 440, 110], [676, 356, 60], [622, 322, 38], [572, 322, 28], [532, 350, 24], [510, 400, 26]]);
+    for (const p of pools) l.shape(null, (x, y) => { const u = (x - p.a) / (p.b - p.a); return u > 0 && u < 1 && y >= level - 26 && y < level + p.d * Math.sin(Math.PI * u) ** .6; }, ["Granite"]);
+    for (const p of pools) for (let x = p.a; x <= p.b; x++) l.water[x] = level;
+    for (const p of pools) { l.springs.push({ x: p.a + 6, y: level - 2, side: 1, rate: 14 }); l.drains.push({ x: p.b - 10, sill: level }); }
+    l.skin = (x, y) => l.water[x] && y > level ? [["Peat", 5]] : y > 300 ? [["Peat", 20]] : [["Peat", 9], ["Sand", 2]];
+    l.trees.push({ x: 28, kind: "Rowan" }, { x: 74, kind: "Silver birch" }, { x: 246, kind: "Silver birch" }, { x: 318, kind: "Silver birch" }, { x: l.from(530, 546), kind: "Mountain pine" }, { x: 618, kind: "Rowan" }, { x: 576, y: 180, kind: "Mountain pine" }, { x: 600, y: 280, kind: "Silver birch" });
+    l.group(24, [9, 6, 5], .9, "Granite"); l.stones.push({ x: 284, y: level + 8, angle: j(.3), w: 11, h: 8, of: "Granite" }); l.tint = [1.5, .02, .5, .3]; l.flip = l.random() < .5;
+}
+
+/** A pale peak with a buttress that flies off its summit, a tarn in its lap, and a fall from there down to the wood in the valley. */
+function mountain(l: Land) {
+    const low = l.line([[150, 2.2], [70, 1.1]]), j = (n = 4) => Math.round(l.from(-n, n)), tarn = Math.round(l.from(236, 242)), a = 336, b = 424 + j(), level = Math.round(l.from(366, 370)), c = 484 + j(), e = 588 + j(); l.rock = "Limestone";
+    l.path([[0, 330], [120, 270], [240, tarn - 6], [a - 6, tarn - 5], [b + 6, tarn - 2], [b + 16, tarn + 2], [b + 30, 330], [c - 8, level - 6], [e + 8, level - 6], [639, level - 26]], low, 2);
+    l.pool(a, b, tarn, l.from(20, 25), 6); l.pool(c, e, level, 14, 3);
+    // Three ridges, each in front of the last, all running up to one summit.
+    l.draw([[-70, 460, 170], [20, 330, 116], [92, 220, 74], [146, 136, 44], [190, 84, 26], [222, 62, 17]]);
+    l.draw([[222, 64, 16], [262, 76, 11], [298, 118, 10], [316, 176, 14], [318, 250, 24], [312, 330, 40], [310, 430, 60]]);
+    l.draw([[-60, 480, 130], [60, 386, 74], [140, 304, 44], [200, 264, 30], [256, 252, 18]]);
+    l.draw([[90, 460, 80], [190, 380, 50], [250, 312, 32], [286, 262, 22]]);
+    // The other side of the valley, for the wood.
+    l.draw([[760, 380, 150], [680, 290, 84], [628, 264, 44], [606, 300, 28], [600, 360, 26], [598, 430, 34]]);
+    l.springs.push({ x: a + 8, y: tarn - 3, side: 1, rate: 34 }); l.drains.push({ x: e - 10, sill: level });
+    l.skin = (x, y) => l.water[x] && y > l.water[x] - 2 ? [["Pebbles", 2]] : y < 190 ? Math.sin(x / 11) + Math.sin(x / 4.3) > .9 ? [["Gravel", 3], ["Dirt", 9]] : [["Dirt", 14]] : x > b && x < c + 6 && y < level - 12 ? [] : [["Black earth", 5], ["Dirt", 12]];
+    l.trees.push({ x: 60, kind: "Mountain pine" }, { x: 122, kind: "Mountain pine" }, { x: l.from(150, 176), y: 250, kind: "Mountain pine" }, { x: 262, y: 220, kind: "Larch" }, { x: 612, kind: "Larch" }, { x: 634, kind: "Larch" }, { x: 20, y: 340, kind: "Rowan" }, { x: c - 14, y: 340, kind: "Rowan" });
+    l.stones.push({ x: a + 50, y: tarn + 6, angle: j(.3), w: 10, h: 7, of: "Limestone" }, { x: c + 40, y: level + 4, angle: .2, w: 10, h: 7, of: "Limestone" }); l.flip = l.random() < .5;
+}
+
 /** Sand and stones, with a mound at one side. */
 function dry(l: Land) {
     const s = l.random() < .5 ? 1 : -1, at = (u: number) => s > 0 ? u * WIDTH : (1 - u) * WIDTH, low = l.line([[260, 4], [90, 2]]), hill = l.from(38, 54), bank = l.from(.36, .42), far = l.from(.86, .9);
@@ -319,6 +413,11 @@ export const worlds: Record<string, { name: string; lay(l: Land): void; /** Whet
     gorge: { name: "Limestone gorge", lay: gorge, sown: true },
     canyon: { name: "Sandstone canyon", lay: canyon, sown: true },
     springs: { name: "Hot springs", lay: springs, sown: true },
+    downs: { name: "Chalk downs", lay: downs, sown: true },
+    shore: { name: "Rock pools", lay: shore, sown: true },
+    steppe: { name: "Steppe", lay: steppe, sown: true },
+    moor: { name: "Moor and bog", lay: moor, sown: true },
+    mountain: { name: "Mountain", lay: mountain, sown: true },
     dry: { name: "Dry garden", lay: dry, sown: true },
     empty: { name: "Empty", lay: empty, sown: false },
 };
@@ -388,6 +487,7 @@ function turn(l: Land, map: Uint8Array) {
     for (const o of l.springs) { o.x = WIDTH - 1 - o.x; o.side = -o.side; }
     if (l.warm) l.warm = { a: WIDTH - l.warm.b, b: WIDTH - l.warm.a, heat: l.warm.heat };
     for (const o of l.drains) o.x = WIDTH - 1 - o.x;
+    if (l.sea) l.sea = { ...l.sea, a: WIDTH - l.sea.b, b: WIDTH - l.sea.a, side: -l.sea.side };
 }
 
 /** Lays out a world and paints it into the core's map, one material to a pixel. */

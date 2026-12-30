@@ -5,10 +5,10 @@
 
 // Loads the compiled physics core and gives its calls names and types.
 
-import { kindNumbers, trees, wild, wildNumbers } from "./life";
+import { type Home, HOMES, kindNumbers, trees, wild, wildNumbers } from "./life";
 import { byName, materials, numbers } from "./materials";
 import type { Tool } from "./protocol";
-import { HEIGHT, paintWorld, WIDTH } from "./worlds";
+import { CLEAR, HEIGHT, paintWorld, type Tint, WIDTH } from "./worlds";
 
 interface Exports {
     memory: WebAssembly.Memory;
@@ -31,6 +31,9 @@ interface Exports {
     froth_draw(): number;
     ripple_ptr(): number;
     ripple_draw(): number;
+    sea_set(mid: number, range: number, a: number, b: number, side: number): void;
+    sea_level(): number;
+    wild_home(bit: number): void;
     sun_ptr(): number;
     sun_get(k: number): number;
     mist_draw(): number;
@@ -105,6 +108,9 @@ export class Core {
         wild.forEach((k, i) => wildNumbers(k).forEach((v, p) => this.x.set_wild(i, p, v)));
     }
 
+    /** The look of this garden's water. */
+    tint: Tint = CLEAR;
+
     /**
      * A new garden from a seed: the same seed gives the same one. Only the land is laid out. What grows there starts as real seeds,
      * lying where they fell, and everything after that happens while you watch.
@@ -120,6 +126,7 @@ export class Core {
         for (const g of land.logs) x.place_log(g.x, g.y, g.angle, g.length, wood);
         for (const s of land.springs) x.spring_add(s.x, s.y, s.side, s.rate, s.warm ?? 15);
         if (land.warm) x.water_warm(land.warm.a, land.warm.b, land.warm.heat);
+        x.wild_home(HOMES.indexOf(name as Home) + 1 && 1 << HOMES.indexOf(name as Home)); this.tint = land.tint; if (land.sea) x.sea_set(land.sea.mid, land.sea.range, land.sea.a, land.sea.b, land.sea.side);
         for (const d of land.drains) x.drain_add(d.x, d.sill);
         new Uint8Array(x.memory.buffer, x.sky_ptr(), land.sky.length).set(land.sky);
         for (const t of land.trees) {

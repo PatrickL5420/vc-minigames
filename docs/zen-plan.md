@@ -460,7 +460,7 @@ The dry stone garden stays, in the same style. There's a sheet of drawn sketches
 
 ### New materials
 
-Built: clay, black earth, pebbles, black sand, limestone, sandstone, slate, basalt and tufa. The rocks break along their own beds and joints, and loose blocks of them can be poured. The rest are drafts.
+Built: all but bog moss (so far only a plant) and salt water. The rocks break along their own beds and joints, and loose blocks of them can be poured. Of what the table says of peat, it doesn't swell yet, and the brown is a fixed colour of that garden's water. Granite doesn't round off yet.
 
 | Material | What it does that's new | Numbers |
 |---|---|---|
@@ -479,7 +479,9 @@ Built: clay, black earth, pebbles, black sand, limestone, sandstone, slate, basa
 | **Bog moss** | Living sponge that builds hummocks | Estimate |
 | **Salt water** | Salt carried in water like silt; keeps most land plants away | Sea water is about 3.5% salt |
 
-¹ [Table after Carsel and Parrish, 1988](https://vom.readthedocs.io/en/latest/soildata.html). ² The Welsh bog above. The estimates get looked up before each one is built.
+¹ [Table after Carsel and Parrish, 1988](https://vom.readthedocs.io/en/latest/soildata.html). ² The Welsh bog above. Estimates that couldn't be looked up are still judged.
+
+Light, damp and food for the plants of the last five biomes: [Hill and others, 1999](https://shipunov.depo.msu.ru/shipunov/school/books/hill1999_ellenberg.pdf) and [Karrer and others, 2024](https://statedv.boku.ac.at/zeigerwerte/Karrer-al-2024-Oekologische-Zeigerwerte-der-Gefaesspflanzen-Oesterreichs.pdf). How well their trees bear shade: [Niinemets and Valladares, 2006](https://esapubs.org/archive/mono/M076/020/appendix-A.htm). The pull of peat's pores: [Groundwater in peat](https://books.gw-project.org/groundwater-in-peat-and-peatlands/chapter/box-4/). Wracks: [MarLIN](https://www.marlin.ac.uk/assets/pdf/habitats/marlin_habitat_322_2019-03-12.pdf).
 
 Clay, black earth, peat, pebbles, and blocks of each rock can also be picked up from the bar.
 
@@ -952,7 +954,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Warm water that cools, and steam with the weather off
 - [x] Tufa that grows where water splashes
 - [ ] Tipping bamboo and a small water wheel
-- [ ] Tide (with the rock pools)
+- [x] Tide: the sea goes up and down 30 px about twice a day, with small waves, and fills the pools as it reaches them. What floats out to sea is gone. How far and how often it goes is judged; salt isn't simulated, only where it reaches
 - [x] The five good enough for now (textures and lighting are reworked in step 7)
 - [x] The land redrawn like a painting: layered strokes, one before the other, with the rock's grain following each. No cracks, small caves, spikes or ledges that hang without support (you didn't like them)
   - [x] Cliffs are straight and jagged, in steps that stand on the ground. Where bands of tone meet is also where the rock breaks
@@ -966,7 +968,18 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Smoother running: the cave shading froze the picture about five times a second, and no longer does. The soil's water is worked out half at a time, and each step lasts the same number of screen refreshes (so the world may run up to a quarter faster or slower on some screens)
 - [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
 - [ ] Suction in the water, then the pulsing spring
-- [ ] The rest of the biomes
+- [x] The other five: 1 chalk downs, 3 rock pools, 4 steppe, 6 moor and bog, 8 mountain. Each is led by one great sweep, like the arch of the gorge
+  - [x] Downs: the hill thins into a leap over a pond, with a needle beyond it
+  - [x] Rock pools: an arch into the sea, three pools at different heights, and a stack
+  - [x] Steppe: two leaps of loess under black earth, and a shallow lake with no way out
+  - [x] Moor: three ribs of granite, one inside the other, and pools of brown water with peat between them
+  - [x] Mountain: ridges that run up to one summit, a tarn, and a fall into the valley
+  - [x] Chalk with lines of flint, granite, loess and peat. Soaked loess falls apart into dust and slides
+  - [x] Peat is sour: only plants of moor and bog root in it, and trees
+  - [x] On a shore, the share of its time a place spends under water decides what lives there
+  - [x] Mountain pine, hawthorn, rowan and dwarf almond, and 25 new small plants
+  - [x] Plants of the downs, steppe and mountain are only rare strays in other gardens
+- [ ] Bog moss that builds its own hummocks, and a pond on the downs that comes and goes with the wet
 
 **6h. Animals** *(draft)*
 - [ ] The shared system, with bees and birds moved into it

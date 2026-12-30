@@ -56,6 +56,7 @@ export function createEngine(send: (m: FromEngine) => void) {
         made.x.air_breeze(calm ? 0 : 1);
         made.x.sun_hold(days ? 0 : 1);
         made.newWorld(world, seed);
+        renderer?.tint(...made.tint);
         made.tool(tool.tool, tool.material, tool.size, tool.upright);
         core = made; quiet = last = owed = 0; redraw = true;
     }

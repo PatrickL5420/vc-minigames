@@ -4,7 +4,7 @@
  */
 
 // Materials are only numbers: how they move comes from these, not from code. To add one, give
-// it the next free id (28) and describe it. Ids are saved in worlds, so never reuse or change them; 13, 17 and 18 were
+// it the next free id (33) and describe it. Ids are saved in worlds, so never reuse or change them; 13, 17 and 18 were
 // seeds of their own once.
 
 /** Where it's found in the toolbar: one list for each, in this order. The first in a list is on top to start with. */
@@ -41,7 +41,9 @@ export interface Material {
     /** Ground that anything can root in: how much plant food is in it to begin with, 0 to 1. */
     earth?: number;
     /** Rock: how it's put together, which is how it breaks and what it looks like. */
-    beds?: "limestone" | "sandstone" | "slate" | "basalt" | "tufa";
+    beds?: "limestone" | "sandstone" | "slate" | "basalt" | "tufa" | "chalk" | "granite" | "loess";
+    /** Above 0: sour ground, where only plants of bogs and moors root. Below 0: what loess falls apart into when it's soaked. */
+    sour?: number;
     /** How strongly moving water carries it. */
     drag?: number;
     /** Solids: how much a joint takes before it breaks (wood is 1). */
@@ -93,6 +95,13 @@ export const materials: Material[] = [
     { id: 25, name: "Slate", kind: "rock", beds: "slate", density: 2.7, friction: 0.55, cohesion: 6, bounce: 0.3, drag: 3, tough: 1.8, color: [122, 130, 142], dry: [66, 72, 86], vary: 0.14, pour: [{ name: "Slate", group: "Rock", hint: "Hold to drop pieces of slate, which splits in thin plates" }] },
     { id: 26, name: "Basalt", kind: "rock", beds: "basalt", density: 2.9, friction: 0.7, cohesion: 6, bounce: 0.35, drag: 3, tough: 2.6, color: [96, 94, 104], dry: [40, 40, 50], vary: 0.14, pour: [{ name: "Basalt", group: "Rock", hint: "Hold to drop pieces of basalt, the hardest rock here" }] },
     { id: 27, name: "Tufa", kind: "rock", beds: "tufa", density: 1.5, friction: 0.8, cohesion: 8, bounce: 0.15, drag: 5, tough: 0.8, color: [220, 200, 158], dry: [142, 122, 88], vary: 0.14 },
+    // Chalk with lines of flint, granite whose crystals you can see, and loess: wind-blown dust that stands in cliffs while it's dry.
+    { id: 28, name: "Chalk", kind: "rock", beds: "chalk", density: 1.9, friction: 0.7, cohesion: 8, bounce: 0.15, drag: 5, tough: 0.9, color: [250, 247, 236], dry: [52, 52, 60], vary: 0.1, pour: [{ name: "Chalk", group: "Rock", hint: "Hold to drop blocks of chalk, which is soft and has flints in it" }] },
+    { id: 29, name: "Granite", kind: "rock", beds: "granite", density: 2.7, friction: 0.75, cohesion: 6, bounce: 0.35, drag: 3, tough: 2.8, color: [226, 196, 180], dry: [96, 86, 92], vary: 0.14, pour: [{ name: "Granite", group: "Rock", hint: "Hold to drop blocks of granite, which is hard and speckled" }] },
+    { id: 30, name: "Loess rock", kind: "rock", beds: "loess", density: 1.4, friction: 0.8, cohesion: 20, bounce: 0.05, drag: 7, tough: 0.5, color: [234, 200, 144], dry: [146, 102, 66], vary: 0.1 },
+    // Loess takes water as silt loam does. Peat is the middle of what was measured in a Welsh bog, .36 to 360 cm an hour; the pull of its pores is from the range for bog-moss peat.
+    { id: 31, name: "Loess", kind: "grain", density: 1.4, friction: 0.85, cohesion: 42, bounce: 0.04, pores: 0.383, flow: 0.45, airEntry: 0.02, even: 1.41, soft: 0.95, earth: .4, sour: -1, drag: 8, color: [204, 166, 112], vary: 0.26, pour: [{ name: "Loess", group: "Ground", hint: "Hold to pour loess, dust the wind brought. It stands steep when dry and slides when soaked" }] },
+    { id: 32, name: "Peat", kind: "grain", density: 0.4, friction: 0.9, cohesion: 40, bounce: 0.02, pores: 0.55, flow: 11, airEntry: 0.1, even: 1.3, soft: 0.6, earth: .2, sour: 1, drag: 11, color: [74, 48, 34], vary: 0.5, pour: [{ name: "Peat", group: "Ground", hint: "Hold to pour peat. It's light and spongy, and only plants of the moor grow on it" }] },
 ];
 
 export const byName = (name: string) => materials.find(m => m.name === name)!;
@@ -100,5 +109,5 @@ export const byName = (name: string) => materials.find(m => m.name === name)!;
 /** The numbers in the order the core expects (the P_ list in core/src/zen.h). */
 export function numbers(m: Material) {
     const kind = { grain: 1, liquid: 2, rock: 3, solid: 4, film: 0 }[m.kind], life = m.life ? ["wild seed", "tree seed", "leaf", "grass", "moss", "petal", "mushroom", "frond"].indexOf(m.life) + 1 : 0;
-    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0, m.pores ?? 0, m.flow ?? 0, m.soft ?? 0, m.clouds ? 1 : 0, m.tough ?? 0, m.splits ?? 1, m.air ?? 0, life, ...(m.dry ?? m.color), m.airEntry ?? 0.1, m.even ?? 1.5, m.earth ?? 0, m.beds ? 4 + ["limestone", "sandstone", "slate", "basalt", "tufa"].indexOf(m.beds) : 0];
+    return [kind, m.density, m.friction, m.cohesion ?? 0, m.drag ?? 0, m.strength ?? 0, m.bend ?? 0, ...m.color, m.vary, m.bounce ?? 0, m.pores ?? 0, m.flow ?? 0, m.soft ?? 0, m.clouds ? 1 : 0, m.tough ?? 0, m.splits ?? 1, m.air ?? 0, life, ...(m.dry ?? m.color), m.airEntry ?? 0.1, m.even ?? 1.5, m.earth ?? 0, m.beds ? 4 + ["limestone", "sandstone", "slate", "basalt", "tufa", "chalk", "granite", "loess"].indexOf(m.beds) : 0, m.sour ?? 0];
 }

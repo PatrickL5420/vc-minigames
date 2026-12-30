@@ -19,7 +19,7 @@ static uint32_t crystal(float x, float y, float size, uint32_t seed) {
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { uint32_t h = hash3(cx + i, cy + j, seed); float dx = (cx + i + .15f + (h & 255) * (.7f / 255)) * size - x, dy = (cy + j + .15f + ((h >> 8) & 255) * (.7f / 255)) * size - y, e = dx * dx + dy * dy; if (e < bd) { bd = e; id = h; } }
     return id;
 }
-typedef struct { int bed; uint32_t block, grain; } Fabric;
+typedef struct { int bed; uint32_t block, grain; } Fabric; enum { FLINT = 0xf117 };
 static float wavy(float v, float len, uint32_t seed) { const int i = floorf(v / len); const float f = v / len - i, t = f * f * (3 - 2 * f); return hashf(i, 51, seed) * (1 - t) + hashf(i + 1, 51, seed) * t; }
 /* Beds that were folded: which fold each pixel of fixed rock is in (0 for none), and how far along and across the fold it is, in quarters of
  * a pixel. Beds lie along folds, and joints and columns stand across them. */
@@ -35,6 +35,12 @@ static Fabric rock_fabric(float x, float y, uint32_t seed, int kind) {
         if (kind == FAB_SAND) { const float v = y + roll; int k = floorf(v / 9); if (v / 9 - k < hashf(k, 5, seed) * .8f) k--; const float lean = hashf(k, 7, seed) - .5f; return (Fabric){ k, hash3(k, floorf((v + x * lean * .5f) / 3), seed + 9), crystal(x, y, 3, seed + 11) }; } // old dunes: each bed holds thinner slanting ones
         if (kind == FAB_SLATE) { const float dip = folded ? 0 : .35f + .5f * hashf(1, 0, seed), v = y * cosf(dip) + x * sinf(dip) * (seed & 1 ? 1 : -1) + roll * .3f, u = x * cosf(dip) - y * sinf(dip) * (seed & 1 ? 1 : -1); int k = floorf(v / 3); if (hashf(k, 5, seed) < .4f) k--; return (Fabric){ k, hash3(k, floorf((u + hashf(k, 8, seed) * 40) / 26), seed + 9), crystal(x, y, 6, seed + 11) }; } // thin tilted leaves
         if (kind == FAB_BASALT) { const float u = x + 3 * (wavy(y, 60, seed) - .5f), w = 10; int k = floorf(u / w); const float edge = u / w - k; if (edge < .25f * hashf(k, 5, seed)) k--; const float v = y + 60 * hashf(k, 8, seed); return (Fabric){ k, hash3(k, floorf(v / (26 + 22 * hashf(k, 6, seed))), seed + 9), crystal(x, y, 7, seed + 11) }; } // columns, as lava shrank while it cooled
+        if (kind == FAB_CHALK) { // soft beds with a line of flints at the foot of most of them
+            const float v = y + roll * .5f; const int k = floorf(v / 14), n = floorf(x / 9); const float w = 40 + 30 * hashf(k, 6, seed), dx = x / 9 - n - .5f, dy = v - k * 14 - 11.5f + 1.5f * (hashf(n, k, seed + 3) - .5f), big = .7f + .9f * hashf(n, k, seed + 4);
+            if (hashf(k, 5, seed) < .55f && hashf(n, k, seed + 2) < .5f && dx * dx * 81 / (big * big * 4) + dy * dy / (big * big) < 1) return (Fabric){ k, hash3(k, n, seed + 9), FLINT };
+            return (Fabric){ k, hash3(k, floorf((x + hashf(k, 8, seed) * w) / w), seed + 9), crystal(x, y, 6, seed + 11) }; }
+        if (kind == FAB_GRANITE) { const float v = y + roll; const int k = floorf(v / 17); const float w = 30 + 26 * hashf(k, 6, seed), u = x + hashf(k, 8, seed) * w + 2 * (wavy(v, 9, seed + k) - .5f); return (Fabric){ k, hash3(k, floorf(u / w), seed + 9), crystal(x, y, 2.3f, seed + 11) }; } // sheets that part along the surface, cut into blocks, and crystals you can see
+        if (kind == FAB_LOESS) { const float v = y + roll * .4f; const int k = floorf(v / 21); return (Fabric){ k, hash3(floorf((x + 3 * (wavy(v, 30, seed) - .5f)) / 17), k / 3, seed + 9), crystal(x, y, 4, seed + 11) }; } // dust without beds that splits upright; the bands in it are old soils
         return (Fabric){ 0, 0, crystal(x * 1.4f, y, 4, seed + 11) }; // tufa: a crust of old moss, full of holes
     }
     // Beds were laid down level, then tilted and folded; joints cross them, and stop where a bed ends.
@@ -60,6 +66,9 @@ int rock_tone(float x, float y, uint32_t seed, int kind) {
         else if (kind == FAB_SAND) t += bed * 190 + block * 30 + dust * 30 - (a.bed != f.bed ? 22 : 0);
         else if (kind == FAB_SLATE) t += bed * 150 + block * 34 + dust * 26 - (a.bed != f.bed && hashf(f.bed, 3, seed) > .5f ? 26 : 0);
         else if (kind == FAB_BASALT) t += bed * 60 + block * 40 + grain * 22 + dust * 26 - (l.bed != f.bed ? 62 : a.block != f.block ? 44 : 0);
+        else if (kind == FAB_CHALK) { if (f.grain == FLINT) return clampi(20 + dust * 40, 0, 255); t += 66 + bed * 26 + block * 22 + grain * 12 + dust * 16 - (a.bed != f.bed ? 30 : l.block != f.block ? 26 : 0); }
+        else if (kind == FAB_GRANITE) t += bed * 64 + block * 46 + ((f.grain >> 8 & 15) == 0 ? -46 : grain * 34) + dust * 30 - (a.bed != f.bed ? 50 : l.block != f.block ? 40 : 0);
+        else if (kind == FAB_LOESS) t += (hashf(f.bed, 4, seed) < .3f ? -74 : bed * 34) + block * 20 + grain * 12 + dust * 22 - (l.block != f.block ? 20 : 0);
         else t += grain * 120 + dust * 60 - (a.grain != f.grain && (f.grain & 3) == 0 ? 80 : 0);
         return clampi(t, 0, 255);
     }

@@ -7,7 +7,7 @@
 
 import { byName } from "../materials";
 import { WAVE_ROWS } from "../core";
-import { HEIGHT, WIDTH } from "../worlds";
+import { CLEAR, HEIGHT, WIDTH } from "../worlds";
 import { createClouds, SKY, type Sky } from "./clouds";
 
 const VERTEX = `#version 300 es
@@ -249,7 +249,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.uniform1i(at("froth"), 10);
     texture(11, WIDTH / 2, HEIGHT / 2, gl.LINEAR); // how much of a pool's colour the water shows, and how deep it lies
     gl.uniform1i(at("tone"), 11);
-    gl.uniform4f(at("tint"), .06, .05, .6, .2);
+    const tintAt = at("tint"); gl.uniform4f(tintAt, ...CLEAR);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     texture(12, WIDTH, WAVE_ROWS, gl.LINEAR, gl.R8); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, WAVE_ROWS, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(WIDTH * WAVE_ROWS).fill(255));
     gl.uniform1i(at("waves"), 12);
@@ -266,6 +266,8 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     const plain = gl.createVertexArray(), clouds = createClouds(gl, 3); // on units 3 to 8; 4 is the air as the core gives it
 
     return {
+        /** What's dissolved in this garden's water, how much light it sends back, how bright that is, and how much it mirrors. */
+        tint(dissolved: number, back: number, bright: number, mirror: number) { gl.useProgram(program); gl.uniform4f(tintAt, dissolved, back, bright, mirror); },
         draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, ripples: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);
