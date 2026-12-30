@@ -338,6 +338,54 @@ Each plant is a small structure that builds itself, as the trees do, from far fe
 - **Who comes first:** bare ground goes to quick, short-lived plants, then grasses and lasting flowers, then shade plants once there are trees. That order isn't written anywhere; it should follow from the rules. If it doesn't, a rule is wrong.
 - **Left out:** trees feeding each other through fungi. The idea is popular, but [a 2023 review](https://www.ualberta.ca/en/news/news-releases-and-statements/news-releases/2023/02-february/do-forest-trees-really-talk-through-underground-fungi.html) found the evidence thin, and other researchers disagree with it. Fungi here rot wood and help roots reach further, and that's all.
 
+### Trees in the round of life
+
+Trees follow the same rules as everything else here: they flower, set seed, compete, feed the soil and die. How each one does it comes from its own species.
+
+| Tree | Flowers | What carries the pollen | Fruit and seed | How the seed travels |
+|---|---|---|---|---|
+| **Cherry** (after the Japanese mountain cherry) | Pink-white, as the leaves open. A flower lasts [7 to 14 days](https://extension.umd.edu/resource/short-life-cherry-blossoms-beauty-bloom) | Insects. It [can't pollinate itself](https://www.jstage.jst.go.jp/article/hortj/89/3/89_UTD-158/_html/-char/en), so it needs a second cherry | Small dark cherries, ripe [50 to 66 days](https://link.springer.com/doi/10.1007/s11284-007-0399-3) after flowering | Birds, [mostly within 300 m](https://kaken.nii.ac.jp/en/file/KAKENHI-PROJECT-25241026/25241026seika.pdf), and bears |
+| **Japanese maple** | [Small, red and cream](https://en.wikipedia.org/wiki/Acer_palmatum), in little clusters | [Mostly insects](https://koreascience.kr/article/JAKO201219069091057.page). Some trees are male first and some female first, so two of different types do best | Pairs of winged keys | They spin down at [about 1 m/s](https://arxiv.org/pdf/2010.12553) (measured on Norway maple), so wind takes them |
+| **Japanese black pine** | Pollen cones at the foot of new shoots, seed cones above | Wind | Cones that take [just under two years](https://en.wikipedia.org/wiki/Pinus_thunbergii) and open in late winter | Winged seeds on the wind; the empty cones fall later |
+| **Chinese juniper** | Tiny | Wind. [Most trees are either male or female](https://en.wikipedia.org/wiki/Juniperus_chinensis), so only some have berries | Blue-black berries with a pale bloom, ripe in about 18 months | [Birds](https://en.wikipedia.org/wiki/Juniper), which pass the seeds whole |
+| **Chinese elm** | Tiny, in [early autumn](https://en.wikipedia.org/wiki/Ulmus_parvifolia) where other elms flower in spring | Wind, and [partly bees](https://koreascience.kr/article/JAKO201227933000828.page?lang=ko) | Small round papery wings, ripe within weeks | Wind |
+
+- **The cherry changes most.** It's pink all the time now, which no cherry is. It will blossom, let its petals go, turn green, fruit and colour. At the garden's pace true blossom would be over in 10 to 20 seconds, so it's stretched to about two minutes in each nine-minute round. That's a choice for beauty, not a measurement.
+- **No seasons, still.** Each tree keeps its own time, so not every cherry blossoms at once.
+- **A tree flowers when it can afford to.** It saves up, and past a certain store it spends on flowers, then much more on fruit for those that were pollinated. This [published model](https://pmc.ncbi.nlm.nih.gov/articles/PMC5574799) gives good years and lean ones with nothing written in to make them happen. Flowers grow on real buds, so pruning decides where they are.
+- **Fruit is matter.** Cherries, cones, keys and berries are made from the tree's own store. They hang on real twigs, weigh them down a little, shake loose in the wind and can be picked by hand.
+- **Birds.** One or two, a few pixels each, come only when there's ripe fruit. They perch, the twig dips, they eat, and they drop the seed under a later perch. They leave if you come close.
+- **Children take after both parents:** height, angles, vigour and colour, with a little chance.
+- **At this size** a flower, a berry or a winged seed is one pixel and a cone one or two.
+
+### Forests
+
+Plant trees close together and you should get a wood, not a row of garden trees. Today you don't: 22 young trees set 29 px apart all grew to about the same height, with low branches. Each tree already shades its neighbours. What's missing is what follows from it.
+
+- **Crowding shapes a tree.** Trees in the open grow [squat, with big crowns and branches; in a wood they're spindlier, with slender branches](https://www.canr.msu.edu/fccp/Engagement-ORL/FCWG-Learning-Exchange-Series-Files/2020-21-FCWG-Files/MacFarlane%20and%20Kane%202017.pdf). So a shaded tree spends more on height and less on girth, and drops the low branches that no longer pay. Crowns also [grow into the gaps](https://hal.archives-ouvertes.fr/hal-01001484), so they fit round each other while the trunks stand unevenly.
+- **Each kind bears shade differently.** One number for each, used as in [Synthetic Silviculture](https://wp.faculty.wmi.amu.edu.pl/papers/Makowski.etal-2019-Synthetic-Silviculture.pdf): light counts as something between its true value and full light. In that paper this number and how far seed travels are enough to give clumped or scattered woods, one kind taking over from another, and gaps that fill.
+  - Black pine [needs light](https://link.springer.com/article/10.1007/s10310-009-0140-x). Its seedlings did best in a stand that was [half thinned](https://pmc.ncbi.nlm.nih.gov/articles/PMC5645441).
+  - Juniper is taken from its relative, eastern redcedar: [a pioneer that doesn't bear shade, though some live for decades beneath other trees](https://research.fs.usda.gov/silvics/eastern-redcedar).
+  - Japanese maple [grows under other trees](https://en.wikipedia.org/wiki/Acer_palmatum) in the wild. Seedlings of three maples in Japan, one a close relative, [survived well under a closed canopy](https://bioone.org/journals/Journal-of-Vegetation-Science/volume-19/issue-1/2007-8-18342/Comparative-demography-of-three-coexisting-Acer-species-in-gaps-and/10.3170/2007-8-18342.full).
+  - Cherry and elm sit in between. That's an estimate.
+- **Seedlings wait.** Maples can stand small in the shade for a long time, then shoot up when a tree falls or you clear one. That's how a gap closes.
+- **Small seeds need bare ground.** Litter holds back [small seeds more than large ones](https://www.mdpi.com/1999-4907/13/5/644). So pine starts on sand and dug earth, and cherry can come up through leaves.
+- **Thinning.** Crowded trees that fall behind stop growing, die standing, drop their twigs, lean and come down. The log feeds what follows. Trees you've pruned, wired or stripped are never lost this way.
+- **Roots share the ground.** Neighbours draw on the same water and food. In the ground the shares go [more by size, where for light the taller takes nearly all](https://jacksonlab.stanford.edu/sites/g/files/sbiybj20871/files/media/file/ares97.pdf).
+- **Their own kind.** In one large study seedlings did [worse under their own kind for one group of trees and better for another](https://ars.usda.gov/ARSUserFiles/30300500/Publications/Uploaded1272012/2017%20Science%20355%20181-184.pdf), depending on which fungi live with the roots. Maple, cherry, elm and juniper belong to the first group and pine to the second. So pines gather and the rest mix. [Later work](https://par.nsf.gov/servlets/purl/10191209) partly disagrees, so the effect is kept mild.
+- **A forest floor.** Shade, litter and damp bring ferns, bluebell, anemone, sorrel, ivy and moss by the rules that are already there. Pine needles lie longer than cherry leaves.
+- **It won't swallow the garden.** Few seedlings make it: they need a gap, the right ground and time. Water, thin soil, dry sand and rock stay open, and a seedling comes up with one pull. If no trees are left at all, wind and birds bring a seed now and then.
+
+**Making it look good**
+- **Depth.** Trees stand at one of three distances, a few steps nearer or further. Trunks can pass in front of each other and crowns overlap, where now every trunk needs its own ground. Light and shade use the distance too.
+- **Uneven on purpose.** Bonsai growers who plant forests use [different heights, different gaps, nothing in a line, and one leading tree](https://bonsailearningcenter.com/forest-bonsai-yose-ue-designing-a-living-woodland/), with smaller ones behind. Uneven light and age should give most of this by itself. World generation uses it to choose where the first trees go.
+- **Room to see.** High crowns, clear trunks, light coming through and open floor between. If it reads as a wall of leaves, it's wrong.
+- **Shown first:** one kind close together, a mixed wood, a wood with a gap, and a lone tree, side by side. All must be recognisable as the trees there are now.
+
+**What it may cost.** Forests need about 40 trees counting saplings; there's room for 24 now, and trees stop seeding at 14. In a trial of 90 seconds, 22 young trees added 0.5 ms a step over one tree. Old trees have far more wood, so that is measured again with a grown forest before the limit goes up.
+
+**Estimates, not measurements:** the size at which each tree first flowers, how much fruit it bears, shade numbers for cherry and elm, and how fast crowded trees die. Trees here also grow far faster than the garden's own clock. Several of these papers have only been read as summaries so far.
+
 ### Back to the soil
 
 - **Food goes round.** Soil gains one new value: how rich it is. Plants take it up, litter gives it back, and the total is kept like everything else. Ground under an old tree becomes dark and fertile, and plants there show it.
@@ -701,10 +749,24 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Pollination by insects, and by wind and your hand's breeze
 - [ ] Seeds that drop, blow, float or are flung, as real grains
 - [ ] Children that take after both parents, with a little chance
+- [ ] Trees that save up, then flower on their own buds, each as its species does: cherry blossom that comes and goes, maple flowers, elm flowers, pollen and seed cones, male and female junipers
+- [ ] Tree pollination by insects or wind, with a second tree where the species needs one
+- [ ] Cherries, maple keys, elm wings, pine cones and juniper berries, as real matter on real twigs
+- [ ] Spinning, winged and falling seed, at the measured speeds
+- [ ] Birds that come for ripe fruit and carry the seed
+- [ ] Shown to you: each tree in flower, in fruit and in leaf
 
 **6d. Living together, and back to the soil**
 - [ ] Shading, thinning, shared water and food, and plants that help each other
-- [ ] Seedlings that do worse beside a parent of their own kind
+- [ ] Seedlings that do worse beside a parent of their own kind, and pines that don't mind
+- [ ] Trees shaped by crowding: taller, slimmer, bare below, with crowns that fit together
+- [ ] Shade borne differently by each kind; seedlings that wait for a gap
+- [ ] Small seeds held back by litter
+- [ ] Crowded trees that die, stand, fall and feed the ground. Never one you've tended
+- [ ] Trees at three distances, so trunks and crowns overlap
+- [ ] Room for about 40 trees, once a grown forest has been timed
+- [ ] Shown to you: one kind close together, a mixed wood, a wood with a gap, and a lone tree
+- [ ] Check: a wood left alone thins, opens and fills again, and leaves meadow, pond and rock open
 - [ ] Richness that goes from soil to plant to litter to soil, with its total checked in the tests that already run
 - [ ] Rot by what a thing is made of; fungus that spreads through wood, with mushrooms as its fruit
 - [ ] Logs that grow moss, then seedlings
