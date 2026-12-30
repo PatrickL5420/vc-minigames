@@ -426,20 +426,109 @@ A new garden comes from a seed, and is composed, not random.
 - **The stream is real water.** It rises from a cleft and drains away down another, as streams do on limestone, and only its weight moves it. Dam it and it backs up, and once its mouth is under water no more comes.
 - **It makes places as well as shapes:** sun and shade, dry and damp, shallow and deep, stone and rich earth, so every kind of plant has somewhere to be.
 
+### Biomes (a draft, waiting for approval)
+
+Nothing in this section is built yet. The aim: many more kinds of land, each with its own rock, soil, water and plants, using nearly the full height of the window. Ground that is only filler, now about 40% of the view, gets replaced by caves, seams, burrows, springs and layers worth looking at.
+
+A biome is **data**: rock and soil layers, the shape of the land, water, how warm and damp it is, which seeds lie there, and which homes it has for animals. Every one starts from seed.
+
+| Biome | High | Middle | Low | Water | Trees and plants |
+|---|---|---|---|---|---|
+| **1 Chalk downs** | Beech clump on a crest | Steep thin turf, chalk showing | Dry valley, deeper soil | A pond that comes and goes with the wet | Beech, hawthorn, juniper; orchids, horseshoe vetch, thyme |
+| **2 Pond and water meadow** | Sandy bank | Spring line where sand meets clay | Pond, reeds, wet meadow | Springs, a slow rill, still water | Alder, birch; reedmace, water lily, marsh marigold |
+| **3 Rock pools** | Cliff top with turf | Pools at every height | Kelp and shingle, a stack with an arch | Tide and small waves | Leaning pine; thrift, samphire, wracks, kelp, pink coralline |
+| **4 Steppe** | Grass over deep black earth | Loess cliff with nest holes and old burrows | Shallow lake that shrinks in the sun | Rare; the cliff slumps if soaked | Dwarf almond, elm; feather grass, tulip, adonis, wormwood |
+| **5 Forest ravine** | Tall wood on both rims | Ferny slopes, boulders, a fallen trunk across | Shady stream | A thin fall into the stream | Beech, hornbeam, larch, maple; ferns, bluebell, moss |
+| **6 Moor and bog** | Granite tor | Heather slope | Bog of hummocks and pools | Brown water held by peat | Birch, rowan; bog moss, cotton grass, sundew, heather |
+| **7 Limestone gorge** | Pavement split by deep shady cracks | Cave, cliffs | Blue pools | A pulsing spring; terraces that build themselves | Leaning elm, pine; hart's-tongue, herb robert, maidenhair |
+| **8 Mountain** | Bare peak and scree | Tarn, dwarf pine, cushion plants | Meadow, then larch and spruce-like wood | Falls from the tarn, a stream down the slope | Mountain pine, larch; gentian, saxifrage, edelweiss |
+| **9 Sandstone canyon** | Dry rim | Ledges | Shady floor with a pool | Water seeping out above a clay seam | Juniper, elm; hanging ferns, dry grasses |
+| **10 Hot springs** | Dark column cliff | Steaming terraces | Black sand | Warm water that steams by itself | Black pine, maple; moss, ferns |
+
+The dry stone garden stays, in the same style. There's a sheet of drawn sketches of all ten; they show layout, not how the game will look.
+
+**Where it comes from**
+- *Height sorts life.* On a shore, how long each level spends in air sets what lives there, in [clear bands](https://marinespecies.org/traits/wiki/Rocky_shore_habitat). Mountains do the same with cold ([belts by height](https://en.wikipedia.org/wiki/Altitudinal_zonation)). Both come from the light, damp and warmth each spot already has, plus a new one: time under water.
+- *Steppe.* Loess is porous and stands in [remarkably stable vertical walls, yet falls apart when wet](https://www.fao.org/4/y1899e/y1899e11.htm). Black earth lies over it, with old burrows filled in as dark patches.
+- *Bog.* At a [raised bog in Wales](https://pure.royalholloway.ac.uk/files/25883909/Baird_Milner_et_al_Journal_of_Ecology_Postprint.pdf), water moves through peat anywhere between as fast as through coarse sand and as slowly as through silt, changing more than tenfold within 1 to 5 m. Dry peat there weighed under 100 kg a cubic metre. Hummocks stand 5 to 60 cm above the hollows.
+- *Limestone.* The floors of deep cracks have [light, damp and warmth close to a wood's](https://www.burrengeopark.ie/wp-content/uploads/2014/08/Some_MicroHabitats_of_the_Burren_Their_MicroEnviro.pdf), so woodland ferns live in open rock.
+- *Terraces.* At Plitvice, tufa grows on mossy falls [about 5.6 to 13.5 mm a year](https://np-plitvicka-jezera.hr/en/natural-and-cultural-heritage/natural-heritage/tufa/) and dams its own lakes.
+- *Scale.* Chinese landscape painting has [three distances](https://en.wikipedia.org/wiki/Guo_Xi): looking up at a peak, through layers, and out over a plain. Each biome leads with one. Small trees on high ledges make a cliff look taller (my own inference).
+
+### New materials (draft)
+
+| Material | What it does that's new | Numbers |
+|---|---|---|
+| **Clay** | Holds water up: pond beds, spring lines. Slippery wet, hard dry | Water passes at .2 cm an hour¹ |
+| **Loess** | Stands in cliffs dry, slumps when soaked | Silt loam: .45 cm an hour¹ |
+| **Black earth** | Rich; plants grow best in it | Loam: 1 cm an hour¹, estimate for the rest |
+| **Peat** | Light and spongy, swells, browns the water | .36 to 360 cm an hour, under 100 kg/m³ dry² |
+| **Pebbles** | Round, so they roll, clack and heap low | Estimate |
+| **Chalk** | Soft, drinks water, marks what it rubs; flints inside | Estimate |
+| **Limestone** | Breaks in blocks along its joints; cracks and caves | Estimate |
+| **Sandstone** | Crumbles back to sand; water seeps through | Estimate |
+| **Granite** | Hard, speckled, wears into round boulders | Estimate |
+| **Slate** | Splits into thin plates that slide as scree | Estimate |
+| **Basalt** | Columns; black sand from it | Estimate |
+| **Tufa** | Grows where limy water splashes on moss | 5.6 to 13.5 mm a year, sped up |
+| **Bog moss** | Living sponge that builds hummocks | Estimate |
+| **Salt water** | Salt carried in water like silt; keeps most land plants away | Sea water is about 3.5% salt |
+
+¹ [Table after Carsel and Parrish, 1988](https://vom.readthedocs.io/en/latest/soildata.html). ² The Welsh bog above. The estimates get looked up before each one is built.
+
+Clay, black earth, peat, pebbles, and blocks of each rock can also be picked up from the bar.
+
+### New trees and plants (draft)
+
+- **Trees**, all used for bonsai: beech, hornbeam, larch, silver birch, alder, mountain pine, hawthorn, rowan. Each needs its own growth values, leaf, flower, fruit and bark. They come with the biome that needs them.
+- **Plants**, about 25: those named in the table. They join the one wild seed, so what comes up still depends on the spot.
+
+### Moving water (draft)
+
+- **Springs and falls** at any height: threads, curtains, steps. The stream garden's spring already does this.
+- **Tide** on the shore, about two a game day, filling pools at different heights, with small waves.
+- **Seeps:** water sinks through sand or sandstone, meets clay and comes out along the cliff.
+- **Terraces** that grow where water splashes, and so slowly move the falls.
+- **A pulsing spring:** a hidden chamber fills, spills over a bend and empties. Real ones run [every 10 minutes to every 8 hours](https://doi.org/10.4311/2020ES0119), and only if water arrives neither too slowly nor too fast. *Tried:* the game's water flows over a bend but doesn't pull itself through, as it has no suction. The level stopped at the bend's lip, so this needs an addition to the water first.
+- **Tipping bamboo** ([shishi-odoshi](https://en.wikipedia.org/wiki/Shishi-odoshi)) and a small water wheel, both turned only by the weight of water.
+
+### Animals (a draft of the system, not of the animals)
+
+A [2025 count](https://montana.edu/alindsey/Harvey%20etal%202025%20PNAS.pdf) found 608 kinds of animal known to shape land and rivers. So animals here change the garden, by the same rules as everything else.
+
+- **An animal is one data entry:** its body (speck, walker, burrower, swimmer, flyer, or one that stays put), what it senses, eats and needs, where it lives, and how it moves.
+- **It acts only through a few shared actions,** all of which go through the gatekeeper for matter: take a pixel and put it down, eat part of a plant, carry a seed or pollen, push on air or water, put weight on something. No animal gets private rules.
+- **It senses the real world:** light, damp, warmth, sound of splashes, and scent trails left on the grid.
+- **Numbers follow food and homes.** Too few and more arrive from outside; too many and they go hungry. They can never strip a garden bare.
+- **Land provides homes:** cliff holes, cracks, pools, hollow logs, soft soil. The world generator lists them.
+- **Bees and birds move into it first,** which shows whether the system fits.
+
+| Animal | What it changes | Biome |
+|---|---|---|
+| Worms | Mix soil and bury stones, [.21 to .96 cm a year](https://knowledge.lancashire.ac.uk/id/eprint/11790/1/Butt%20et%20al%20DARWIN%20FLINTS%20Revised%20Text%20for%20CLoK.pdf) in one field study | Any soil |
+| Ants | Dig nests, carry seeds, follow [scent trails](https://arxiv.org/pdf/1508.06816.pdf) | Downs, steppe, forest |
+| Butterflies, dragonflies | Pollinate; hunt over water | Meadow, downs, bog |
+| Snails, limpets, crabs | Graze moss and weed, turn pebbles | Pools, gorge |
+| Small fish, frogs | Ripples, eat weed and insects | Ponds, tarn |
+| Moles, marmots | Burrows and mounds, new bare soil for seeds | Meadow, steppe |
+| Sand martins, dipper | Nest in cliffs, fish the stream | Steppe, ravine |
+
 ### What it may cost
 
 Life changes slowly, so each plant can take its turn every second or so, and the work is spread evenly over the steps. The target is **1 ms a step** for all of it, with room for about 600 plants besides grass. Plants that aren't moving cost nothing to hold up.
 
 ## Extendible by design
 
-Everything new should be an added file, not an edit to existing code. Five places to plug in:
+Everything new should be an added file, not an edit to existing code. Seven places to plug in:
 
 | To add | You write | Example later additions |
 |---|---|---|
 | **A material** | One entry of properties: density, friction, stickiness, thickness, strength, heat, what it melts or burns into | Clay, snow, metal, honey, acid |
 | **A slow process** | A small file: what it reads, how often it runs, which transfers it requests | Lichen, worms, seasons |
 | **A tool** | A small file: what the hand does while pressed | Watering can, shears, wind chime |
-| **A living thing** | A growth recipe built from the same joints and grains | Vines, bees, koi, worms |
+| **A plant** | A growth recipe built from the same joints and grains | Vines, heather, kelp |
+| **An animal** | One entry: body, senses, needs, home, and which shared actions it uses | Worms, ants, fish, crabs |
+| **A biome** | One entry: layers, shape, water, climate, seeds, homes | Dunes, bamboo grove |
 | **A look or sound** | A layer that reads the world's state | Heat haze, night, rain sounds |
 
 And beside Zen, **a new game** is a new folder that uses the shared shell.
@@ -820,6 +909,21 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] It starts as bare land and real seeds, and grows and ages while you watch
 - [x] A stream with a spring and an outlet, which backs up if it's dammed
 - [ ] Deeper caves to look into, with their own damp and shade plants
+
+**6g. Biomes** *(draft: you choose which come first)*
+- [x] Research, and sketches of ten biomes
+- [ ] Approved by you: biomes, materials, trees and plants, moving water
+- [ ] Many soils, rocks and waters allowed, where the code now assumes one of each
+- [ ] The first biomes, using the full height of the window
+- [ ] The materials, trees and plants they need
+- [ ] Moving water: seeps, tide, terraces, tipping bamboo, water wheel
+- [ ] Suction in the water, then the pulsing spring
+- [ ] The rest of the biomes
+
+**6h. Animals** *(draft)*
+- [ ] The shared system, with bees and birds moved into it
+- [ ] Homes marked out by the world generator
+- [ ] Worms first, then two or three for each biome
 
 **Throughout**
 - [ ] Pace: still, slow, faster
