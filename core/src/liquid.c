@@ -27,18 +27,19 @@ static void where(void) {
 }
 #define GRID for (int j = J0; j <= J1; j++) for (int c = j * GW + I0; c <= j * GW + I1; c++)
 
-void liquid_clear(void) { d.n = 0; memset(press, 0, sizeof press); memset(liq_u, 0, sizeof liq_u); memset(liq_v, 0, sizeof liq_v); memset(liq_fill, 0, sizeof liq_fill); memset(liq_fx, 0, sizeof liq_fx); memset(liq_fy, 0, sizeof liq_fy); }
+int liquid_ticks; // steps since the world was made
+void liquid_clear(void) { liquid_ticks = 0; d.n = 0; memset(press, 0, sizeof press); memset(liq_u, 0, sizeof liq_u); memset(liq_v, 0, sizeof liq_v); memset(liq_fill, 0, sizeof liq_fill); memset(liq_fx, 0, sizeof liq_fx); memset(liq_fy, 0, sizeof liq_fy); }
 int drop_new(float x, float y, int m) {
     if (d.n >= MAX_DROPS) return -1;
     int i = d.n++;
-    d.x[i] = x; d.y[i] = y; d.vx[i] = d.vy[i] = 0; d.mass[i] = 1; d.temp[i] = 15; d.silt[i] = d.spare[i] = 0; d.mat[i] = m; d.fl[i] = 0;
+    d.x[i] = x; d.y[i] = y; d.vx[i] = d.vy[i] = 0; d.mass[i] = 1; d.temp[i] = 15; d.silt[i] = d.spare[i] = d.tone[i] = d.under[i] = d.bed[i] = 0; d.mat[i] = m; d.fl[i] = 0;
     return i;
 }
 int drop_add(float x, float y, int m) { int i = drop_new(x, y, m); if (i >= 0) poured[m]++; return i; }
 void drop_remove(int i) { removed[d.mat[i]] += d.mass[i]; removed[soil] += d.silt[i]; drop_drop(i); }
 void drop_drop(int i) {
     int e = --d.n;
-    d.x[i] = d.x[e]; d.y[i] = d.y[e]; d.vx[i] = d.vx[e]; d.vy[i] = d.vy[e]; d.mass[i] = d.mass[e]; d.temp[i] = d.temp[e]; d.spare[i] = d.spare[e]; d.silt[i] = d.silt[e]; d.mat[i] = d.mat[e]; d.fl[i] = d.fl[e];
+    d.x[i] = d.x[e]; d.y[i] = d.y[e]; d.vx[i] = d.vx[e]; d.vy[i] = d.vy[e]; d.mass[i] = d.mass[e]; d.temp[i] = d.temp[e]; d.spare[i] = d.spare[e]; d.silt[i] = d.silt[e]; d.tone[i] = d.tone[e]; d.under[i] = d.under[e]; d.bed[i] = d.bed[e]; d.mat[i] = d.mat[e]; d.fl[i] = d.fl[e];
 }
 static inline float lerp4(const float* f, float gx, float gy) {
     gx = clampf(gx, 0, GW - 1.001f); gy = clampf(gy, 0, GH - 1.001f);
@@ -336,6 +337,7 @@ static void spread(void) {
 }
 
 void liquid_step(void) {
+    liquid_ticks++;
     if (!d.n) { at_[1] = -1; memset(press, 0, sizeof press); memset(liq_fill, 0, sizeof liq_fill); memset(cnt, 0, sizeof cnt); return; }
     advect();
     where();

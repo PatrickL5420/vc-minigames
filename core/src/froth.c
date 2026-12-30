@@ -7,7 +7,7 @@ enum { MOST = 2400, NONE_ = 0xffff };
 #define METRES (GRAVITY / 9.8f) // px in a metre, going by how fast things fall
 #define RISE (.35f * METRES)
 #define ONSET (1.f * METRES)
-static struct { float x, y, vx, vy, air, film, dirt; int sunk, top, near; } f_[MOST]; static int n_, age_; static uint32_t luck = 5;
+static struct { float x, y, vx, vy, air, film, dirt, sinks; int sunk, top, near, held; } f_[MOST]; static int n_, age_; static uint32_t luck = 5;
 static uint16_t head_[CELLS], next_[MOST]; static uint8_t map_[CELLS * 4], used_[H]; static float amount_[CELLS], wetness_[CELLS], under_[CELLS], deep_[CELLS];
 float froth_gas[GN]; // air in the water, px in each cell of the flow
 static float dice(void) { luck ^= luck << 13; luck ^= luck >> 17; luck ^= luck << 5; return (luck >> 8) * (1 / 16777216.f); }
@@ -17,10 +17,11 @@ static float size_(int k) { return .564f * sqrtf(f_[k].air + f_[k].film); } // i
 static int shut(float x, float y) { const int cx = floorf(x), cy = floorf(y); if (!in_world(cx, cy)) return 1; const int c = cy * W + cx; return solid_at(cx, cy) || (body_at[c] && !limb_at(c)); }
 
 /** Water from a bubble's skin goes back to the drops beside it. */
-static void back(float x, float y, float m) {
+static void back(int k_, float m) {
+    const float x = f_[k_].x, y = f_[k_].y;
     if (m <= 0) return; int near_[24]; const int n = drops_near(x, y + 1, 3, near_, 24);
     for (int q = 0; q < n && m > 0; q++) { const int k = near_[q]; if ((d.fl[k] & G_HELD) || d.mat[k] != water || d.mass[k] >= 1.2f) continue; const float t = fminf(m, 1.2f - d.mass[k]); d.mass[k] += t; m -= t; }
-    if (m > 0) { const int e = drop_new(x, y, water); if (e >= 0) d.mass[e] = m; else vapour += m; }
+    if (m > 0) { const int e = drop_new(x, y, water); if (e >= 0) { d.mass[e] = m; d.vx[e] = f_[k_].vx; d.vy[e] = f_[k_].vy; } else vapour += m; }
 }
 static void lose(int k) { f_[k] = f_[--n_]; }
 
@@ -35,7 +36,7 @@ static void gulp(void) {
         const int c = clampi(d.y[k] / HC, 0, GH - 1) * GW + clampi(d.x[k] / HC, 0, GW - 1);
         if (n_ >= MOST || froth_gas[c] > 1.f || dice() > share * .5f) continue;
         const float air = d.mass[k] * (.6f + .9f * dice()), film = fminf(air * .5f, d.mass[k] * .6f); d.mass[k] -= film;
-        f_[n_].x = d.x[k]; f_[n_].y = d.y[k]; f_[n_].vx = d.vx[k] * .5f; f_[n_].vy = d.vy[k] * .5f; f_[n_].air = air; f_[n_].film = film; f_[n_].dirt = d.silt[k]; f_[n_].sunk = 1; f_[n_++].top = 0;
+        f_[n_].x = d.x[k]; f_[n_].y = d.y[k]; f_[n_].vx = d.vx[k] * .5f; f_[n_].vy = d.vy[k] * .5f; f_[n_].air = air; f_[n_].film = film; f_[n_].dirt = d.silt[k]; f_[n_].sunk = 1; f_[n_].held = 0; f_[n_].sinks = 0; f_[n_++].top = 0;
     }
 }
 void froth_step(void) {
@@ -45,15 +46,22 @@ void froth_step(void) {
     if (!n_) return;
 #define AT(k) (clampi((int)f_[k].y, 0, H - 1) * W + clampi((int)f_[k].x, 0, W - 1))
     for (int k = 0; k < n_; k++) {
-        float w = liquid_full(f_[k].x, f_[k].y), u, v, full; const float over = fminf(liquid_full(f_[k].x, f_[k].y - 5), liquid_full(f_[k].x, f_[k].y - 9)); if (over > .6f && w < 1) w = 1; f_[k].sunk = w > .55f; // with water over it, it's under water, however much air is about
+        float w = liquid_full(f_[k].x, f_[k].y), u, v, full; const float over = fminf(liquid_full(f_[k].x, f_[k].y - 5), liquid_full(f_[k].x, f_[k].y - 9)); if (over > .6f && w < 1 && liquid_held(f_[k].x, f_[k].y - 5) > 0) w = 1; f_[k].sunk = w > .55f; // with water over it, it's under water, however much air is about
         if (w > .3f) { // carried by the water, and rising through it
             liquid_sample(f_[k].x, f_[k].y, &u, &v, &full); const float q = .25f; f_[k].vx += (u - f_[k].vx) * q; f_[k].vy += (v - RISE * clampf((w - .42f) * 6, -1, 2.2f) - f_[k].vy) * q;
-        } else { // it weighs next to nothing: it sinks slowly onto what's below, and the wind takes it along a little
-            air_sample(f_[k].x, f_[k].y, &u, &v); liquid_sample(f_[k].x, f_[k].y + 2, &full, &v, &full); f_[k].vx += (u * .12f - f_[k].vx) * .06f; f_[k].vy += (RISE * (f_[k].near > 1 ? .35f + 1.5f * f_[k].film / f_[k].air : 2.2f) - f_[k].vy) * .12f;
+        } else if (f_[k].held > 30) { // nothing under it: it falls, and the air holds back what's small and dry (drag on a ball, Cd .45)
+            air_sample(f_[k].x, f_[k].y, &u, &v); const float du = u - f_[k].vx, dv = v - f_[k].vy, sp_ = sqrtf(du * du + dv * dv), q = 1 - 1 / (1 + 2.3e-4f / (f_[k].film / (f_[k].air + f_[k].film) * size_(k) + 1e-3f) * sp_ * DT);
+            f_[k].vx += du * q; f_[k].vy += dv * q + GRAVITY * DT;
+        } else { // in a heap it settles as the froth under it gives way, falls if what bears it falls, and the wind takes it along a little
+            air_sample(f_[k].x, f_[k].y, &u, &v); f_[k].vx += (u * .12f - f_[k].vx) * .06f; f_[k].vy += (RISE * (f_[k].near > 1 ? .35f + 1.5f * f_[k].film / f_[k].air : 2.2f) + f_[k].sinks - f_[k].vy) * (f_[k].sinks > 20 ? .5f : .12f);
         }
         const float sp = fabsf(f_[k].vx) + fabsf(f_[k].vy); const int steps = 1 + (int)(sp * DT);
         for (int s = 0; s < steps; s++) { const float x = f_[k].x + f_[k].vx * DT / steps, y = f_[k].y + f_[k].vy * DT / steps; if (!shut(x, f_[k].y)) f_[k].x = x; else f_[k].vx = 0; if (!shut(f_[k].x, y)) f_[k].y = y; else f_[k].vy = 0; }
         f_[k].top = 1; f_[k].near = 0;
+        // What bears it: water, the ground, or froth that is itself borne, counted in bubbles from there.
+        const int stands = shut(f_[k].x, f_[k].y + 1.2f); f_[k].held = w > .1f || liquid_full(f_[k].x, f_[k].y + 2) > .3f || stands ? 0 : f_[k].held < 90 ? f_[k].held + 6 : 90; // (with nothing there any more, it's falling within a tenth of a second)
+        if (stands) f_[k].sinks = 0; else if (!f_[k].held) { liquid_sample(f_[k].x, f_[k].y + 2, &u, &v, &full); f_[k].sinks = v > 0 ? v : 0; }
+        if (stands && w < .1f) for (int s = -1; s < 2; s += 2) if (!shut(f_[k].x + s, f_[k].y) && !shut(f_[k].x + s, f_[k].y + 1.5f)) { f_[k].x += s * .5f; break; } // and off a slope it slides
     }
     static uint16_t dry_[MOST]; int nd = 0, was[MOST]; for (int k = 0; k < n_; k++) if (!f_[k].sunk) { const int c = was[nd] = AT(k); next_[k] = head_[c]; head_[c] = k; dry_[nd++] = k; }
     // They keep each other at arm's length, and so heap up. Under water there's room for all.
@@ -62,7 +70,7 @@ void froth_step(void) {
         for (int y = clampi(cy - 2, 0, H - 1); y <= clampi(cy + 2, 0, H - 1); y++) for (int x = clampi(cx - 2, 0, W - 1); x <= clampi(cx + 2, 0, W - 1); x++) for (int o = head_[y * W + x]; o != NONE_; o = next_[o]) {
             if (o <= k) continue; float dx = f_[o].x - f_[k].x, dy = f_[o].y - f_[k].y; const float far = r + size_(o), d2 = dx * dx + dy * dy; if (d2 > far * far * 2.6f) continue;
             if (fabsf(dx) < far) f_[dy > 0 ? o : k].top = 0; // something lies on it
-            f_[k].near++; f_[o].near++;
+            f_[k].near++; f_[o].near++; if (fabsf(dy) > far * .2f) { const int a = dy > 0 ? k : o, e = dy > 0 ? o : k; if (f_[a].held > f_[e].held + 1) { f_[a].held = f_[e].held + 1; f_[a].sinks = f_[e].sinks; } }
             if (d2 >= far * far) { const float pull = DT * 5; f_[k].vx += dx * pull; f_[o].vx -= dx * pull; f_[k].vy += dy * pull; f_[o].vy -= dy * pull; continue; } // floating bubbles draw each other in
             if (d2 < 1e-5f) { dx = .01f * ((k & 1) * 2 - 1); dy = -.01f; } const float l = sqrtf(dx * dx + dy * dy), push = (far - l) / l * .22f;
             const float ax = f_[k].x - dx * push, ay = f_[k].y - dy * push, bx = f_[o].x + dx * push, by = f_[o].y + dy * push;
@@ -76,11 +84,11 @@ void froth_step(void) {
     for (int k = n_ - 1; k >= 0; k--) {
         if (f_[k].air <= 0) { lose(k); continue; } if (f_[k].sunk) continue;
         // The water in it runs down and out; once it's thin it bursts, those on top first.
-        const float runs = (f_[k].film - .053f * f_[k].air) * DT * .5f; if (runs > 0 && dice() < .2f) { f_[k].film -= runs * 5; back(f_[k].x, f_[k].y, runs * 5); }
+        const float runs = (f_[k].film - .053f * f_[k].air) * DT * .5f; if (runs > 0 && dice() < .2f) { f_[k].film -= runs * 5; back(k, runs * 5); }
         // Alone in the air, or on a film too thin to feed it, it doesn't last.
-        if (shut(f_[k].x, f_[k].y - 1.3f) && dice() < 1.5f * DT) { back(f_[k].x, f_[k].y, f_[k].film); lose(k); continue; } // caught under something
-        if (f_[k].top && liquid_full(f_[k].x, f_[k].y + 2.5f) < .5f && dice() < 2.5f * DT) { back(f_[k].x, f_[k].y, f_[k].film); lose(k); continue; }
-        const float thin = f_[k].near < 2 ? 1 : clampf(1.5f - f_[k].film / f_[k].air * 5, 0, 1); if (dice() < DT * thin * (f_[k].near < 2 ? 1.2f : f_[k].top ? .28f : .06f) / (1 + 14 * f_[k].dirt)) { back(f_[k].x, f_[k].y, f_[k].film); lose(k); }
+        if (shut(f_[k].x, f_[k].y - 1.3f) && dice() < 1.5f * DT) { back(k, f_[k].film); lose(k); continue; } // caught under something
+        if (f_[k].top && liquid_full(f_[k].x, f_[k].y + 2.5f) < .5f && dice() < 2.5f * DT) { back(k, f_[k].film); lose(k); continue; }
+        const float thin = f_[k].near < 2 ? 1 : clampf(1.5f - f_[k].film / f_[k].air * 5, 0, 1); if (dice() < DT * thin * (f_[k].near < 2 ? 1.2f : f_[k].top ? .28f : .06f) / (1 + 14 * f_[k].dirt)) { back(k, f_[k].film); lose(k); }
     }
 }
 
@@ -107,5 +115,7 @@ EXPORT int froth_draw(void) {
     }
     return 1;
 }
-/** For tests: how many bubbles, how much air they hold, and how much water. */
-EXPORT float froth_get(int k) { float a = 0; for (int i = 0; i < n_; i++) a += k == 1 ? f_[i].air : f_[i].film; return k ? a : n_; }
+/** For tests: how many bubbles, how much air they hold, and how much water; how many are falling, and how fast; how many hang slowly over nothing. */
+EXPORT float froth_get(int k) { float a = 0;
+    if (k == 5) { froth_draw(); for (int i = 0; i < n_; i++) { int clear = fabsf(f_[i].vy) < 40 && !f_[i].sunk; for (int j = 3; clear && j < 12; j++) clear = !shut(f_[i].x, f_[i].y + j) && liquid_full(f_[i].x, f_[i].y + j) < .1f && !map_[(clampi((int)f_[i].y + j, 0, H - 1) * W + clampi((int)f_[i].x, 0, W - 1)) * 4]; a += clear; } return a; }
+    if (k > 2) { int n = 0; for (int i = 0; i < n_; i++) if (f_[i].held > 30 && !f_[i].sunk) { n++; a += f_[i].vy; } return k == 3 ? n : n ? a / n : 0; } for (int i = 0; i < n_; i++) a += k == 1 ? f_[i].air : f_[i].film; return k ? a : n_; }

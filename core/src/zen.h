@@ -94,6 +94,7 @@ typedef struct {
     int n;
     float x[MAX_DROPS], y[MAX_DROPS], vx[MAX_DROPS], vy[MAX_DROPS], mass[MAX_DROPS], temp[MAX_DROPS], spare[MAX_DROPS];
     float silt[MAX_DROPS]; // fine soil carried in it, px
+    float tone[MAX_DROPS], under[MAX_DROPS], bed[MAX_DROPS]; // for drawing: how much of a pool's colour it shows, 0 to 1, and how deep it lies, px. They follow slowly, and go where the water goes
     uint8_t mat[MAX_DROPS], fl[MAX_DROPS];
 } Drops;
 extern Drops d;
@@ -107,7 +108,7 @@ void drop_remove(int i);
 void liquid_step(void);
 float liquid_touch(float x, float y);
 void liquid_clear(void);
-float liquid_full(float x, float y); float liquid_held(float x, float y);
+extern int liquid_ticks; float liquid_full(float x, float y); float liquid_held(float x, float y);
 
 // froth.c
 extern float froth_gas[GN]; void froth_clear(void); void froth_step(void); double froth_water(void);

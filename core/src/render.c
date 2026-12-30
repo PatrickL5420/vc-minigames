@@ -112,6 +112,29 @@ static void reach(void) {
     }
 #undef ROWS
 }
+
+/** A pool's colour comes from how far light goes through it, so a little water in the air has none. Each drop keeps its own, which follows where it is
+ * over about a second: lifted water clears as you hold it, and poured water takes on the pool's colour as it mixes in. */
+static uint8_t tone_[GN * 4];
+EXPORT uint8_t* tone_ptr(void) { return tone_; }
+static float bend(float a, float e, float x) { x = clampf((x - a) / (e - a), 0, 1); return x * x * (3 - 2 * x); }
+static void tones(void) {
+    static float sum[GN][4]; static int last, had; const int new_ = liquid_ticks < 120 || liquid_ticks - last > 60; const float t = clampf((liquid_ticks - last) * DT, 0, .5f); last = liquid_ticks;
+    if (!d.n && !had) return; had = d.n > 0; memset(sum, 0, sizeof sum); memset(tone_, 0, sizeof tone_);
+    const float in = new_ ? 1 : 1 - expf(-t / .9f), deep = new_ ? 1 : 1 - expf(-t / .5f), slow = 1 - expf(-t / 1.2f), fast = 1 - expf(-t / .4f);
+    for (int k = 0; k < d.n; k++) {
+        const int x = clampi((int)d.x[k], 0, W - 1), y = clampi((int)d.y[k], 0, H - 1); int c = y * W + x; if (!path[c * 4 + 2] && y < H - 1) c += W;
+        const float under = path[c * 4] * .5f, bed = path[c * 4 + 1] * .5f, wide = path[c * 4 + 2] * .25f; float is = 0;
+        if (wide > 0 && bed < 95) { // resting on something
+            const float sp = fabsf(d.vx[k]) + fabsf(d.vy[k]), pool = bend(10, 40, wide), still = 1 - bend(6, 30, sp); is = (pool > still ? pool : still) * bend(1, 4, under + bed);
+            const float e = d.tone[k] < .02f ? 1 : deep; d.under[k] += (under - d.under[k]) * e; d.bed[k] += (bed - d.bed[k]) * e;
+        }
+        d.tone[k] += (is - d.tone[k]) * (is > d.tone[k] ? in : new_ ? 1 : fast + (slow - fast) * bend(6, 24, wide)); // thin water clears sooner
+        const float gx = clampf(d.x[k] / HC - .5f, 0, GW - 1.01f), gy = clampf(d.y[k] / HC - .5f, 0, GH - 1.01f); const int i = gx, j = gy; const float a = gx - i, b_ = gy - j, m = d.mass[k] + 1e-4f;
+        for (int q = 0; q < 4; q++) { const float w = m * (q & 1 ? a : 1 - a) * (q & 2 ? b_ : 1 - b_); float* s = sum[(j + (q >> 1)) * GW + i + (q & 1)]; s[0] += w * d.under[k]; s[1] += w * d.bed[k]; s[2] += w * d.tone[k]; s[3] += w; }
+    }
+    for (int c = 0; c < GN; c++) if (sum[c][3] > 0) { const float n = 1 / sum[c][3]; tone_[c * 4] = fminf(sum[c][0] * n * 2 + .5f, 255); tone_[c * 4 + 1] = fminf(sum[c][1] * n * 2 + .5f, 255); tone_[c * 4 + 2] = sum[c][2] * n * 255 + .5f; tone_[c * 4 + 3] = 255; }
+}
 EXPORT void render(void) {
     memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     turn_++;
@@ -192,5 +215,5 @@ EXPORT void render(void) {
         float full = thick[c] > 0 ? clampf(silt[c] / thick[c] * 3, 0, 1) : 0; cloudy[c] += (full - cloudy[c]) * .15f;
         liquid[c * 4 + 3] = clampf(img[c] ? damp[c] : cloudy[c], 0, 1) * 255;
     }
-    reach();
+    reach(); tones();
 }

@@ -17,7 +17,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D froth, path, image, liquid, lit, mist, clouds;
+uniform sampler2D tone, froth, path, image, liquid, lit, mist, clouds;
 uniform vec3 disc, sun;           // where the sun is, and the light of the sky; its colour and strength
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform vec4 tint;                // what's dissolved, how much it sends back, how bright, how much it mirrors
@@ -58,16 +58,17 @@ vec3 sky(vec2 p, float day, float low) {
 vec3 pool(vec2 p, vec2 d, vec3 back, vec3 shine, vec2 light, float grain, float day, float low) {
     vec4 way = texture(path, p / size); if (way.b == 0.) way = texture(path, (p + vec2(0, 1)) / size); // the topmost, half-full row goes with what's under it
     if (way.b == 0.) way = texture(path, (p + vec2(p.x < disc.x ? 1 : -1, 0)) / size);
-    way *= vec4(127.5, 127.5, 63.75, 1.); float down = way.r, bed = way.g, wide = smoothstep(10., 40., max(way.b, texture(path, (p + vec2(0, 3)) / size).b * 63.75)); // a ripple on a pool is part of the pool
-    wide = max(wide, 1. - smoothstep(.02, .12, d.y)); // and a still puddle lies in the ground
+    way *= vec4(127.5, 127.5, 63.75, 1.); float down = way.r;
+    // How much of a pool's colour the water shows, and how deep it lies, follow slowly, and are carried along with the water.
+    vec4 own = texture(tone, p / size); if (own.a < .02) own = texture(tone, (p + vec2(0, 2)) / size); own.rgb /= max(own.a, .02); float under = own.r * 127.5, wide = own.b, thin = 1. - wide;
     float cloudy = texture(liquid, p / size).a;
     // Per metre, for red, green and blue: taken in by pure water, by what's dissolved in it, and by soil; and sent back.
     vec3 gives = vec3(tint.y) + vec3(.0006, .0010, .0021) + cloudy * vec3(5., 3.6, 2.1), takes = PURE + tint.x * STAIN + cloudy * vec3(.8, 1.5, 3.4), all = takes + gives, dims = max(PURE + tint.x * STAIN + tint.y * .35 + cloudy * .2 - .09, 0.); // the light map has already taken the .09 all colours share
-    float through = mix(min(way.b, 8.) * .5, bed * 1.15 + 3., wide) * METRE;           // the pond is a bowl: the bank behind is nearer in the shallows
-    vec3 lit = pow(shine, vec3(2.2)), sunk = lit * exp(-dims * down * METRE), clear = exp(-all * through);
+    float through = mix(min(way.b, 8.) * .5, own.g * 127.5 * 1.15 + 3., wide) * METRE;           // the pond is a bowl: the bank behind is nearer in the shallows
+    vec3 lit = pow(shine, vec3(2.2)), sunk = lit * exp(-dims * under * METRE), clear = exp(-all * through);
     float speck = fract(sin(dot(floor(p), vec2(41.3, 17.7))) * 9371.3);
     // Behind it is the open garden, as behind everything here, with a hint of the far bank low down.
-    vec3 bank = mix(pow(back, vec3(2.2)) * mix(vec3(1), exp(-dims * down * METRE), wide * .8), pow(vec3(.59, .52, .41) * (.95 + .08 * speck), vec3(2.2)) * sunk, wide * .22);
+    vec3 bank = mix(pow(back, vec3(2.2)) * mix(vec3(1), exp(-dims * under * METRE), wide * .8), pow(vec3(.59, .52, .41) * (.95 + .08 * speck), vec3(2.2)) * sunk, wide * .22);
     vec3 body = bank * clear + mix(lit, sunk, wide) * mix(vec3(tint.z), vec3(.34), min(cloudy * 12., 1.)) * gives / all * (1. - clear);
     body = pow(body, vec3(1. / 2.2));
     // The surface: it mirrors the sky and what stands over it, most at the very top, where you see along it.
@@ -77,7 +78,7 @@ vec3 pool(vec2 p, vec2 d, vec3 back, vec3 shine, vec2 light, float grain, float 
     seen = mix(seen, vec3(.17, .125, .09) * shine, way.a); // the underside of what floats
     float mirror = (tint.w * exp(-down / (8. + 34. * tint.w)) * mix(.35, 1., still) + .30 * smoothstep(2.2, .6, down) * (1. - way.a)) * wide;
     body = mix(body, seen * mix(vec3(1), vec3(1.12), smoothstep(2., .6, down)), clamp(mirror, 0., .92));
-    float fast = smoothstep(.16, .8, d.y), thin = max(1. - wide * smoothstep(1., 4., down + bed), smoothstep(45., 90., bed)); // water in the air, or too thin to have a colour
+    float fast = smoothstep(.16, .8, d.y);
     vec2 tilt = vec2(rough(p + vec2(1, 0)) - rough(p - vec2(1, 0)), rough(p + vec2(0, 1)) - rough(p - vec2(0, 1))); vec2 to = normalize(vec2(disc.x - p.x, min(disc.y - p.y, -60.)));
     if (thin > 0.) {
         // A stream or a drop is a round lens of clear water. Straight through the middle you see what's behind it; towards the edge the light is bent
@@ -85,7 +86,7 @@ vec3 pool(vec2 p, vec2 d, vec3 back, vec3 shine, vec2 light, float grain, float 
         float b = min(length(tilt) * 1.9, .97), turn = 2. * (asin(b) - asin(b / 1.333)), rim = .02 + .98 * pow(1. - sqrt(1. - b * b), 5.); vec2 out_ = -tilt / max(length(tilt), 1e-4);
         vec2 seen_ = clamp(p - out_ * min(tan(turn), 2.5) * 190., vec2(1.), size - 1.);
         vec3 lens = back + sky(seen_, day, low) - sky(p, day, low); lens = mix(lens, sky(clamp(p + out_ * 120., vec2(1.), size - 1.), day, low) * 1.12, rim);
-        lens += (vec3(.022, .032, .034) + vec3(.15, .17, .17) * smoothstep(.55, .95, b) + sun * .9 * light.r * pow(max(dot(out_, to), 0.), 14.) * smoothstep(.4, .8, b)) * mix(.4, 1., day);
+        lens += (vec3(.022, .032, .034) + vec3(.15, .17, .17) * smoothstep(.55, .95, b) + sun * .9 * light.r * pow(max(dot(out_, to), 0.), 14.) * smoothstep(.4, .8, b) * (1. - .75 * smoothstep(8., 30., way.b))) * mix(.4, 1., day);
         body = mix(body, lens, thin);
     }
     // On a pool, the side of a wave that faces the sun catches it.
@@ -230,6 +231,8 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.uniform1i(at("path"), 9);
     texture(10, WIDTH, HEIGHT, gl.NEAREST);
     gl.uniform1i(at("froth"), 10);
+    texture(11, WIDTH / 2, HEIGHT / 2, gl.LINEAR); // how much of a pool's colour the water shows, and how deep it lies
+    gl.uniform1i(at("tone"), 11);
     gl.uniform4f(at("tint"), .06, .05, .6, .2);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.uniform1i(at("mist"), 4);
@@ -245,7 +248,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     const plain = gl.createVertexArray(), clouds = createClouds(gl, 3); // on units 3 to 8; 4 is the air as the core gives it
 
     return {
-        draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, froth: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);
             gl.bindVertexArray(plain);
@@ -255,6 +258,8 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.activeTexture(gl.TEXTURE1);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
             if (froth) { gl.activeTexture(gl.TEXTURE10); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, froth); }
+            gl.activeTexture(gl.TEXTURE11);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / 2, HEIGHT / 2, gl.RGBA, gl.UNSIGNED_BYTE, tone);
             gl.activeTexture(gl.TEXTURE9);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, path);
             gl.activeTexture(gl.TEXTURE2);

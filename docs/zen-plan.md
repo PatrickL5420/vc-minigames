@@ -492,7 +492,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Murky water lets less light through to the plants below
 - [ ] Texture: ripples, currents and surface patterns from the real flow
 - [x] Water in the air is a clear lens: you see through it, bent more towards its edge, with a thin rim and glints of sun and no shading
+- [x] Water carries its colour with it: lifted out of a pool it clears over about a second, and poured into one it takes the colour on as it mixes in
 - [x] Froth and bubbles made by churning, that drift, gather and pop
+- [x] Froth with nothing under it falls, and froth on falling water goes down with it
   - [x] Falling water drags air down with it; every bubble holds a skin of real water, so froth takes up three to five times the room of its water, or more as it drains
   - [x] Bubbles rise, swirl with the current, draw each other in, heap up, join and burst; soil makes them last
   - [x] White from light scattered inside it, further through big, dry bubbles than small, wet ones (Vera, Saint-Jalmes and Durian 2001)
