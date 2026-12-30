@@ -953,7 +953,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Tufa that grows where water splashes
 - [ ] Tipping bamboo and a small water wheel
 - [ ] Tide (with the rock pools)
-- [ ] The look of the five approved by you
+- [x] The five good enough for now (textures and lighting are reworked in step 7)
+- [ ] Less plain rock. Rock more than 20 px from anything else now fills 37% of the ravine, 29% of the gorge, 24% of the canyon, 21% of the hot springs and 17% of the meadow. Aim: under 10% in each. Ideas suggested, waiting for your choice:
+  - [ ] Lower the ground, so rock isn't filling the bottom of the window
+  - [ ] Broken cliffs: ledges, gullies and overhangs at many heights, each with soil and seeds
+  - [ ] Linked caves with a way in, light shafts, underground streams and their own life
+  - [ ] Cracks with soil and water in them, which roots follow and springs come out of
+  - [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
 - [ ] Suction in the water, then the pulsing spring
 - [ ] The rest of the biomes
 
@@ -969,6 +975,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 Dropped: erosion of the land, volcanoes and frost.
 
 ### 7. Look and sound
+
+**Everything gets reworked here:** all the textures and all the lighting, for every material, plant and garden. What's in the game now is good enough to build on, not the final look.
 
 **First, agree the look.** Nothing here is applied to the game until you've seen it and said yes.
 - [ ] Two or three different directions, each shown as a real screenshot of the same garden, for you to choose from or mix
