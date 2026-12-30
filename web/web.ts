@@ -3,6 +3,7 @@ import type { Stats } from "../plugin/minigames/games/zen";
 import { HEIGHT, WIDTH } from "../plugin/minigames/games/zen/worlds";
 import { isOpen, openWindow } from "../plugin/minigames/shell/window";
 
+const q = new URLSearchParams(location.search);
 const HEADER_AND_TOOLBAR = 100, line = document.getElementById("stats")!;
 type Sized = { zen: { size(n: number, fill?: boolean): void; }; };
 let game: Sized | undefined;
@@ -22,7 +23,7 @@ function fit() {
 }
 
 function open() {
-    game = openWindow(document.body, new URLSearchParams(location.search).has("stats") ? { onStats } : {})?.game as Sized | undefined;
+    game = openWindow(document.body, { ...(q.has("stats") ? { onStats } : {}), ...(q.has("world") ? { world: q.get("world")!, seed: +(q.get("seed") ?? 1) } : {}) })?.game as Sized | undefined;
     fit();
     // The window centres itself for its first size; put it in the middle of this one.
     const w = document.querySelector<HTMLElement>(".mgames-window")!, r = w.getBoundingClientRect();

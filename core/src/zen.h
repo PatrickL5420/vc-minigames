@@ -24,8 +24,10 @@ static const float DT = 1.f / 60;
 // Materials are numbered here and described by numbers sent from materials.ts.
 enum { MAX_MATS = 32 };
 enum { KIND_NONE, KIND_GRAIN, KIND_LIQUID, KIND_ROCK, KIND_BODY };
-enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_FLOW, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_AIR_ENTRY, P_EVEN, P_COUNT = 25 };
+enum { P_KIND, P_DENSITY, P_FRICTION, P_COHESION, P_DRAG, P_STRENGTH, P_BEND_HZ, P_R, P_G, P_B, P_VARY, P_BOUNCE, P_PORES, P_FLOW, P_SOFT, P_SILT, P_TOUGH, P_SPLITS, P_AIR, P_LIFE, P_DRY_R, P_DRY_G, P_DRY_B, P_AIR_ENTRY, P_EVEN, P_EARTH, P_FABRIC, P_COUNT };
 extern float mat[MAX_MATS][P_COUNT];
+/** Ground that anything can root in: how rich it is to begin with. */
+#define EARTH(m) (mat[m][P_EARTH] > 0)
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
@@ -37,7 +39,7 @@ float rndf(void); // 0..1
 extern double poured[MAX_MATS], removed[MAX_MATS];
 enum { LIFE_NONE, LIFE_WILD_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_PETAL, LIFE_MUSHROOM, LIFE_FROND }; // the parts plants need, by material
 extern int water, soil; // the material that soaks in, and the one that clouds water
-void world_clear(void);
+void world_clear(void); void render_walls(void);
 
 // ground: fixed rock, and grains at rest, both by pixel.
 extern uint8_t rock[CELLS];     // material of fixed rock, or 0
@@ -126,7 +128,8 @@ typedef struct { uint8_t px[LN][LN], r[LN][LN], d[LN][LN], fixed; } Lump; // fil
 extern uint8_t rock_r[CELLS], rock_d[CELLS];
 int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
 extern uint32_t rock_seed;
-int rock_tone(float x, float y, uint32_t seed, int stone);
+enum { FAB_ROCK, FAB_STONE, FAB_WOOD, FAB_BARK, FAB_LIME, FAB_SAND, FAB_SLATE, FAB_BASALT, FAB_TUFA }; // how things are put together inside. Wood that grew upright has its fibres upright
+int rock_tone(float x, float y, uint32_t seed, int fabric);
 int soil_tone(int x, int y, int deep);
 float clod(int x, int y);
 int lump_crack(Lump* l, int fabric, uint32_t seed, int hx, int hy, float x, float y, float nx, float ny, float energy, float tough, float splits);

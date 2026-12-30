@@ -16,6 +16,7 @@ const ICONS = {
     strip: "M10 17V8M10 11L6 7M10 9l4-4M6 7V4M6 7H3.500M14 5V2.500M14 5h2.500",
     days: "M10 6.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0-7M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100",
     weather: "M6 15.500a3.500 3.500 0 0 1-.3-7A4.500 4.500 0 0 1 14.300 8a3.800 3.800 0 0 1-.3 7.500H6",
+    fresh: "M10 17V9M10 11C10 8 7.500 6 4 6c0 3.500 2.500 5 6 5M10 9c0-3 2-5 6-5c0 3.500-2.500 5-6 5",
     remove: "M4 6h12M8 6V4h4v2M5.500 6l.8 10h7.400l.8-10"
 };
 const SIZES = { small: 7, medium: 13, large: 22 }, SMALLEST = 2, LARGEST = 60;
@@ -36,7 +37,9 @@ export function mountZen(stage: HTMLElement, toolbar: HTMLElement, header: HTMLE
     const apply = () => { const p = pours.find(p => p.name === using); zen.tool(p ? "pour" : using as Tool, p?.material.name ?? null, size, p?.upright); };
 
     const sizes = choice<string>("Size", [{ value: "small", text: "S", title: "Small. Scroll over the world for any size" }, { value: "medium", text: "M", title: "Medium. Scroll over the world for any size" }, { value: "large", text: "L", title: "Large. Scroll over the world for any size" }], "medium", v => { size = SIZES[v as keyof typeof SIZES]; apply(); });
-    header.append(sizes, el("span", { className: "mgames-divider" }), ...Object.entries(worlds).map(([id, w]) => el("button", { type: "button", className: "mgames-button", title: `Start a new world: ${w.name}`, onclick: () => zen.newWorld(id) }, `New ${w.name.toLowerCase()}`)));
+    const gardens = picker("New garden", [{ name: "New garden", options: Object.entries(worlds).map(([value, w]) => ({ value, text: w.name, icon: ICONS.fresh, title: `Start a new garden: ${w.name.toLowerCase()}` })) }], options.world ?? "meadow", id => zen.newWorld(id));
+    gardens.classList.add("mgames-down");
+    header.append(sizes, el("span", { className: "mgames-divider" }), gardens);
     const tools = picker("Tool or material", [
         { name: "Hand", options: [{ value: "hand", text: "Hand", icon: ICONS.hand }] },
         { name: "Tree tools", options: [
@@ -52,5 +55,5 @@ export function mountZen(stage: HTMLElement, toolbar: HTMLElement, header: HTMLE
     days.classList.add("mgames-end");
     toolbar.append(tools, days, weather);
     apply();
-    return { run: zen.run, calm: zen.calm, zen, destroy() { tools.close(); zen.destroy(); toolbar.replaceChildren(); header.replaceChildren(); stage.replaceChildren(); } };
+    return { run: zen.run, calm: zen.calm, zen, destroy() { tools.close(); gardens.close(); zen.destroy(); toolbar.replaceChildren(); header.replaceChildren(); stage.replaceChildren(); } };
 }

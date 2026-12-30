@@ -422,13 +422,16 @@ A new garden comes from a seed, and is composed, not random.
 
 - **It starts from seed.** Only the land is laid out: rock, soil, water, a few stones and a log. Seeds lie where they fell, and everything that grows does so while you watch. (For a while gardens opened already grown; that was dropped.)
 - **Composed.** One tree is meant to lead, with stones at its foot, about a third of the way across and never in the middle. The land rises behind it to one side, something smaller answers it from the other, and there's open water, sand or meadow between. Stones come in groups of different sizes, unevenly spaced. The open part matters as much as what's in it: a [study of Ryoan-ji](https://www.nature.com/articles/419359a) found that its empty space is itself laid out, in line with where you view it from. (Read as a summary only. The proportions here are choices made by eye, not taken from it.)
-- **Three gardens and an empty plot,** for now. *(To be replaced by the biomes below.)* *Valley:* a crag with a hollow under it, a pond, a beach and a meadow. *Stream:* a spring under a high bank, falling from pool to pool. *Dry garden:* sand, stones on low islands, a mound. Each can face either way.
-- **The stream is real water.** It rises from a cleft and drains away down another, as streams do on limestone, and only its weight moves it. Dam it and it backs up, and once its mouth is under water no more comes.
+- **Six gardens and an empty plot,** for now: pond and water meadow, forest ravine, limestone gorge, sandstone canyon, hot springs and the dry stone garden. Each can face either way. They're chosen from a list in the bar.
+- **Springs are real water.** A stream rises from a cleft and drains away down another, as streams do on limestone, and only its weight moves it. Dam it and it backs up, and once its mouth is under water no more comes.
 - **It makes places as well as shapes:** sun and shade, dry and damp, shallow and deep, stone and rich earth, so every kind of plant has somewhere to be.
 
-### Biomes (a draft, waiting for approval)
+### Biomes
 
-Nothing in this section is built yet. The aim: many more kinds of land, each with its own rock, soil, water and plants, using nearly the full height of the window. Ground that is only filler, now about 40% of the view, gets replaced by caves, seams, burrows, springs and layers worth looking at.
+Of the ten drafted, you chose **2, 5, 7, 9 and 10** to start with. Their land, rock, soil and water are built; their own trees and plants come next, and until then the trees they need are stood in for by the ones the game has. The other five are still drafts. The aim: many more kinds of land, each with its own rock, soil, water and plants, using nearly the full height of the window. Ground that is only filler, now about 40% of the view, gets replaced by caves, seams, burrows, springs and layers worth looking at.
+
+- **Caves are hollows, not holes.** Behind them the rock goes on, darker the further a spot is from open sky.
+- **Trees need soil to start in,** so on sand each tree's seed lies in a shallow pocket of earth. Soil far above water starts at field capacity, the water it holds once it has drained (10 to 33 kPa of suction; 22 is used), instead of drier than real ground gets.
 
 A biome is **data**: rock and soil layers, the shape of the land, water, how warm and damp it is, which seeds lie there, and which homes it has for animals. Every one starts from seed.
 
@@ -455,7 +458,9 @@ The dry stone garden stays, in the same style. There's a sheet of drawn sketches
 - *Terraces.* At Plitvice, tufa grows on mossy falls [about 5.6 to 13.5 mm a year](https://np-plitvicka-jezera.hr/en/natural-and-cultural-heritage/natural-heritage/tufa/) and dams its own lakes.
 - *Scale.* Chinese landscape painting has [three distances](https://en.wikipedia.org/wiki/Guo_Xi): looking up at a peak, through layers, and out over a plain. Each biome leads with one. Small trees on high ledges make a cliff look taller (my own inference).
 
-### New materials (draft)
+### New materials
+
+Built: clay, black earth, pebbles, black sand, limestone, sandstone, slate, basalt and tufa. The rocks break along their own beds and joints, and loose blocks of them can be poured. The rest are drafts.
 
 | Material | What it does that's new | Numbers |
 |---|---|---|
@@ -912,11 +917,19 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 
 **6g. Biomes** *(draft: you choose which come first)*
 - [x] Research, and sketches of ten biomes
-- [ ] Approved by you: biomes, materials, trees and plants, moving water
-- [ ] Many soils, rocks and waters allowed, where the code now assumes one of each
-- [ ] The first biomes, using the full height of the window
-- [ ] The materials, trees and plants they need
-- [ ] Moving water: seeps, tide, terraces, tipping bamboo, water wheel
+- [x] First five chosen by you: 2, 5, 7, 9 and 10
+- [x] Many soils, rocks and springs allowed, where the code assumed one of each
+- [x] The land of the first five, using the full height of the window
+- [x] The materials they need: nine new ones, each rock breaking in its own way
+- [x] Caves drawn as hollows, and a list of gardens in the bar
+- [x] Seeps over clay, and pools that spill from terrace to terrace
+- [ ] Their trees: alder, silver birch, beech, hornbeam, larch
+- [ ] Their plants
+- [ ] Warm water that cools, and steam with the weather off
+- [ ] Tufa that grows where water splashes
+- [ ] Tipping bamboo and a small water wheel
+- [ ] Tide (with the rock pools)
+- [ ] The look of the five approved by you
 - [ ] Suction in the water, then the pulsing spring
 - [ ] The rest of the biomes
 

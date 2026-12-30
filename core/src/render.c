@@ -14,6 +14,8 @@ static inline uint32_t shade(int m, float k) {
     float r = clampf(mat[m][P_R] * k, 0, 255), gg = clampf(mat[m][P_G] * k, 0, 255), bb = clampf(mat[m][P_B] * k, 0, 255);
     return 0xff000000u | (uint32_t)bb << 16 | (uint32_t)gg << 8 | (uint32_t)r;
 }
+/** Rock and stone run from one colour to another through their beds. */
+static inline uint32_t tint(int m, int s, float k) { const float t = s / 255.f; float o[3]; for (int q = 0; q < 3; q++) o[q] = clampf((mat[m][P_DRY_R + q] + (mat[m][P_R + q] - mat[m][P_DRY_R + q]) * t) * k, 0, 255); return 0xff000000u | (uint32_t)o[2] << 16 | (uint32_t)o[1] << 8 | (uint32_t)o[0]; }
 static inline float vary(int m, int s) { return 1 + (s / 255.f - .5f) * mat[m][P_VARY]; }
 
 /** A crack is dark where the bond beside a pixel has gone. */
@@ -30,7 +32,7 @@ static inline uint32_t bleached(uint32_t c, int jin, float k) { return jin ? mix
 static inline uint32_t rgb_(float r, float gg, float bb) { return 0xff000000u | (uint32_t)clampf(bb, 0, 255) << 16 | (uint32_t)clampf(gg, 0, 255) << 8 | (uint32_t)clampf(r, 0, 255); }
 static inline uint32_t aged(uint32_t c, int m, int w, int lich, float k, int s) {
     if (w) {
-        if (m != timber) c = mix(c, rgb_(74 * k, 69 * k, 62 * k), w / 255.f * .62f);
+        if (m != timber) { const float g_ = (mat[m][P_R] + mat[m][P_G] + mat[m][P_B]) / 3, d_ = mat[m][P_FABRIC] > 0 ? .3f : 0; c = mix(c, rgb_((74 + (g_ - 74) * d_) * k, (69 + (g_ - 69) * d_) * k, (62 + (g_ - 66) * d_) * k), w / 255.f * (d_ > 0 ? .42f : .62f)); }
         else if (w < BARK_FLAKED) c = mix(c, rgb_(52, 38, 30), w / 79.f * .62f);
         else if (w < BARK_CALLUS) c = mix(c, rgb_(186 * k, 122 * k, 76 * k), (w - BARK_FLAKED + 1) / 20.f * .6f);
         else if (w < BARK_CUT) c = mix(c, rgb_(178 * k, 134 * k, 96 * k), (w - BARK_CALLUS + 1) / 50.f * .8f);
@@ -153,6 +155,26 @@ static void tones(void) {
     }
     for (int c = 0; c < GN; c++) if (sum[c][3] > 0) { const float n = 1 / sum[c][3]; tone_[c * 4] = fminf(sum[c][0] * n * 2 + .5f, 255); tone_[c * 4 + 1] = fminf(sum[c][1] * n * 2 + .5f, 255); tone_[c * 4 + 2] = sum[c][2] * n * 255 + .5f; tone_[c * 4 + 3] = 255; }
 }
+/* Caves are hollows, not holes: behind them the rock goes on. How dark it gets follows how far a spot is from open sky, going round the rock. */
+static uint32_t wall_[CELLS]; static uint8_t far_[CELLS]; static float shut[CELLS];
+void render_walls(void) {
+    int m = 0; for (int x = 0; x < W && !m; x++) m = rock[(H - 1) * W + x];
+    for (int c = 0; c < CELLS; c++) { wall_[c] = m ? tint(m, rock_tone(c % W, c / W, rock_seed, mat[m][P_FABRIC]), 1) & 0xffffff : 0; far_[c] = 0; shut[c] = -1; }
+}
+static inline int walled(int c) { return (rock[c] && !own_tree[c]) || resting[c]; }
+static void hollows(void) {
+    static int turn; static uint8_t t[CELLS]; const int part = turn++ % 12; // a piece of it each time
+    if (part == 0) for (int x = 0; x < W; x++) { int open_ = 1; for (int y = 0; y < H; y++) { const int c = y * W + x; if (open_ && walled(c)) open_ = 0; t[c] = open_ ? 0 : 255; } }
+#define NEAR(e) if (t[e] + 1 < v) v = t[e] + 1;
+    else if (part < 9) { if (part & 1) for (int y = 1; y < H; y++) for (int x = 1; x < W - 1; x++) { const int c = y * W + x; if (!t[c] || walled(c)) continue; int v = t[c]; NEAR(c - 1) NEAR(c - W) if (v < t[c]) t[c] = v; }
+        else for (int y = H - 2; y >= 0; y--) for (int x = W - 2; x > 0; x--) { const int c = y * W + x; if (!t[c] || walled(c)) continue; int v = t[c]; NEAR(c + 1) NEAR(c + W) if (v < t[c]) t[c] = v; } }
+    else if (part == 9) memcpy(far_, t, sizeof t);
+#undef NEAR
+    for (int c = 0; c < CELLS; c++) if (!(img[c] >> 31)) {
+        const float k = clampf((far_[c] - 2) / 40.f, 0, 1), to = k * (2 - k); if (shut[c] < 0) { if (turn > 12) shut[c] = to; } else shut[c] += (to - shut[c]) * .08f;
+        if (shut[c] > .01f) img[c] = wall_[c] | (uint32_t)(shut[c] * 110) << 24;
+    }
+}
 EXPORT void render(void) {
     memset(img, 0, sizeof img); memset(damp, 0, sizeof damp);
     turn_++;
@@ -168,7 +190,7 @@ EXPORT void render(void) {
         // Bark has no lit edge: a tree is the same to look at whether it's standing or in pieces.
         if (rock[c] != timber) k *= top == 2 ? 1.3f : top ? 1.12f : 1;
         k *= cracked(right, down, left, up);
-        key_[c] = key; *to = kept_[c] = muddy(mossed(aged(bleached(shade(rock[c], k), jin, k), rock[c], rock_worn[c], rock_lich[c], k, rock_shade[c]), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255);
+        key_[c] = key; *to = kept_[c] = muddy(mossed(aged(bleached(rock[c] == timber ? shade(timber, k) : tint(rock[c], rock_shade[c], k), jin, k), rock[c], rock_worn[c], rock_lich[c], k, rock_shade[c]), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255);
         if (own_tree[c] && root_wood(c) && y && resting[c - W] && g_head[c - W] >= 0 && !light_grain(g_head[c - W])) *to = kept_[c] = mix(*to, shade(soil, .86f), .72f); // under the ground a root hardly shows
     }
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
@@ -176,9 +198,9 @@ EXPORT void render(void) {
         const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
         const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(clampf(g.spare[i], 0, 2) * 60 + .5f) << 17 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27 ^ (uint32_t)(fminf(g.rich[i], 1.2f) * 40) * 2654435761u; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
         uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond || (m == tree_seed && g.shade[i] >> 12) ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, m == wild_seed ? g.shade[i] & 255 : g.shade[i]));
-        if (g.silt[i] > .05f && m != soil) col = mix(col, shade(soil, vary(soil, g.shade[i]) * 1.15f), fminf(g.silt[i], 1) * .55f); // a skin of settled silt
-        if (g.rich[i] > .2f && !light_grain(i)) col = mix(col, humus, clampf((g.rich[i] - .2f) * (m == soil ? .55f : .7f), 0, .55f)); // rich earth is dark
-        if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);
+        if (g.silt[i] > .05f && !EARTH(m)) col = mix(col, shade(soil, vary(soil, g.shade[i]) * 1.15f), fminf(g.silt[i], 1) * .55f); // a skin of settled silt
+        if (g.rich[i] > .2f && !light_grain(i)) col = mix(col, humus, clampf((g.rich[i] - .2f) * (EARTH(m) ? .55f : .7f), 0, .55f)); // rich earth is dark
+        if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (EARTH(m) && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && EARTH(m)) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);
         key_[c] = key; img[c] = kept_[c] = col;
     }
     // Solids: the pattern belongs to the piece and turns with it.
@@ -199,7 +221,7 @@ EXPORT void render(void) {
                 k = vary(o->mat, o->tone[v][u]) * (1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
             } else k *= 1 + .28f * clampf(up, -1, 1);
             k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
-            img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : shade(o->mat, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));
+            img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : wood ? shade(o->mat, k) : tint(o->mat, o->toned ? o->tone[v][u] : 128, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));
         }
     }
     // Leaves and grass, behind anything solid.
@@ -250,4 +272,5 @@ EXPORT void render(void) {
     }
     for (int c = 0; c < CELLS; c++) { if (!(c & 7) && !some8(rock + c) && !some8(resting + c) && !some8((const uint8_t*)(body_at + c)) && !some8((const uint8_t*)(body_at + c + 4))) { c += 7; continue; } if ((rock[c] && !own_tree[c]) || resting[c] || (body_at[c] && !limb_at(c))) liquid[c * 4 + 2] = 255; }
     reach(); if (turn_ & 1 || liquid_ticks < 120) tones(); // colours change over a second or so: every other picture will do
+    hollows();
 }

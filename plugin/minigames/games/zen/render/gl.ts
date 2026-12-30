@@ -128,6 +128,7 @@ void main() {
     // What falls on things: from the sun, from the sky, and enough from in front to see a cut through the ground by.
     vec3 shine = mix(vec3(.42, .45, .58), vec3(.74, .74, .75), day) + mix(vec3(.05, .06, .10), vec3(.06, .08, .11), day) * light.g + sun * .52 * light.r;
     vec4 s = texture(image, uv);
+    if (s.a > 0. && s.a < .5) back = mix(back, s.rgb * shine * .3, s.a * 2.3 * .93); // the back of a cave
     vec3 c = back;
     if (s.a > .5) {
         // Matter is never covered by the water beside it. It shows how damp it is itself, which

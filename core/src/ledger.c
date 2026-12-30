@@ -30,16 +30,16 @@ EXPORT void world_load(void) {
     for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
         int c = y * W + x, m = map[c], k = (int)mat[m][P_KIND];
         if (!m) continue;
-        if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rock_tone(x, y, rock_seed, 0); poured[m]++; ground_changed(x, y); }
+        if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rock_tone(x, y, rock_seed, mat[m][P_FABRIC]); poured[m]++; ground_changed(x, y); }
         else if (k == KIND_GRAIN) {
             int i = grain_add(x + .5f, y + .5f, m);
-            if (i >= 0 && m == soil) { g.shade[i] = soil_tone(x, y, y - top[x]); food_in -= g.rich[i]; g.rich[i] = .2f + .4f * expf(-(y - top[x]) / 13.f); food_in += g.rich[i]; } // rich on top, poor below
+            if (i >= 0 && EARTH(m)) g.shade[i] = soil_tone(x, y, m == soil ? y - top[x] : 99); if (i >= 0 && m == soil) { food_in -= g.rich[i]; g.rich[i] = .2f + .4f * expf(-(y - top[x]) / 13.f); food_in += g.rich[i]; } // rich on top, poor below
             // Ground that is well supported is already at rest; the rest finds its own slope.
             if (i >= 0 && filled(x - 1, y + 1) && filled(x, y + 1) && filled(x + 1, y + 1)) grain_rest(i);
         }
         else if (k == KIND_LIQUID) { level = y; drop_add(x + .5f + (rndf() - .5f) * .2f, y + .5f + (rndf() - .5f) * .2f, m); }
     }
-    soak_start(level);
+    render_walls(); soak_start(level);
 }
 
 /** How much of a material is in the world now, in px. */

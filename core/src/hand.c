@@ -98,7 +98,7 @@ static void tool_hand(void) {
 static void tool_pour(void) {
     if (!h.down) { if (grabbed >= 0) body_release(); return; }
     int k = (int)mat[h.mat][P_KIND]; float r = h.size * .55f;
-    if (k == KIND_BODY) {
+    if (k == KIND_BODY || k == KIND_ROCK) { // blocks of rock come loose
         if (mat[h.mat][P_BEND_HZ] > 0) { // wood arrives in your hand, one log per press
             if (!h.was) {
                 // On wood that's already there, it picks that up instead.
@@ -126,7 +126,6 @@ static void tool_pour(void) {
         if (solid_at(cx, cy) || body_at[cy * W + cx] || g_head[cy * W + cx] >= 0) continue;
         if (k == KIND_GRAIN) { int i = grain_add(x, y, h.mat); if (i >= 0) { g.vx[i] = clampf(h.vx * .4f, -150, 150) + (rndf() - .5f) * 8; g.vy[i] = 50 + clampf(h.vy * .4f, -120, 120); } }
         else if (k == KIND_LIQUID) { int i = drop_add(x, y, h.mat); if (i >= 0) { d.vx[i] = clampf(h.vx * .4f, -150, 150); d.vy[i] = 60 + clampf(h.vy * .4f, -120, 120); } }
-        else if (k == KIND_ROCK) { rock[cy * W + cx] = h.mat; rock_shade[cy * W + cx] = rnd() & 255; poured[h.mat]++; ground_changed(cx, cy); }
     }
 }
 

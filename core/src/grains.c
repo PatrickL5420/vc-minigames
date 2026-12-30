@@ -26,7 +26,7 @@ static inline float bond(int i) { float s = grain_full(i); return s <= .06f || s
 static inline float mud(int i) { return clampf((grain_full(i) - .7f) / .28f, 0, 1) * mat[g.mat[i]][P_SOFT]; }
 float grain_mud(int i) { return mud(i); }
 /** Damp ground comes away in lumps, and mud in blobs: how much a grain moves as one with its neighbours. */
-float grain_cling(int i) { int m = g.mat[i]; return mat[m][P_PORES] <= 0 || mat[m][P_LIFE] > 0 ? 0 : fmaxf(mud(i) * 1.1f, bond(i) * (m == soil ? .75f * clod(g.x[i], g.y[i]) : .1f * mat[m][P_COHESION])); }
+float grain_cling(int i) { int m = g.mat[i]; return mat[m][P_PORES] <= 0 || mat[m][P_LIFE] > 0 ? 0 : fmaxf(mud(i) * 1.1f, bond(i) * (EARTH(m) ? .75f * clod(g.x[i], g.y[i]) : .1f * mat[m][P_COHESION])); }
 static inline float friction(int i) { return mat[g.mat[i]][P_FRICTION] * (1 + bond(i) * (g.fl[i] & G_CHURNED ? .25f : 1)) * (1 - mud(i)); }
 /** Roots hold on to the ground they've grown through. */
 static inline int rooted(int i) { return root_at[g.cell[i]] != 0; }
@@ -55,7 +55,7 @@ static int slips(int i, int x, int y, int d) {
 /** Damp ground can stand as a small cliff, up to a height set by how well it holds together. */
 static int stands(int i, int x, int y, int d) {
     // Once it has been dug it's loose: most of what held it together is gone, and it slumps evenly.
-    const int dug = g.fl[i] & G_CHURNED; int tall = bond(i) * (dug ? .3f : g.mat[i] == soil ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i) + 2.4f * mud(i), n = 1;
+    const int dug = g.fl[i] & G_CHURNED; int tall = bond(i) * (dug ? .3f : EARTH(g.mat[i]) ? clod(x, y) : 1) * (4 + mat[g.mat[i]][P_COHESION] * .16f) + 9 * rooted(i) + 2.4f * mud(i), n = 1;
     if (tall < 2 || fabsf(g.vx[i]) > 20 || empty(x, y + 1)) return 0;
     // A thin sliver has nothing behind it to lean on.
     int thick = 1; while (thick < 8 && !empty(x - thick * d, y)) thick++;
@@ -76,7 +76,7 @@ int grain_new(float x, float y, int m) {
     return i;
 }
 double food_loose, food_in, food_out;
-int grain_add(float x, float y, int m) { int i = grain_new(x, y, m); if (i >= 0) { poured[m]++; if (m == soil) { g.rich[i] = .3f; food_in += .3f; } } return i; }
+int grain_add(float x, float y, int m) { int i = grain_new(x, y, m); if (i >= 0) { poured[m]++; if (EARTH(m)) food_in += g.rich[i] = mat[m][P_EARTH]; } return i; }
 
 void grain_rest(int i) {
     if (!(g.fl[i] & G_AWAKE)) return;
@@ -199,7 +199,7 @@ static float hit(int i, int x, int y, float v, int vertical) {
 }
 
 /** What's left of a speed once it has broken the material's hold on a grain. */
-static float break_away(int i, float speed) { float c = (mat[g.mat[i]][P_COHESION] + 50 * bond(i)) * (g.mat[i] == soil ? clod(g.x[i], g.y[i]) : 1) + 30 * mud(i) + 60 * rooted(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
+static float break_away(int i, float speed) { float c = (mat[g.mat[i]][P_COHESION] + 50 * bond(i)) * (EARTH(g.mat[i]) ? clod(g.x[i], g.y[i]) : 1) + 30 * mud(i) + 60 * rooted(i); return speed > c ? sqrtf(speed * speed - c * c) : 0; }
 
 /** A grain landing on other grains at speed v. Two round things meet at an angle that depends on
  * how far off centre they are, and on a bed of grains that's down to chance. Along the line
@@ -225,7 +225,7 @@ static inline int ground_at(int x, int y) { if (!in_world(x, y)) return 0; const
 /** Whether it's a small ledge, held out over a gap by the ground at one side. A ledge carries itself and no more,
  * and it isn't a bridge: ground with a gap under it comes down and fills it; roots only let it reach further. */
 static int overhang(int i, int x, int y) {
-    const int reach = clampi(bond(i) * (g.mat[i] == soil ? clod(x, y) : .1f * mat[g.mat[i]][P_COHESION]) * 2.6f + 1.5f * rooted(i), 0, 2); 
+    const int reach = clampi(bond(i) * (EARTH(g.mat[i]) ? clod(x, y) : .1f * mat[g.mat[i]][P_COHESION]) * 2.6f + 1.5f * rooted(i), 0, 2); 
     if (!reach || (y > 0 && resting[(y - 1) * W + x])) return 0;
     for (int d = -1; d <= 1; d += 2) if (empty(x - d, y) && empty(x - d, y + 1)) for (int k = 1; k <= reach; k++) { if (!ground_at(x + k * d, y)) break; if (ground_at(x + k * d, y + 1)) { if (ground_at(x + (k + 1) * d, y) && ground_at(x + k * d, y + 2) && ground_at(x + (k + 1) * d, y + 1)) return 1; break; } }
     return 0;

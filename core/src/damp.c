@@ -15,7 +15,7 @@ static inline void film(float* w, float touch, float warm) {
 /** Mud smears what it touches. Running water washes that off again, and what dries on flakes away. */
 static void smear(float* m, int x, int y, float touch) {
     float near_ = 0; static const int N[4] = { 1, -1, W, -W };
-    if (x > 0 && y > 0 && x < W - 1 && y < H - 1) for (int q = 0; q < 4; q++) { int i = g_head[y * W + x + N[q]]; if (i >= 0 && g.mat[i] == soil) near_ = fmaxf(near_, grain_mud(i)); }
+    if (x > 0 && y > 0 && x < W - 1 && y < H - 1) for (int q = 0; q < 4; q++) { int i = g_head[y * W + x + N[q]]; if (i >= 0 && EARTH(g.mat[i])) near_ = fmaxf(near_, grain_mud(i)); }
     if (near_ > .2f) *m += (fminf(near_ * 1.2f, .85f) - *m) * .2f; else if (*m > 0) { *m -= touch > .4f ? .012f : .0006f; if (*m < 0) *m = 0; }
 }
 void damp_step(void) {

@@ -20,7 +20,17 @@ static uint32_t crystal(float x, float y, float size, uint32_t seed) {
     return id;
 }
 typedef struct { int bed; uint32_t block, grain; } Fabric;
-static Fabric rock_fabric(float x, float y, uint32_t seed, int stone) {
+static float wavy(float v, float len, uint32_t seed) { const int i = floorf(v / len); const float f = v / len - i, t = f * f * (3 - 2 * f); return hashf(i, 51, seed) * (1 - t) + hashf(i + 1, 51, seed) * t; }
+static Fabric rock_fabric(float x, float y, uint32_t seed, int kind) {
+    const int stone = kind == FAB_STONE;
+    if (kind >= FAB_LIME) {
+        const float roll = (wavy(x, 90, seed) - .5f) * 22 + (wavy(x, 31, seed + 1) - .5f) * 6; // beds sag and rise a little along their way
+        if (kind == FAB_LIME) { const float v = y + roll * .5f; const int k = floorf(v / 15); const float w = 24 + 16 * hashf(k, 6, seed), u = x + hashf(k, 8, seed) * w + 1.2f * (wavy(v, 6, seed + k) - .5f); return (Fabric){ k, hash3(k, floorf(u / w), seed + 9), crystal(x, y, 5, seed + 11) }; } // thick level beds, cut by upright joints
+        if (kind == FAB_SAND) { const float v = y + roll; int k = floorf(v / 9); if (v / 9 - k < hashf(k, 5, seed) * .8f) k--; const float lean = hashf(k, 7, seed) - .5f; return (Fabric){ k, hash3(k, floorf((v + x * lean * .5f) / 3), seed + 9), crystal(x, y, 3, seed + 11) }; } // old dunes: each bed holds thinner slanting ones
+        if (kind == FAB_SLATE) { const float dip = .35f + .5f * hashf(1, 0, seed), v = y * cosf(dip) + x * sinf(dip) * (seed & 1 ? 1 : -1) + roll * .3f, u = x * cosf(dip) - y * sinf(dip) * (seed & 1 ? 1 : -1); int k = floorf(v / 3); if (hashf(k, 5, seed) < .4f) k--; return (Fabric){ k, hash3(k, floorf((u + hashf(k, 8, seed) * 40) / 26), seed + 9), crystal(x, y, 6, seed + 11) }; } // thin tilted leaves
+        if (kind == FAB_BASALT) { const float u = x + 3 * (wavy(y, 60, seed) - .5f), w = 10; int k = floorf(u / w); const float edge = u / w - k; if (edge < .25f * hashf(k, 5, seed)) k--; const float v = y + 60 * hashf(k, 8, seed); return (Fabric){ k, hash3(k, floorf(v / (26 + 22 * hashf(k, 6, seed))), seed + 9), crystal(x, y, 7, seed + 11) }; } // columns, as lava shrank while it cooled
+        return (Fabric){ 0, 0, crystal(x * 1.4f, y, 4, seed + 11) }; // tufa: a crust of old moss, full of holes
+    }
     // Beds were laid down level, then tilted and folded; joints cross them, and stop where a bed ends.
     float tilt = (hashf(1, 0, seed) - .5f) * (stone ? 6.28f : .5f), c = cosf(tilt), s = sinf(tilt), u = x * c + y * s, v = y * c - x * s;
     v += 2.6f * sinf(u * .043f + hashf(2, 0, seed) * 6.28f) + 1.1f * sinf(u * .13f + hashf(3, 0, seed) * 6.28f) + .5f * sinf(u * .47f);
@@ -29,7 +39,17 @@ static Fabric rock_fabric(float x, float y, uint32_t seed, int stone) {
     return (Fabric){ k, hash3(k, j, seed + 9), crystal(x, y, stone ? 3.4f : 4.2f, seed + 11) };
 }
 /** Shade of a pixel of rock, 0 to 255: its bed, a little of its block and crystal, and some speckle. */
-int rock_tone(float x, float y, uint32_t seed, int stone) {
+int rock_tone(float x, float y, uint32_t seed, int kind) {
+    const int stone = kind == FAB_STONE;
+    if (kind >= FAB_LIME) {
+        const Fabric f = rock_fabric(x, y, seed, kind), a = rock_fabric(x, y - 1, seed, kind), l = rock_fabric(x - 1, y, seed, kind); const float bed = hashf(f.bed, 21, seed) - .5f, block = (f.block & 255) / 255.f - .5f, grain = (f.grain >> 16 & 255) / 255.f - .5f, dust = hashf((int)x, (int)y, seed + 5) - .5f; float t = 128;
+        if (kind == FAB_LIME) t += bed * 40 + block * 52 + grain * 22 + dust * 24 - (a.bed != f.bed || a.block != f.block ? 50 : l.block != f.block ? 44 : 0);
+        else if (kind == FAB_SAND) t += bed * 190 + block * 30 + dust * 30 - (a.bed != f.bed ? 22 : 0);
+        else if (kind == FAB_SLATE) t += bed * 150 + block * 34 + dust * 26 - (a.bed != f.bed && hashf(f.bed, 3, seed) > .5f ? 26 : 0);
+        else if (kind == FAB_BASALT) t += bed * 60 + block * 40 + grain * 22 + dust * 26 - (l.bed != f.bed ? 62 : a.block != f.block ? 44 : 0);
+        else t += grain * 120 + dust * 60 - (a.grain != f.grain && (f.grain & 3) == 0 ? 80 : 0);
+        return clampi(t, 0, 255);
+    }
     Fabric f = rock_fabric(x, y, seed, stone), a = rock_fabric(x, y - 1, seed, stone); float t = 128 + (hashf(f.bed, 21, seed) - .5f) * (stone ? 90 : 130) + ((f.block & 255) / 255.f - .5f) * 34 + ((f.grain >> 16 & 255) / 255.f - .5f) * 30 + (hashf((int)x, (int)y, seed + 5) - .5f) * 26;
     if (a.bed != f.bed) t -= 34; else if (a.block != f.block || rock_fabric(x - 1, y, seed, stone).block != f.block) t -= 16;
     return clampi(t, 0, 255);
@@ -42,7 +62,6 @@ float clod(int x, int y) { uint32_t a = crystal(x, y, 5, 17); return a != crysta
 enum { M = LN + 1, NODES = M * M }; // cracks run along pixel edges, from corner to corner
 static float cost[NODES]; static short from[NODES]; static int heap[NODES * 4], hn;
 static float heapc[NODES * 4];
-enum { FAB_ROCK, FAB_STONE, FAB_WOOD, FAB_BARK }; // wood that grew upright has its fibres upright
 static struct { const Lump* l; int fabric; float tough, splits; uint32_t seed; int hx, hy; float nx, ny, cx, cy, ring; } q;
 
 static inline int px(const Lump* l, int u, int v) { return u >= 0 && v >= 0 && u < LN && v < LN ? l->px[v][u] : l->fixed; }
@@ -54,13 +73,13 @@ static int at_surface(const Lump* l, int x, int y) {
 }
 /** How strong the bond is between a pixel and the one to its right, or below it. */
 static float bond_of(int u, int v, int down) {
-    if (q.fabric >= FAB_WOOD) {
+    if (q.fabric == FAB_WOOD || q.fabric == FAB_BARK) {
         // Fibres run along the wood and end at different places, so it breaks in long splinters.
         int up = q.fabric == FAB_BARK, along = up ? v + q.hy : u + q.hx, row = up ? u + q.hx : v + q.hy, across = up ? down : !down;
         if (!across) return q.splits * (.55f + .9f * hashf(row, 31, q.seed)) * (.8f + .4f * hashf(along / 3, row, q.seed));
         const int len = 9; int at = along + (int)(hash3(row, 33, q.seed) % len); return at % len == 0 ? .5f : 1.15f + .4f * hashf(at / len, row, q.seed);
     }
-    float x = u + q.hx, y = v + q.hy; const int st = q.fabric == FAB_STONE; Fabric a = rock_fabric(x, y, q.seed, st), z = rock_fabric(x + !down, y + down, q.seed, st);
+    float x = u + q.hx, y = v + q.hy; Fabric a = rock_fabric(x, y, q.seed, q.fabric), z = rock_fabric(x + !down, y + down, q.seed, q.fabric);
     float k = .92f + .16f * hashf((int)x * 2 + down, (int)y, q.seed);
     if (a.bed != z.bed) return k * .2f; if (a.block != z.block) return k * .32f; if (a.grain != z.grain) return k * (.8f + .5f * hashf(a.bed, 41, q.seed));
     return k * (2 + 1.2f * hashf(a.bed, 41, q.seed)); // some beds are harder than others
@@ -197,7 +216,7 @@ void rock_hit(float x, float y, float nx, float ny, float energy) {
     float bd = 65; for (int j = -8; j <= 8; j++) for (int i = -8; i <= 8; i++) if (in_world((int)x + i, (int)y + j) && rock[((int)y + j) * W + (int)x + i] && i * i + j * j < bd) { bd = i * i + j * j; c = ((int)y + j) * W + (int)x + i; }
     if (c < 0) return;
     if (own_tree[c]) { tree_knock(c, x, y, nx, ny, energy); return; }
-    if (lump_crack(&win, FAB_ROCK, rock_seed, wx, wy, x - wx, y - wy, nx, ny, energy, mat[rock[c]][P_TOUGH], 1)) settle_window(-1, -1);
+    if (lump_crack(&win, mat[rock[c]][P_FABRIC], rock_seed, wx, wy, x - wx, y - wy, nx, ny, energy, mat[rock[c]][P_TOUGH], 1)) settle_window(-1, -1);
 }
 
 /* Pulling a piece out of fixed rock: the crack opens around what you hold as you put work in. */
@@ -219,7 +238,7 @@ int rock_grab(float x, float y, float size) {
     }
     if (e < 1 << 20 && e > size * size * .25f) { float l = sqrtf(e), t = (l - fminf(size, 13) * .4f) / l; bx = roundf(bx + (nx - bx) * t); by = roundf(by + (ny - by) * t); }
     window(bx, by); const float R = clampf(size, 4, 13);
-    q.l = &win; q.tough = mat[rock[by * W + bx]][P_TOUGH]; q.splits = 1; q.fabric = FAB_ROCK; q.seed = rock_seed; q.hx = wx; q.hy = wy; q.nx = q.ny = 0; q.cx = bx - wx + .5f; q.cy = by - wy + .5f; q.ring = R;
+    q.l = &win; q.tough = mat[rock[by * W + bx]][P_TOUGH]; q.splits = 1; q.fabric = mat[rock[by * W + bx]][P_FABRIC]; q.seed = rock_seed; q.hx = wx; q.hy = wy; q.nx = q.ny = 0; q.cx = bx - wx + .5f; q.cy = by - wy + .5f; q.ring = R;
     // Corners on the open surface, about as far away as the piece is to be big.
     int s[NODES], n = 0; float ox = 0, oy = 0;
     for (int i = 0; i < NODES; i++) { float dx = i % M - q.cx, dy = i / M - q.cy, e = sqrtf(dx * dx + dy * dy); if (e > R * .55f && e < R * 1.25f && at_surface(&win, i % M, i / M)) s[n++] = i; }

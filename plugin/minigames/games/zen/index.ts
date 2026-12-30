@@ -84,7 +84,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
         }
         const surface = inThread ? canvas.transferControlToOffscreen() : canvas;
         fit(true);
-        send({ type: "start", canvas: surface, core, scale, seed: options.seed ?? Math.floor(Math.random() * 2 ** 31), world: options.world ?? "valley", calm: !!options.calm }, inThread ? [surface as OffscreenCanvas] : undefined);
+        send({ type: "start", canvas: surface, core, scale, seed: options.seed ?? Math.floor(Math.random() * 2 ** 31), world: options.world ?? "meadow", calm: !!options.calm }, inThread ? [surface as OffscreenCanvas] : undefined);
         send(tool);
         if (!days) send({ type: "days", on: false });
         if (weather) send({ type: "weather", on: true });

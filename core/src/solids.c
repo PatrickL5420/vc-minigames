@@ -157,7 +157,7 @@ int body_add(float x, float y, float angle, float hw, float hh, int m, int group
     float bx = u0 + w * .5f - LN / 2, by = v0 + h * .5f - LN / 2, c = cosf(angle), s = sinf(angle);
     int i = body_new(x - bx * c + by * s, y - bx * s - by * c, angle, &k, m, group);
     if (i >= 0) poured[m] += b[i].n;
-    if (i >= 0 && !wood) { Body* o = &b[i]; o->toned = 1; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) o->tone[v][u] = rock_tone(u, v, o->seed, 1); }
+    if (i >= 0 && !wood) { Body* o = &b[i]; o->toned = 1; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) o->tone[v][u] = rock_tone(u, v, o->seed, mat[m][P_FABRIC] > 0 ? (int)mat[m][P_FABRIC] : FAB_STONE); }
     return i;
 }
 
@@ -382,7 +382,7 @@ static void knocks(void) {
         Body* o = &b[i]; if (!o->used) continue;
         const float tough = mat[o->mat][P_TOUGH] * body_sound(o), e = hit[q].e - 2.5f * tough * mat[o->mat][P_SPLITS]; if (e <= 0) continue; // the first part of a blow only makes it ring
         float dx = x - o->ox, dy = y - o->oy;
-        if (lump_crack(&o->k, mat[o->mat][P_BEND_HZ] > 0 ? 2 + o->grown : !o->bedded, o->seed, o->gx, o->gy, dx * o->c + dy * o->s + LN / 2, -dx * o->s + dy * o->c + LN / 2, nx * o->c + ny * o->s, -nx * o->s + ny * o->c, e, tough, mat[o->mat][P_SPLITS])) come_apart(i);
+        if (lump_crack(&o->k, mat[o->mat][P_BEND_HZ] > 0 ? FAB_WOOD + o->grown : mat[o->mat][P_FABRIC] > 0 ? (int)mat[o->mat][P_FABRIC] : o->bedded ? FAB_ROCK : FAB_STONE, o->seed, o->gx, o->gy, dx * o->c + dy * o->s + LN / 2, -dx * o->s + dy * o->c + LN / 2, nx * o->c + ny * o->s, -nx * o->s + ny * o->c, e, tough, mat[o->mat][P_SPLITS])) come_apart(i);
     }
 }
 

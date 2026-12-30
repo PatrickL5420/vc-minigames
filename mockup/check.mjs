@@ -35,7 +35,7 @@ const parts = {
         await pick("Wire", "tree tools"); assert.equal(await lists(), 0); assert.equal(await p.getByRole("button", { name: "Wire", exact: true }).getAttribute("aria-pressed"), "true");
         await p.getByRole("button", { name: "More: plants" }).click(); assert.equal(await lists(), 1); await p.screenshot({ path: shots + "list.png" }); await pick("Weather"); assert.equal(await lists(), 0);
         await pick("Water"); await p.mouse.move(...at(150, 40)); await p.mouse.down(); await wait(900); await p.mouse.up();
-        await pick("Beam", "building"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
+        await pick("Beam", "wood"); await p.mouse.move(...at(90, 50)); await p.mouse.down(); await wait(300); await p.mouse.move(...at(110, 70), { steps: 10 });
         await p.screenshot({ path: shots + "play.png" });
         // While you carry something solid, the wheel turns it and leaves the size alone.
         await p.mouse.wheel(0, 100); await wait(150); assert.equal(await p.locator(".mgames-choice[aria-label=Size] [aria-pressed=true]").count(), 1, "turning a beam changed the size"); await p.mouse.up(); await wait(100);

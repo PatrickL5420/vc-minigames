@@ -110,6 +110,6 @@ test("a new garden starts from seeds that come up, and the same seed gives the s
     const { outputFiles } = await build({ entryPoints: [new URL("../../plugin/minigames/games/zen/core.ts", import.meta.url).pathname], bundle: true, format: "esm", write: false, logLevel: "error" });
     const { Core } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64")), wasm = new WebAssembly.Module(readFileSync(new URL("../zen.wasm", import.meta.url)));
     const grow = (name, seed) => { const c = new Core(wasm); c.newWorld(name, seed); return c.x; }, look = c => { c.render(); return Buffer.from(c.memory.buffer, c.image_ptr(), W * H * 4).toString("base64"); };
-    const a = grow("valley", 4); assert.ok(look(a) === look(grow("valley", 4)), "the same seed gave two gardens");
-    for (const c of [a, grow("stream", 5), grow("dry", 6)]) { assert.equal(c.plant_stat(1), 0, "it started with trees"); run(c, 1500); assert.ok(c.plant_stat(1) > 1 && c.life_cover() < 60, `${c.plant_stat(1)} trees, ${c.life_cover()}% bare`); kept(c); }
+    const a = grow("meadow", 4); assert.ok(look(a) === look(grow("meadow", 4)), "the same seed gave two gardens");
+    for (const c of [a, grow("gorge", 2), grow("canyon", 1)]) { assert.equal(c.plant_stat(1), 0, "it started with trees"); run(c, 1500); assert.ok(c.plant_stat(1) > 1 && c.life_cover() < 60, `${c.plant_stat(1)} trees, ${c.life_cover()}% bare`); kept(c); }
 });

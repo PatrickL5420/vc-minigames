@@ -37,7 +37,7 @@ void soak_start(int level) {
     curves(); tick = 0; air_start();
     // It starts at rest: ground below open water is full, and above it holds what its pores can lift.
     for (int i = 0; i < g.n; i++) {
-        int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : level - g.y[i], s = above <= 0 ? 1 : holds(m, above);
+        int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : fminf(level - g.y[i], 60); /* drained ground stops giving up water at 10 to 33 kPa of suction, its field capacity; 60 px is 22 kPa */ const float s = above <= 0 ? 1 : holds(m, above);
         g.wet[i] = s * mat[m][P_PORES]; g.seen[i] = s; poured[water] += g.wet[i];
         // Ponds have a little fine soil on their beds already.
         const int up = g.cell[i] - W; if (above < 0 && up >= 0 && g_head[up] < 0 && !rock[up]) poured[soil] += g.silt[i] = .1f + .25f * rndf();
@@ -131,14 +131,15 @@ static void drops(void) {
 static void cloud(void) {
     if (!d.n) return;
     for (int i = g.n - 1; i >= 0; i--) {
-        if (!(g.fl[i] & G_AWAKE) || (g.fl[i] & G_HELD) || g.mat[i] != soil) continue;
+        if (!(g.fl[i] & G_AWAKE) || (g.fl[i] & G_HELD) || !EARTH(g.mat[i])) continue;
         float u, v, f; liquid_sample(g.x[i], g.y[i], &u, &v, &f); if (f < .4f) continue;
         float rub = fabsf(u - g.vx[i]) + fabsf(v - g.vy[i]); const int crumb = (g.shade[i] * 157 & 255) > 140; if (rub < (crumb ? 60 : 6) || rndf() > rub * .0014f) continue;
-        int near_[40], n = drops_near(g.x[i], g.y[i], 3, near_, 40), ok = 0; float load = 1 + g.silt[i];
+        int near_[40], n = drops_near(g.x[i], g.y[i], 3, near_, 40), ok = 0; const int m = g.mat[i]; const float fine = m == soil ? 1 : mat[m][P_DENSITY] / mat[soil][P_DENSITY]; float load = fine + g.silt[i];
         for (int q = 0; q < n; q++) if (d.silt[near_[q]] < .3f && !(d.fl[near_[q]] & G_HELD)) near_[ok++] = near_[q];
         if (ok < 8) continue;
         for (int q = 0; q < ok; q++) d.silt[near_[q]] += load / ok;
         d.mass[near_[0]] += g.wet[i]; // the water it held is water again
+        if (m != soil) { removed[m]++; poured[soil] += fine; } // carried far enough, all fine soil is much alike
         grain_drop(i);
     }
 }

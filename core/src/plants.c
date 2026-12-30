@@ -188,7 +188,7 @@ static void grass(void) {
         if (l->h < l->goal) { int x = blade_x(l, l->h), y = l->y - l->h; if (grassy(x, y) && pay(&l->sap, straw)) l->h++; }
         if (l->h >= 1 && l->dry < .05f && (rnd() & 1)) { // a runner
             int x = l->x + ((rnd() & 1) ? 1 : -1) * (1 + (rnd() % 4 == 0));
-            for (int y = l->y - 3; y <= l->y + 3; y++) if (in_world(x, y) && y + 1 < H && firm((y + 1) * W + x)) { if (!grassy(x, y)) break; int q = g_head[(y + 1) * W + x]; float f = grain_full(q); if (g.mat[q] == soil && f > .1f && f < .97f && light[y * W + x] > .12f) blade_new(x, y, 0); break; }
+            for (int y = l->y - 3; y <= l->y + 3; y++) if (in_world(x, y) && y + 1 < H && firm((y + 1) * W + x)) { if (!grassy(x, y)) break; int q = g_head[(y + 1) * W + x]; float f = grain_full(q); if (EARTH(g.mat[q]) && f > .1f && f < .97f && light[y * W + x] > .12f) blade_new(x, y, 0); break; }
         }
     }
 }
@@ -212,7 +212,7 @@ static int depth(int x, int y) { int n = 0; while (n < 90 && y - n >= 0 && liqui
 /** What the ground at a pixel is, for roots: 1 soil, 2 sand, 4 anything coarser, 8 rock, as `ground` in life/index.ts. 0 if nothing can hold there. */
 static int footing(int c) {
     if (c >= CELLS) return 0; if (rock[c]) return own_tree[c] ? 0 : 8; if (!firm(c)) return 0; const int j = g_head[c]; if (j < 0 || (g.fl[j] & G_HELD)) return 0;
-    const float* m = mat[g.mat[j]]; return g.mat[j] == soil ? 1 : m[P_PORES] <= 0 ? 0 : m[P_FLOW] < 100 ? 2 : 4;
+    const float* m = mat[g.mat[j]]; return EARTH(g.mat[j]) ? 1 : m[P_PORES] <= 0 ? 0 : m[P_FLOW] < 100 ? 2 : 4;
 }
 typedef struct { float light, damp, rich, crowd; int ground, deep; } Site;
 /** What it's like to live at a pixel, on the same scales as the published values. */
@@ -614,7 +614,7 @@ static void flowers(void) {
         if (o->sap < .2f) { if ((tick >> 4) % 8 == i % 8 && depth(o->x, o->y) > 0) o->sap += sip(o->x, o->y, .1f); else o->sap += air_take(c, (hardy || held == 8 ? .012f : .003f) * dt); }
         float breath = fminf(o->sap, (hardy ? .00006f : .00025f) * all * thirst(c) * clampf(o->sap * 8, .05f, 1) * dt); /* short of water, they close their pores */ o->sap -= breath; air_give(c, breath); o->age += dt; feed(&o->food, o->np * .012f, c + (1 + rnd() % 6) * W);
         // Clover makes its own food from the air, with the help of what lives in its roots, as long as the ground is poor.
-        if (f[F_FIXES] > 0 && c + W < CELLS) { const int e = clampi(c + (1 + rnd() % 3) * W + (int)(rnd() % 9) - 4, 0, CELLS - 1), q = g_head[e]; if (q >= 0 && g.mat[q] == soil && g.rich[q] < .6f) { g.rich[q] += .004f; food_in += .004; } }
+        if (f[F_FIXES] > 0 && c + W < CELLS) { const int e = clampi(c + (1 + rnd() % 3) * W + (int)(rnd() % 9) - 4, 0, CELLS - 1), q = g_head[e]; if (q >= 0 && EARTH(g.mat[q]) && g.rich[q] < .6f) { g.rich[q] += .004f; food_in += .004; } }
         // Now and then it's weighed up again: how good a place is this for it, and where does the light come from?
         if ((tick >> 4) % 8 == i % 8 || o->age < 2 * dt) {
             Site s; const int ok = site(o->x, o->y, &s); const float m = ok ? match(o->kind, &s, 1) : 0; o->fits = m > LEAST * .25f; if (ok) { o->worth += (sqrtf(m) - o->worth) * (o->age < 1 ? 1 : .15f); o->reach += (1 + .5f * clampf((f[F_LIGHT] - s.light) / 3, 0, 1) - o->reach) * .3f; } // short of light, stems stretch for it
@@ -1743,7 +1743,7 @@ static float soaked(int x, int y) { float s = 0; for (int j = -1; j <= 1; j++) f
 static void earth(void) {
     for (int q = 0; q < 1400 && g.n; q++) {
         const int i = rnd() % g.n, c = g.cell[i]; if (g.fl[i] & (G_HELD | G_AWAKE) || mat[g.mat[i]][P_PORES] <= 0) continue; const int to = rnd() % 3 == 0 ? c + (rnd() & 1 ? 1 : -1) : c + W; if (to >= CELLS || c % W < 1 || c % W > W - 2) continue; const int j = g_head[to];
-        if (j < 0 || (g.fl[j] & (G_HELD | G_AWAKE)) || mat[g.mat[j]][P_PORES] <= 0) continue; const float down = to == c + W ? .93f : 1, t = (g.rich[i] * down - g.rich[j]) * (g.rich[i] > 1 ? .3f : .12f) * (g.mat[i] == soil && g.mat[j] == soil ? 1 : .3f); g.rich[i] -= t; g.rich[j] += t;
+        if (j < 0 || (g.fl[j] & (G_HELD | G_AWAKE)) || mat[g.mat[j]][P_PORES] <= 0) continue; const float down = to == c + W ? .93f : 1, t = (g.rich[i] * down - g.rich[j]) * (g.rich[i] > 1 ? .3f : .12f) * (EARTH(g.mat[i]) && EARTH(g.mat[j]) ? 1 : .3f); g.rich[i] -= t; g.rich[j] += t;
     }
     for (int q = 0; q < 12 && food_loose > 1e-4; q++) { const int x = rnd() % W; for (int y = 0; y < H; y++) if (resting[y * W + x]) { const int i = g_head[y * W + x]; if (i >= 0 && mat[g.mat[i]][P_PORES] > 0) { const float t = fminf(food_loose, .002f + food_loose * .02f); g.rich[i] += t; food_loose -= t; } break; } }
 }
@@ -1768,7 +1768,7 @@ static void litter(void) {
             for (int q = 2; q < 4 && j >= 0 && m == tree_seed && y + q < H && (g.mat[j] == wild_seed || litter_at(g.cell[j])); q++) { j = g_head[c + q * W]; full = j >= 0 ? grain_full(j) : 0; }
             int over = y > 0 && ((rock[c - W] && !own_tree[c - W]) || firm(c - W) || (resting[c - W] && y > 1 && resting[c - 2 * W] && (m != tree_seed || !litter_at(c - 2 * W))));
             const int from = m == wild_seed ? (int)g.temp[i] - 100 : -1; if (from >= 0 && g.spare[i] == 0) { if (rnd() % 100 > (wild[from & 31][F_FIRST] > 0 ? 80 : 55)) { g.spare[i] = 1.5f; continue; } g.spare[i] = -.01f; } // most come to nothing: eaten, or never sound
-            const int kind = m == wild_seed && !over ? from >= 0 ? suits(x, y, from & 31) : choose(x, y) : -1, good = m == wild_seed ? kind >= 0 : j >= 0 && g.mat[j] == soil && resting[c + W] && full > .15f && wet < .2f && !over && (fruit ? may_start(i, x, y, KIND(g.shade[i]), woods) : light[c] > .1f); if (g.spare[i] >= 1.5f) continue;
+            const int kind = m == wild_seed && !over ? from >= 0 ? suits(x, y, from & 31) : choose(x, y) : -1, good = m == wild_seed ? kind >= 0 : j >= 0 && EARTH(g.mat[j]) && resting[c + W] && full > .15f && wet < .2f && !over && (fruit ? may_start(i, x, y, KIND(g.shade[i]), woods) : light[c] > .1f); if (g.spare[i] >= 1.5f) continue;
             // Nothing in it suits this spot yet: it waits, for a good while. Buried, it keeps for ever.
             if (good) g.spare[i] = fmaxf(g.spare[i], 0) + dt / (m == tree_seed ? 5 : 3); else if (!over && (g.spare[i] -= dt / (from >= 0 ? 80 : 500)) < -1) g.spare[i] = 1.5f;
             if (!good || g.spare[i] < 1) continue;
@@ -1818,11 +1818,11 @@ static void moss(void) {
         moss_at(&rock_moss[c], fmaxf(rock_damp[c], s ? soaked(x, y) : rock_moss[c - W]), fmaxf(fmaxf(rock_moss[c - 1], rock_moss[c + 1]), fmaxf(rock_moss[c - W], rock_moss[c + W])), s);
     }
     // On soil it's a green skin over whatever the grass leaves bare. It goes wherever its grain goes.
-    for (int i = 0; i < g.n; i++) if (g.mat[i] == soil && !(g.fl[i] & (G_HELD | G_AWAKE))) {
+    for (int i = 0; i < g.n; i++) if (EARTH(g.mat[i]) && !(g.fl[i] & (G_HELD | G_AWAKE))) {
         int c = g.cell[i], x = c % W, y = c / W; if (x < 1 || y < 1 || x > W - 2 || y > H - 2) continue; float* m = &g.spare[i];
         int s = !firm(c - 1) && !rock[c - 1] || !firm(c + 1) && !rock[c + 1] || !firm(c - W) && !rock[c - W], under = 0; float l = fmaxf(light[c - W], fmaxf(light[c - 1], light[c + 1])), near_ = 0;
-        if (!s) { int q = g_head[c - W]; under = q >= 0 && g.mat[q] == soil && g.spare[q] > .75f; if (!under) { if (*m > 0) *m = fmaxf(*m - .004f, 0); continue; } }
-        for (int j = -1; j <= 1; j++) for (int e = -1; e <= 1; e++) { int q = g_head[c + j * W + e]; if (q >= 0 && q != i && g.mat[q] == soil) near_ = fmaxf(near_, g.spare[q]); }
+        if (!s) { int q = g_head[c - W]; under = q >= 0 && EARTH(g.mat[q]) && g.spare[q] > .75f; if (!under) { if (*m > 0) *m = fmaxf(*m - .004f, 0); continue; } }
+        for (int j = -1; j <= 1; j++) for (int e = -1; e <= 1; e++) { int q = g_head[c + j * W + e]; if (q >= 0 && q != i && EARTH(g.mat[q])) near_ = fmaxf(near_, g.spare[q]); }
         float damp = grain_full(i); int good = damp > .1f && (under || l > .04f) && liquid_touch(x + .5f, y - .5f) < .5f;
         if (!good) { if (*m > 0) *m = fmaxf(*m - .004f, 0); }
         else if (*m <= 0) { if (rndf() < .004f + (near_ > .25f ? .35f : 0)) *m = .05f; }
@@ -1921,7 +1921,7 @@ EXPORT int plant_stat(int k) {
     if (k == 8) { for (int i = 0; i < nfl; i++) n += fl[i].dry < .5f; return n; }
     if (k == 15) return settled; if (k == 16) { for (int c = 0; c < CELLS; c++) n += veg[c] == leafy && veg_dry[c] > 90; return n; } if (k >= 20 && k < 44) return trees[k - 20].used ? trees[k - 20].sap * 100 : -1; if (k == 11) { for (int i = 0; i < nfl; i++) n += wild[fl[i].kind][F_HABIT] == FROND; return n; } if (k == 12) { for (int i = 0; i < nfl; i++) n += wild[fl[i].kind][F_TO] > 2; return n; }
     if (k == 14) { for (int c = 0; c < CELLS; c++) n += own_tree[c] && rock[c] && tree_jin(c) > 0; return n; }
-    if (k == 9) { for (int i = 0; i < g.n; i++) n += (g.mat[i] == soil) && g.spare[i] > .3f; return n; }
+    if (k == 9) { for (int i = 0; i < g.n; i++) n += (EARTH(g.mat[i])) && g.spare[i] > .3f; return n; }
     if (k == 7) { for (int c = 0; c < CELLS; c++) n += rock_moss[c] > .3f; for (int i = 0; i < body_top; i++) if (b[i].used) for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) n += b[i].k.px[v][u] && b[i].moss[v][u] > .3f; return n; }
     for (int i = 0; i < MAX_TREES; i++) if (trees[i].used) { const Tree* t = &trees[i]; if (k == 6) { for (int q = 0; q < t->n; q++) if (!t->node[q].dead && t->node[q].made) n = clampi(t->base / W - t->node[q].y, n, H); } else n += k == 1 ? 1 : k == 2 ? t->leaves : k == 3 ? t->wood : k == 4 ? t->awake : t->nroots; }
     return n;

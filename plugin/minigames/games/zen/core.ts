@@ -59,7 +59,9 @@ interface Exports {
     tip_at(q: number, k: number): number;
     place_log(x: number, y: number, a: number, len: number, m: number): number;
     place_seed(x: number, y: number, kind: number): number;
-    stream_set(x: number, y: number, side: number, rate: number, to: number, sill: number): void;
+    spring_add(x: number, y: number, side: number, rate: number, warm: number): void;
+    water_warm(a: number, b: number, heat: number): void;
+    drain_set(x: number, sill: number): void;
     firm_at(x: number, y: number): number;
     soil_at(x: number, y: number): number;
     place_block(x: number, y: number, a: number, hw: number, hh: number, m: number): number;
@@ -105,9 +107,11 @@ export class Core {
         const map = new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT), land = paintWorld(name, seed, map);
         for (const c of land.seeds) map[c] = sown;
         x.world_load();
-        for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, stone);
+        for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, s.of ? byName(s.of).id : stone);
         for (const g of land.logs) x.place_log(g.x, g.y, g.angle, g.length, wood);
-        if (land.stream) { const { x: at, y, side, rate, to, sill } = land.stream; x.stream_set(at, y, side, rate, to, sill); }
+        for (const s of land.springs) x.spring_add(s.x, s.y, s.side, s.rate, s.warm ?? 15);
+        if (land.warm) x.water_warm(land.warm.a, land.warm.b, land.warm.heat);
+        if (land.drain) x.drain_set(land.drain.x, land.drain.sill);
         for (const t of land.trees) {
             const kind = trees.findIndex(k => k.name === t.kind);
             // The nearest place that will have it.
