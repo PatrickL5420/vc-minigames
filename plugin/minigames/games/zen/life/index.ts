@@ -61,6 +61,9 @@ export interface TreeKind {
      * seed comes up through litter and turf, 0 to 1: big seeds do better. And how seedlings do near a grown tree of their own kind, 1 is the same as
      * anywhere. Last, how fast its fallen leaves rot: tough needles slower than soft leaves. */
     wood: [halfLight: number, throughLitter: number, nearKin: number, leavesRot: number];
+    /** Its bark. The thickness, in pixels, at which it starts to give; how readily a split runs along the stem and round it; how many pixels apart
+     * splits stay; how deep they get, 0 to 1; and how often it comes off in scales, 0 for never. */
+    bark: [gives: number, along: number, round: number, apart: number, deep: number, scales: number];
     /** Its flowers and fruit. A tree's year is 540 seconds and starts as it flowers. */
     flowers: Flowers;
 }
@@ -97,29 +100,29 @@ export interface Flowers {
 // The set is species that are really grown as bonsai.
 export const trees: TreeKind[] = [
     // Buds in pairs; a light, spreading crown in layers.
-    { name: "Japanese maple", height: 80, lead: .54, leadOld: .45, vigour: 1.9, angle: 1, twigAngle: .8, light: .4, wander: .3, up: [.24, .04, .04], shade: 0.18, cone: 0, bare: .2, shed: .25, pairs: true, shoot: 3, leafSize: 2.6, leafFill: 13, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.18, lean: 0.25, wood: [.16, .5, .55, .9], color: [164, 74, 56], second: [188, 100, 62],
+    { name: "Japanese maple", height: 80, lead: .54, leadOld: .45, vigour: 1.9, angle: 1, twigAngle: .8, light: .4, wander: .3, up: [.24, .04, .04], shade: 0.18, cone: 0, bare: .2, shed: .25, pairs: true, shoot: 3, leafSize: 2.6, leafFill: 13, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.18, lean: 0.25, wood: [.16, .5, .55, .9], bark: [3.4, .7, 0, 3, .4, 0], color: [164, 74, 56], second: [188, 100, 62],
         // Small red and cream flowers; nearly always bees and hoverflies. Keys spin down at about 1 m/s.
         flowers: { share: .1, bloom: .07, keeps: 30, ripens: 220, hangs: 45, falls: 27, bees: .95, self: .3, sexes: 3, most: 36, color: [[196, 84, 92], [232, 206, 160]], fruit: [[196, 188, 112], [232, 200, 138]] } },
     // Crooked trunk, level branches, separate pads of needles. No buds on bare wood.
-    { name: "Japanese black pine", height: 89, lead: .6, leadOld: .52, vigour: 1.7, angle: 1.4, twigAngle: .75, light: .16, wander: .34, up: [.3, .01, .08], shade: 0.17, cone: .62, bare: .2, shed: .16, pairs: false, shoot: 3, leafSize: 2.5, leafFill: 15, leafDeep: 4, twig: 0.32, pipe: 2.2, backBuds: false, sun: 0.28, lean: 0.45, wood: [.55, .15, 1.4, .45], color: [58, 92, 66], second: [74, 108, 70],
+    { name: "Japanese black pine", height: 89, lead: .6, leadOld: .52, vigour: 1.7, angle: 1.4, twigAngle: .75, light: .16, wander: .34, up: [.3, .01, .08], shade: 0.17, cone: .62, bare: .2, shed: .16, pairs: false, shoot: 3, leafSize: 2.5, leafFill: 15, leafDeep: 4, twig: 0.32, pipe: 2.2, backBuds: false, sun: 0.28, lean: 0.45, wood: [.55, .15, 1.4, .45], bark: [1.9, 1, .6, 2, 1, 0], color: [58, 92, 66], second: [74, 108, 70],
         // Pollen cones and seed cones on one tree, and just under two years to ripen.
         flowers: { share: .07, bloom: .06, keeps: 22, ripens: 950, hangs: 60, falls: 27, bees: 0, self: .1, sexes: 1, most: 12, color: [[172, 84, 104], [206, 176, 104]], fruit: [[122, 138, 78], [176, 128, 82]] } },
     // Slow, dense and twisting, with cloudy foliage. No buds on bare wood either.
-    { name: "Juniper", height: 66, lead: .56, leadOld: .48, vigour: 1.6, angle: 1.1, twigAngle: .9, light: .3, wander: .5, up: [.18, .06, .1], shade: 0.22, cone: 0, bare: .24, shed: .22, pairs: false, shoot: 2, leafSize: 2.5, leafFill: 15, leafDeep: 4, twig: 0.34, pipe: 2.15, backBuds: false, sun: 0.12, lean: 0.4, wood: [.48, .3, .6, .5], color: [88, 122, 100], second: [108, 140, 116],
+    { name: "Juniper", height: 66, lead: .56, leadOld: .48, vigour: 1.6, angle: 1.1, twigAngle: .9, light: .3, wander: .5, up: [.18, .06, .1], shade: 0.22, cone: 0, bare: .24, shed: .22, pairs: false, shoot: 2, leafSize: 2.5, leafFill: 15, leafDeep: 4, twig: 0.34, pipe: 2.15, backBuds: false, sun: 0.12, lean: 0.4, wood: [.48, .3, .6, .5], bark: [1.5, 1.6, 0, 1, .75, 0], color: [88, 122, 100], second: [108, 140, 116],
         // Male and female trees; berries take about 18 months.
         flowers: { share: .1, bloom: .06, keeps: 22, ripens: 810, hangs: 200, bees: 0, self: 0, sexes: 2, most: 34, birds: true, color: [[142, 160, 104], [198, 172, 88]], fruit: [[150, 176, 150], [84, 100, 172]] } },
     // Very fine twigs and tiny leaves in a round crown. Buds back almost anywhere.
-    { name: "Chinese elm", height: 75, lead: .53, leadOld: .45, vigour: 2.2, angle: .85, twigAngle: .75, light: .45, wander: .26, up: [.24, .1, .04], shade: 0.17, cone: 0, bare: .22, shed: .2, pairs: false, shoot: 3, leafSize: 2.1, leafFill: 10, leafDeep: 4, twig: 0.27, pipe: 2.15, backBuds: true, sun: 0.2, lean: 0.28, wood: [.33, .25, .6, 1.2], color: [112, 144, 76], second: [132, 158, 84],
+    { name: "Chinese elm", height: 75, lead: .53, leadOld: .45, vigour: 2.2, angle: .85, twigAngle: .75, light: .45, wander: .26, up: [.24, .1, .04], shade: 0.17, cone: 0, bare: .22, shed: .2, pairs: false, shoot: 3, leafSize: 2.1, leafFill: 10, leafDeep: 4, twig: 0.27, pipe: 2.15, backBuds: true, sun: 0.2, lean: 0.28, wood: [.33, .25, .6, 1.2], bark: [1.2, 0, 0, 1, 0, 3], color: [112, 144, 76], second: [132, 158, 84],
         // Tiny flowers, wind and some bees; papery wings ripe within weeks.
         flowers: { share: .13, bloom: .06, keeps: 20, ripens: 50, hangs: 28, falls: 27, bees: .3, self: .3, sexes: 0, most: 60, color: [[150, 124, 92], [178, 132, 98]], fruit: [[196, 214, 128], [226, 204, 146]] } },
     // After the Japanese mountain cherry: a wide, open crown, pink-white before the leaves are out, then green.
-    { name: "Cherry blossom", height: 82, lead: .54, leadOld: .45, vigour: 2, angle: .95, twigAngle: .8, light: .38, wander: .28, up: [.24, .06, .04], shade: 0.18, cone: 0, bare: .24, shed: .24, pairs: false, shoot: 3, leafSize: 2.7, leafFill: 14, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.25, lean: 0.35, wood: [.36, .8, .45, 1.3], color: [98, 132, 70], second: [126, 156, 80],
+    { name: "Cherry blossom", height: 82, lead: .54, leadOld: .45, vigour: 2, angle: .95, twigAngle: .8, light: .38, wander: .28, up: [.24, .06, .04], shade: 0.18, cone: 0, bare: .24, shed: .24, pairs: false, shoot: 3, leafSize: 2.7, leafFill: 14, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.25, lean: 0.35, wood: [.36, .8, .45, 1.3], bark: [1.4, 0, 1.2, 2, .65, 0], color: [98, 132, 70], second: [126, 156, 80],
         // Can't pollinate itself; ripe 50 to 66 days after flowering, which is 74 to 98 seconds here. Blossom is stretched to about two minutes.
         flowers: { turns: [198, 104, 62], share: 1, crowded: true, bloom: .13, keeps: 42, ripens: 86, hangs: 90, bees: 1, self: 0, sexes: 0, most: 60, birds: true, color: [[226, 166, 182], [246, 220, 226]], fruit: [[186, 176, 84], [158, 26, 46]] } },
 ];
 
 /** The numbers in the order the core expects (the K_ list in core/src/plants.c). */
-export const kindNumbers = (k: TreeKind) => [k.height, k.lead, k.leadOld, k.vigour, k.angle, k.twigAngle, k.light, k.wander, ...k.up, k.shade, k.cone, k.bare, k.shed, k.pairs ? 1 : 0, k.shoot, k.leafSize, k.leafFill, k.leafDeep, k.twig, k.pipe, k.backBuds ? 1 : 0, k.fall ?? 0.0002, k.sun, k.lean, ...k.color, ...(k.second ?? k.color), ...flowerNumbers(k.flowers, k.color), ...k.wood];
+export const kindNumbers = (k: TreeKind) => [k.height, k.lead, k.leadOld, k.vigour, k.angle, k.twigAngle, k.light, k.wander, ...k.up, k.shade, k.cone, k.bare, k.shed, k.pairs ? 1 : 0, k.shoot, k.leafSize, k.leafFill, k.leafDeep, k.twig, k.pipe, k.backBuds ? 1 : 0, k.fall ?? 0.0002, k.sun, k.lean, ...k.color, ...(k.second ?? k.color), ...flowerNumbers(k.flowers, k.color), ...k.wood, ...k.bark];
 const flowerNumbers = (f: Flowers, leaf: Colour) => [f.turns ? 1 : 0, f.share, f.crowded ? 1 : 0, f.bloom, f.keeps, f.ripens, f.hangs, f.falls ?? 0, f.bees, f.self, f.sexes, f.most, f.birds ? 1 : 0, ...f.color[0], ...f.color[1], ...f.fruit[0], ...f.fruit[1], ...(f.turns ?? leaf)];
 
 // Wild plants. One kind of seed holds them all: what comes up is what suits the spot. Each kind is only numbers: how it's

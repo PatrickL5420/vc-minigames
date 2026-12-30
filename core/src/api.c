@@ -2,7 +2,7 @@
 #include "zen.h"
 /** Where nothing else moves, the sky still does. */
 EXPORT void sky_step(void) { sun_step(); air_step(); }
-EXPORT void world_step(void) { sun_step(); hand_step(); air_step(); liquid_step(); ripple_step(); froth_step(); grains_step(); solids_step(); soak_step(); damp_step(); plants_step(); visitors_step(); }
+EXPORT void world_step(void) { sun_step(); hand_step(); air_step(); liquid_step(); ripple_step(); froth_step(); grains_step(); solids_step(); soak_step(); damp_step(); age_step(); plants_step(); visitors_step(); }
 EXPORT int world_stat(int k) { switch (k) { case 0: return g.n; case 1: return awake_grains; case 2: return d.n; case 3: { int n = 0; for (int i = 0; i < body_top; i++) n += b[i].used; return n; } case 4: { int n = 0; for (int i = 0; i < body_top; i++) n += b[i].used && b[i].awake; return n; } } return 0; }
 // Putting solids into a new world, and looking at what is there.
 EXPORT int place_log(float x, float y, float a, float len, int m) { int i = log_add(x, y, a, len, m); solids_raster(); return i; }

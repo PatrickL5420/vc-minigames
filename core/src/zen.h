@@ -164,6 +164,7 @@ typedef struct {
     uint8_t lying; float rot, old; // it fell from a tree, so it rots: how far that has gone (1 is all through), and for how long, in damp seconds
     uint8_t fungus[LN][LN]; int nfungus; // mushrooms growing on it, on the same grid
     uint8_t rotten[LN][LN];        // how far fungus has got into each pixel of dead wood, 0 to 255
+    uint8_t worn[LN][LN], lich[LN][LN]; // what time has done to each pixel, and what lichen grows on it (age.c)
     uint8_t jin[LN][LN];           // bark stripped and bleached, 0 to 255
     uint8_t girth[LN][LN];         // how thick the branch was that each pixel grew as, in 1/16 px; 0 if it isn't known
     int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still
@@ -202,6 +203,14 @@ void soak_start(int level); // a new world's ground water; level is the row its 
 extern float rock_damp[CELLS], rock_mud[CELLS];
 void damp_step(void);
 void damp_clear(void);
+
+// age.c: how things show their age.
+extern uint8_t rock_worn[CELLS], rock_lich[CELLS]; extern float rock_moss[CELLS];
+enum { BARK_FLAKED = 80, BARK_CALLUS = 100, BARK_CUT = 150, BARK_HOLLOW = 200 }; // bark: below 80 how deep it has split; then where a scale has come off; then new wood rolling over a cut; the cut itself; and where it has rotted hollow
+void age_step(void);
+void age_clear(void);
+void bark_age(int c, float dt); int bark_bears(int c); // plants.c
+float sun_on(int c), sun_round(int c); // light straight from the sun, and from all round
 void sun_step(void);
 void sun_clear(void);
 float sun_get(int k); float sun_air(void); float sun_warm(int c); float steam(float t); // how warm the day is, and a pixel; how much vapour air can hold, against 25 degrees

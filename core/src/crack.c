@@ -182,8 +182,10 @@ static int settle_window(float x, float y) {
             int c = (wy + v) * W + wx + u; m = rock[c]; off.px[v][u] = 1; off.r[v][u] = win.r[v][u]; off.d[v][u] = win.d[v][u];
             rock[c] = 0; rock_r[c] = rock_d[c] = 0; ground_changed(c % W, c / W); if (c % W == (int)x && c / W == (int)y) mine = 1;
         }
+        // What it broke from is fresh there, and so is the piece's own broken side.
+        static uint8_t worn_[LN][LN], lich_[LN][LN]; for (int v = 1; v < LN - 1; v++) for (int u = 1; u < LN - 1; u++) if (off.px[v][u]) { static const int U[4] = { 1, -1, 0, 0 }, V[4] = { 0, 0, 1, -1 }; const int c = (wy + v) * W + wx + u; int broke = 0; for (int q = 0; q < 4; q++) { const int e = c + V[q] * W + U[q]; if (!off.px[v + V[q]][u + U[q]] && rock[e] && !own_tree[e]) { broke = 1; rock_worn[e] = rock_lich[e] = 0; } } worn_[v][u] = broke ? 0 : rock_worn[c]; lich_[v][u] = broke ? 0 : rock_lich[c]; }
         static uint8_t tone[LN][LN]; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) tone[v][u] = rock_shade[(wy + v) * W + wx + u];
-        int i = size[k] >= CHIP ? body_new(wx + LN / 2, wy + LN / 2, 0, &off, m, 0) : -1; if (i >= 0) { memcpy(b[i].tone, tone, sizeof tone); b[i].toned = 1; b[i].gx = wx; b[i].gy = wy; b[i].bedded = 1; b[i].seed = rock_seed; } if (i >= 0 && mine) body_wedged(i);
+        int i = size[k] >= CHIP ? body_new(wx + LN / 2, wy + LN / 2, 0, &off, m, 0) : -1; if (i >= 0) { memcpy(b[i].tone, tone, sizeof tone); memcpy(b[i].worn, worn_, sizeof worn_); memcpy(b[i].lich, lich_, sizeof lich_); b[i].toned = 1; b[i].gx = wx; b[i].gy = wy; b[i].bedded = 1; b[i].seed = rock_seed; } if (i >= 0 && mine) body_wedged(i);
         if (i < 0) for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) chip(wx + u + .5f, wy + v + .5f, 0, 0, m);
         if (mine) got = i;
         for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (off.px[v][u]) grains_cell_freed((wy + v) * W + wx + u, 0);

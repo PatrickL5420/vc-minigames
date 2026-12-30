@@ -401,7 +401,7 @@ Plant trees close together and you should get a wood, not a row of garden trees.
 
 Everything keeps a memory of its age and of what has happened to it, and shows it.
 
-- **Bark:** a trunk grows from inside and its bark doesn't, so old bark is stretched until it splits. That's the published account ([Federl and Prusinkiewicz](https://algorithmicbotany.org/papers/fracture.iccs2004.pdf), and [Kratt and others](https://cs.purdue.edu/homes/bbenes/papers/Kratt15CGF.pdf), who tie the cracks to how fast the trunk thickens), and it gives texture only where wood has really thickened: smooth twigs, creased limbs, deep plates at the foot. Each kind splits in its own way: pine in thick plates, elm in furrows, juniper in peeling strips, cherry in bands round the stem, maple late and shallow.
+- **Bark:** a trunk grows from inside and its bark doesn't, so old bark is stretched until it splits. That's the published account ([Federl and Prusinkiewicz](https://algorithmicbotany.org/papers/fracture.iccs2004.pdf), and [Kratt and others](https://cs.purdue.edu/homes/bbenes/papers/Kratt15CGF.pdf), who tie the cracks to how fast the trunk thickens), and it gives texture only where wood has really thickened: smooth twigs, creased limbs, deep plates at the foot. Each kind splits in its own way: pine in thick plates, elm in furrows, juniper in peeling strips, cherry in bands round the stem, maple late and shallow. *Corrected while building:* a Chinese elm's bark [isn't furrowed](https://mdc.mo.gov/discover-nature/field-guide/elms); it comes off in scales and shows orange beneath, so that's what it does.
 - **Old trees:** heavier limbs, rounder crowns, dead tips, hollows where a limb was lost, and cuts that close over with a rolled edge.
 - **Stone:** a skin that darkens and takes on warm and grey tones, from water going in and out carrying minerals ([Dorsey and others](https://graphics.stanford.edu/~henrik/papers/sig99/)). Stains run down from where water drips. Fresh breaks stay pale for a long time, so you can see what's new.
 - **Rounded stone:** a corner is open to the weather on more sides than a face, so it wears first. A few grains come loose and become sand, by real transfer. This is wear on single stones. The land itself doesn't move.
@@ -796,12 +796,18 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Check: bare ground fills in the order real ground does, without being told to
 
 **6e. Growing old**
-- [ ] Bark that splits as the trunk thickens, in each kind's own way
-- [ ] Hollows, dead tips and cuts that close over
-- [ ] Stone that darkens, stains and rounds off; fresh breaks that stay pale
-- [ ] Lichen
-- [ ] Beams that silver and crack along the grain
-- [ ] Trees you've tended never die of age
+- [x] Bark that splits as the trunk thickens, in each kind's own way: plates on pine, strips on juniper, bands round cherry, scales that come off elm, and hardly at all on maple
+- [x] Cuts that show pale, go grey and close over from the edges with a rolled lip. Now and then rot gets in first on a thick stem and leaves a small hollow. The hollow is dark, rotten wood, not an empty hole
+- [x] Old trees that lose a twig at the top now and then. It stays silver on pines and junipers, and snaps off the rest
+- [ ] Hollows that are really empty, for things to live in
+- [ ] Seen in a long run: a dead tip on an old tree
+- [x] Stone that darkens from its skin inwards, stains where it's wet and loses its corners as real grains; fresh breaks that stay pale
+- [x] Lichen: three kinds, on stone, old bark and beams, in patches that meet and stop, and die back in the middle
+- [x] Beams that silver and crack along the grain, and stay sound
+- [x] Trees you've tended never die of age. Others may, once they're past twenty years, which is three hours
+- [x] No more bare whips on old crowns: a shoot whose side branches have been shed waits for new ones
+- [ ] Shown to you, for you to approve: bark, cuts, stones, lichen and beams, new and old
+- [ ] How fast it all goes, agreed with you: about ten minutes for a beam to go silver, twenty for lichen to show
 
 **6f. World generation**
 - [ ] Same seed, same world; a new one each time you ask

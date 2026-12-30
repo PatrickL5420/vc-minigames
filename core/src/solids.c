@@ -51,7 +51,7 @@ static void ensure(void) {
 
 void solids_clear(void) {
     if (alive) b2DestroyWorld(world);
-    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; nchips = 0; damp_clear(); sun_clear(); rock_let_go();
+    alive = 0; body_top = 0; link_top = 0; grabbed = -1; holding = 0; lift.on = 0; next_group = 1; nchips = 0; damp_clear(); age_clear(); sun_clear(); rock_let_go();
     memset(b, 0, sizeof b); memset(links, 0, sizeof links); memset(block_made, 0, sizeof block_made); memset(body_at, 0, sizeof body_at);
     ensure();
 }
@@ -292,6 +292,8 @@ static void come_apart(int i) {
     if (!parts) { body_drop(i); return; }
     for (int k = 2; k <= parts; k++) if (size[k] > size[big]) big = k;
     if (parts > 1) fungus_drop(i);
+    // A broken side is fresh: pale, bare and unsilvered.
+    if (parts > 1) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] && ((x && part[y][x - 1] && part[y][x - 1] != part[y][x]) || (x < LN - 1 && part[y][x + 1] && part[y][x + 1] != part[y][x]) || (y && part[y - 1][x] && part[y - 1][x] != part[y][x]) || (y < LN - 1 && part[y + 1][x] && part[y + 1][x] != part[y][x]))) { o->worn[y][x] = o->lich[y][x] = 0; if (!o->lying && !o->tree) o->jin[y][x] = 0; }
     // Each piece keeps its share of the water; what the crumbs held dries off.
     const float soaked_ = o->n ? o->wet / o->n : 0; for (int k = 1; k <= parts; k++) if (size[k] >= CHIP) o->wet -= soaked_ * size[k]; vapour += fmaxf(o->wet, 0); o->wet = size[big] >= CHIP ? soaked_ * size[big] : 0;
     const Lump all = o->k; const b2Vec2 v = b2Body_GetLinearVelocity(o->id), at = b2Body_GetWorldCenter(o->id); const float w = b2Body_GetAngularVelocity(o->id), a = b2Rot_GetAngle(b2Body_GetRotation(o->id));
@@ -303,7 +305,7 @@ static void come_apart(int i) {
         for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
         if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
         if (to[k] >= 0) {
-            Body* z = &b[to[k]]; z->wet = soaked_ * size[k]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->old = o->old; memcpy(z->jin, o->jin, sizeof z->jin); memcpy(z->rotten, o->rotten, sizeof z->rotten); memcpy(z->girth, o->girth, sizeof z->girth); memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
+            Body* z = &b[to[k]]; z->wet = soaked_ * size[k]; z->seed = o->seed; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->old = o->old; memcpy(z->jin, o->jin, sizeof z->jin); memcpy(z->worn, o->worn, sizeof z->worn); memcpy(z->lich, o->lich, sizeof z->lich); memcpy(z->rotten, o->rotten, sizeof z->rotten); memcpy(z->girth, o->girth, sizeof z->girth); memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
             if (o->leaves) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (o->leaf[y][x]) { // leaves go with the nearest wood
                 int in = 0; float bd = 1e9f; for (int j = 0; j < LN; j++) for (int q = 0; q < LN; q++) if (part[j][q]) { float e = (q - x) * (q - x) + (j - y) * (j - y); if (e < bd) { bd = e; in = part[j][q]; } }
                 if (in == k) { z->leaf[y][x] = 1; z->leaf_tone[y][x] = o->leaf_tone[y][x]; z->leaf_dry[y][x] = o->leaf_dry[y][x]; z->leaves++; o->leaf[y][x] = 0; o->leaves--; }

@@ -29,7 +29,7 @@ test("random use of every tool: nothing lost, nothing out of place", () => {
         for (let i = 0; i < m; i++) cells.add(Math.floor(gy[i]) * W + Math.floor(gx[i]));
         assert.equal(cells.size, m, `two grains in one cell after ${k}`);
     }
-    kept(c);
+    kept(c); for (let k = 0; k < 4; k++) { c.age_by(300); run(c, 20); } kept(c); // and after it has all weathered: stones lose their corners as real grains
 });
 
 

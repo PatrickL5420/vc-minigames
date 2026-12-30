@@ -17,6 +17,8 @@ float steam(float t) { t = clampf(t + 40, 0, 110); const int k = t; return steam
 float dries(int c) { return steam(heat[c]); }
 float sun_air(void) { return warm_air; }
 float sun_warm(int c) { return heat[c]; }
+float sun_on(int c) { return direct[c]; }
+float sun_round(int c) { return around[c]; }
 
 static void place(void) {
     const float a = (hour - 12) * .2618f, e = asinf(clampf(sinf(LAT) * sinf(DECL) + cosf(LAT) * cosf(DECL) * cosf(a), -1, 1));
