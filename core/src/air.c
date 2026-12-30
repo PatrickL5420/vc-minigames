@@ -134,14 +134,19 @@ static void walls(void) {
 }
 
 // Without weather there's no moving air but the hand's gusts, and all the sky's water is one amount. What dries off the garden goes there, and what's too much
-// runs back into the pond, so nothing dries up or is lost.
+// settles again as dew, as much on each stretch of ground as on each stretch of pond, so nothing dries up or is lost. Where there's next to no
+// water at all, damp air still comes in from the country round about, and is counted.
 static void sweep(void) { double t = 0; for (int j = 0; j < AH; j++) EACH { t += q[j][i] + c_[j][i]; q[j][i] = c_[j][i] = 0; } away += t; }
 static void hush(void) { sweep(); away += ice_water(); ice_clear(); puffs_clear(); memset(u_all, 0, sizeof u_all); memset(v_all, 0, sizeof v_all); memset(p__all, 0, sizeof p__all); memset(brim, 0, sizeof brim); sky.wet = 0; blowing = fading = 0; }
 static void calm_step(void) {
     enum { SLOW = 3 }; if (tick % 12 == 0) walls(); const int turn = tick++ % SLOW; away += vapour; vapour = 0;
     if (turn == 0) {
         const float air = sun_air(); plain = steam(13.3f + .1f * (air - 17.5f) - 1.3f * fminf(sun_now(), 1)); room_ = clampf((1.02f - plain / steam(air)) * 4, 0, 1);
-        int n = 0; for (int i = 0; i < AW; i++) n += pond_[i] != 0; const double over = away - stock; if (n && over > 0) { const float each = over * SLOW * DT / 10 / n; for (int i = 0; i < AW; i++) if (pond_[i]) { due[i] += each; away -= each; } }
+        int n = 0; for (int i = 0; i < AW; i++) n += pond_[i] != 0; const double over = away - stock;
+        // Open water gives up a little too, and ground that has dried takes it in. What the ground can't hold drains back underneath.
+        if (n) { double took = 0; for (int i = 0; i < AW; i++) if (!pond_[i]) took += soak_in(i * A + (int)(rndf() * A), .16f * SLOW * DT); for (int i = 0; i < AW; i++) if (pond_[i]) due[i] -= took / n; }
+        if (over > 0) { const float each = over * SLOW * DT / 10 / AW; for (int i = 0; i < AW; i++) if (pond_[i]) { due[i] += each; away -= each; } else away -= soak_in(i * A + (int)(rndf() * A), each); }
+        if (away < 60) { const float t = .5f * SLOW * DT; away += t; poured[water] += t; abroad += t; }
     }
     if (fading && turn == 1) { // what was in the sky thins out over several seconds
         const float k = expf(-.45f * SLOW * DT); double t = 0; for (int j = 0; j < AH; j++) EACH { t += q[j][i] + c_[j][i] * (1 - k); q[j][i] = 0; c_[j][i] *= k; } away += t;

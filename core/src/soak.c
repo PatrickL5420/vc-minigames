@@ -28,6 +28,11 @@ static void curves(void) {
     }
 }
 
+float soak_in(int x, float px) {
+    for (int y = 0; y < H; y++) { const int c = y * W + x, i = g_head[c]; if (body_at[c] || (rock[c] && !own_tree[c]) || liquid_touch(x + .5f, y + .5f) > .35f) return 0;
+        if (i < 0 || !resting[c] || light_grain(i) || mat[g.mat[i]][P_PORES] <= 0) continue; const float t = clampf(mat[g.mat[i]][P_PORES] * .28f - g.wet[i], 0, px); g.wet[i] += t; return t; }
+    return 0;
+}
 void soak_start(int level) {
     curves(); tick = 0; air_start();
     // It starts at rest: ground below open water is full, and above it holds what its pores can lift.
@@ -106,7 +111,7 @@ static void drops(void) {
             const int c = y * W + x; float t = (dries(c) - air_damp(c)) * (d.mass[k] < .5f ? .006f : .001f); if (t > 0) { t = fminf(t, d.mass[k] * .5f); d.mass[k] -= t; air_give(c, t); }
             else *air_due(x) += air_take(c, -t);
             // What settles on it fills up drops that have shrunk, or adds one.
-            float* due = air_due(x); if (*due > 0 && d.mass[k] < 1) { const float a = fminf(*due, 1 - d.mass[k]); d.mass[k] += a; *due -= a; }
+            float* due = air_due(x); if (*due < 0) { const float a = fminf(-*due, d.mass[k] * .3f); d.mass[k] -= a; *due += a; } else if (*due > 0 && d.mass[k] < 1) { const float a = fminf(*due, 1 - d.mass[k]); d.mass[k] += a; *due -= a; }
             else if (*due >= 1 && open_at(x, y - 1)) { const int e = drop_new(d.x[k], y - .5f, water); if (e >= 0) *due -= d.mass[e] = 1; }
         }
         // Fine soil settles on the ground below as a thin layer, which is ground again once there's a whole pixel of it. Fast water stirs it up.

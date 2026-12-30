@@ -35,7 +35,7 @@ float rndf(void); // 0..1
 
 // ledger.c: the only place matter is made or destroyed.
 extern double poured[MAX_MATS], removed[MAX_MATS];
-enum { LIFE_NONE, LIFE_GRASS_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_FLOWER_SEED, LIFE_PETAL, LIFE_MUSHROOM, LIFE_FROND, LIFE_FERN_SPORE, LIFE_WATER_SEED }; // the parts plants need, by material
+enum { LIFE_NONE, LIFE_WILD_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_PETAL, LIFE_MUSHROOM, LIFE_FROND }; // the parts plants need, by material
 extern int water, soil; // the material that soaks in, and the one that clouds water
 void world_clear(void);
 
@@ -59,7 +59,7 @@ typedef struct {
     float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
     int cell[MAX_GRAINS];
     short hx[MAX_GRAINS], hy[MAX_GRAINS]; // while it's held: its place in the handful, from the pointer
-    uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS], shade[MAX_GRAINS];
+    uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS]; uint16_t shade[MAX_GRAINS];
 } Grains;
 extern Grains g;
 extern int g_head[CELLS];     // the grain in each cell, or -1
@@ -184,6 +184,7 @@ void fungus_drop(int i);
 static inline float body_full(const Body* o) { return o->n ? o->wet / (o->n * SODDEN) : 0; }
 float body_cover(const Body* o, float x, float y);
 void chip(float x, float y, float vx, float vy, int m); // a loose pixel, put into the world when there's room
+void chip_look(int tone, float dry); // how the last one looks, if it was part of a plant
 double chips_waiting(int m);
 /** The body's pixel at a point measured from the middle of its grid: 0 if there's none. */
 static inline int body_px(const Body* o, float lx, float ly, int* u, int* v) { *u = (int)floorf(lx + LN / 2 + .002f); *v = (int)floorf(ly + LN / 2 + .002f); return *u >= 0 && *v >= 0 && *u < LN && *v < LN && o->k.px[*v][*u]; }
@@ -192,6 +193,7 @@ void solids_step(void);
 // soak.c: water in the ground, soil in the water, and moisture in the air.
 extern double vapour; // given off into the air, but not by whom
 void soak_step(void);
+float soak_in(int x, float px); // water that settles on the ground in a column; returns how much
 void soak_start(int level); // a new world's ground water; level is the row its open water starts at
 
 // damp.c: the film of water on rock and solids, and the smears that mud leaves.
@@ -224,8 +226,8 @@ int limb_root(int i, float x, float y, float strength, float thick);
 int limbs(int i, int* out, int* ground); // everything that's still one tree with a piece
 
 // plants.c
-extern int timber, leafy, straw, grass_seed, tree_seed, mossy, flower_seed, petal, mushroom, frond, fern_spore, water_seed;
-extern uint8_t veg[CELLS], veg_tone[CELLS], veg_dry[CELLS]; // leaves and grass: they're in the way of light, but not of matter
+extern int timber, leafy, straw, wild_seed, tree_seed, mossy, petal, mushroom, frond;
+extern uint8_t veg[CELLS], veg_dry[CELLS]; extern uint16_t veg_tone[CELLS]; // leaves and grass: they're in the way of light, but not of matter
 int root_wood(int c); extern uint8_t root_show[CELLS]; extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
 extern float rock_moss[CELLS];
 /* A tree is deep, and its branches are narrow: what falls on it goes past them, in front or behind.
@@ -233,7 +235,7 @@ extern float rock_moss[CELLS];
 static inline int tree_wood(int c) { return rock[c] && own_tree[c]; }
 static inline int light_grain(int i) { return mat[g.mat[i]][P_AIR] > 0 || g.mat[i] == timber; }
 static inline int limb_at(int c) { return body_at[c] && b[body_at[c] - 1].tree; } // the same, while the tree is swinging as solids
-extern double carbon;
+extern double carbon, abroad;
 void plants_step(void);
 void plants_clear(void);
 void plants_pick(float x, float y, float r);

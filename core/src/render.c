@@ -158,7 +158,7 @@ EXPORT void render(void) {
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
     for (int i = 0; i < g.n; i++) {
         const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
-        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(g.spare[i] * 60 + .5f) << 14 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
+        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(clampf(g.spare[i], 0, 2) * 60 + .5f) << 17 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
         uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i]));
         if (g.silt[i] > .05f && m != soil) col = mix(col, shade(soil, vary(soil, g.shade[i]) * 1.15f), fminf(g.silt[i], 1) * .55f); // a skin of settled silt
         if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);

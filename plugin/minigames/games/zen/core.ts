@@ -5,7 +5,7 @@
 
 // Loads the compiled physics core and gives its calls names and types.
 
-import { flowerNumbers, flowers, GREENS, greens, kindNumbers, trees } from "./life";
+import { kindNumbers, trees, wild, wildNumbers } from "./life";
 import { byName, materials, numbers } from "./materials";
 import type { Tool } from "./protocol";
 import { HEIGHT, paintWorld, WIDTH } from "./worlds";
@@ -48,7 +48,7 @@ interface Exports {
     hand_tool(tool: number, m: number, size: number, upright: number): void;
     hand_turn(angle: number): void;
     set_kind(k: number, p: number, v: number): void;
-    set_flower(k: number, p: number, v: number): void;
+    set_wild(k: number, p: number, v: number): void;
     plant_stat(k: number): number;
     hand_holding(): number;
     hand_over(): number;
@@ -86,8 +86,7 @@ export class Core {
         this.x._initialize?.();
         for (const m of materials) numbers(m).forEach((v, p) => this.x.set_mat(m.id, p, v));
         trees.forEach((k, i) => kindNumbers(k).forEach((v, p) => this.x.set_kind(i, p, v)));
-        flowers.forEach((k, i) => flowerNumbers(k).forEach((v, p) => this.x.set_flower(i, p, v)));
-        greens.forEach((k, i) => flowerNumbers(k).forEach((v, p) => this.x.set_flower(GREENS + i, p, v)));
+        wild.forEach((k, i) => wildNumbers(k).forEach((v, p) => this.x.set_wild(i, p, v)));
     }
 
     newWorld(name: string, seed: number) {

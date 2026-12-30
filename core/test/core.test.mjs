@@ -12,16 +12,18 @@ const world = (paint, seed, weather) => {
 };
 const floor = put => { put(0, 190, W, 200, "Bedrock"); put(320, 40, 326, 190, "Bedrock"); };
 const wood = id("Wood");
-const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed", "Leaf", "Grass", "Flower seed", "Petal", "Mushroom", "Frond", "Fern spore", "Water seed"];
+/** Where the grains are, but for the seeds that drift in. */
+const ground = c => { const n = c.world_stat(0), m = new Uint8Array(c.memory.buffer, c.grains_mat(), n), not = (_, i) => m[i] !== id("Wild seed") && m[i] !== id("Tree seed"); return xy(c, "grains", n).map(a => a.filter(not)); };
+const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone", "Gravel", "Wild seed", "Tree seed", "Leaf", "Grass", "Petal", "Mushroom", "Frond"];
 const kept = c => { for (const m of all) { const off = c.amount(id(m)) - c.count_poured(id(m)) + c.count_removed(id(m)); assert.ok(Math.abs(off) < .5, `${m} was made or lost: ${off}`); } assert.equal(c.count_bad(), 0); };
 const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1); run(c, 1); } };
 
 test("random use of every tool: nothing lost, nothing out of place", () => {
-    const c = world(put => { floor(put); put(0, 150, 140, 190, "Dirt"); put(140, 160, 260, 190, "Water"); put(260, 140, 320, 190, "Sand"); for (let x = 4; x < 130; x += 3) put(x, 149, x + 1, 150, "Grass seed"); put(30, 148, 31, 149, "Tree seed"); put(90, 148, 91, 149, "Tree seed"); put(60, 148, 61, 149, "Fern spore"); for (const x of [160, 190, 220]) put(x, 189, x + 1, 190, "Water seed"); });
+    const c = world(put => { floor(put); put(0, 150, 140, 190, "Dirt"); put(140, 160, 260, 190, "Water"); put(260, 140, 320, 190, "Sand"); for (let x = 4; x < 130; x += 3) put(x, 149, x + 1, 150, "Wild seed"); put(30, 148, 31, 149, "Tree seed"); put(90, 148, 91, 149, "Tree seed"); for (const x of [160, 190, 220]) put(x, 189, x + 1, 190, "Wild seed"); });
     run(c, 1800); // trees and grass to play with
-    let s = 99; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone", "Gravel", "Grass seed", "Tree seed", "Flower seed", "Fern spore", "Water seed"].map(id);
+    let s = 99; const r = () => (s = Math.imul(s, 48271) % 2147483647, Math.abs(s) / 2147483647), pour = ["Sand", "Dirt", "Water", "Wood", "Stone", "Gravel", "Wild seed", "Tree seed"].map(id);
     for (let k = 0; k < 100; k++) {
-        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .4 ? 0 : t < .68 ? 1 : t < .78 ? 2 : t < .84 ? 3 : t < .93 ? 4 : 5, pour[Math.floor(r() * 11)], 2 + r() * (k % 4 ? 14 : 38), 0);
+        const t = r(), x = r() * 320, y = r() * 200; c.hand_tool(t < .4 ? 0 : t < .68 ? 1 : t < .78 ? 2 : t < .84 ? 3 : t < .93 ? 4 : 5, pour[Math.floor(r() * pour.length)], 2 + r() * (k % 4 ? 14 : 38), 0);
         const dx = (r() - .5) * 200, dy = (r() - .5) * 200, n = 5 + Math.floor(r() * 20); if (r() < .3) c.hand_turn((r() - .5) * 3); drag(c, x, y, x + dx, y + dy, n); c.hand_set(x + dx, y + dy, 0, r() < .8 ? 1 : 0); run(c, 30 - n);
         const m = c.world_stat(0), [gx, gy] = xy(c, "grains", m), cells = new Set();
         for (let i = 0; i < m; i++) cells.add(Math.floor(gy[i]) * W + Math.floor(gx[i]));
@@ -46,7 +48,7 @@ test("water sinks through dirt slowly, behind a clear edge, and through sand fas
 test("mud is carried and thrown in one piece", () => {
     const c = world(put => { floor(put); put(0, 170, 150, 190, "Dirt"); put(0, 160, 150, 170, "Water"); put(150, 150, 154, 190, "Bedrock"); }); run(c, 60);
     c.hand_tool(0, 0, 8, 0); c.hand_set(60, 180, 1, 1); run(c, 3); drag(c, 60, 180, 60, 80, 60); drag(c, 60, 80, 230, 80, 60); run(c, 30); c.hand_set(230, 80, 0, 1); run(c, 20);
-    const [x, y] = xy(c, "grains", c.world_stat(0)); let n = 0, x0 = 999, x1 = 0; for (let i = 0; i < x.length; i++) if (y[i] < 130 + UP && x[i] > 190) { n++; x0 = Math.min(x0, x[i]); x1 = Math.max(x1, x[i]); }
+    const [x, y] = ground(c); let n = 0, x0 = 999, x1 = 0; for (let i = 0; i < x.length; i++) if (y[i] < 130 + UP && x[i] > 190) { n++; x0 = Math.min(x0, x[i]); x1 = Math.max(x1, x[i]); }
     assert.ok(n > 90 && x1 - x0 < 26, `${n} px over ${x1 - x0}`); kept(c);
 });
 
@@ -59,12 +61,12 @@ test("a mixed handful of wet and dry ground falls freely, with nothing left in t
     const c = world(put => { floor(put); put(0, 150, 320, 190, "Dirt"); put(0, 140, 150, 150, "Water"); for (let x = 0; x < 150; x += 6) put(x, 154, x + 3, 168, "Sand"); }); run(c, 90);
     for (const x of [40, 70, 100]) {
         c.hand_tool(0, 0, 12, 0); c.hand_set(x, 160, 1, 1); run(c, 2); drag(c, x, 160, x, 40, 30); drag(c, x, 40, x + 120, 30, 20); run(c, 20); c.hand_set(x + 120, 30, 0, 1); run(c, 90); c.hand_set(5, 5, 0, 0);
-        const [, y] = xy(c, "grains", c.world_stat(0)); let up = 0; for (const v of y) up += v < 105 + UP; assert.ok(up < 3, `${up} px are still in the air`);
+        const [, y] = ground(c); let up = 0; for (const v of y) up += v < 105 + UP; assert.ok(up < 3, `${up} px are still in the air`);
     }
     kept(c);
 });
 test("a handful pulled up from below keeps to the pointer's line and heaps nothing up", () => {
-    const c = world(put => { floor(put); put(0, 110, 320, 190, "Dirt"); }); run(c, 30); const top = () => xy(c, "grains", c.world_stat(0));
+    const c = world(put => { floor(put); put(0, 110, 320, 190, "Dirt"); }); run(c, 30); const top = () => ground(c);
     c.hand_tool(0, 0, 10, 0); c.hand_set(100, 160, 1, 1); run(c, 2); drag(c, 100, 160, 106, 60, 30); run(c, 10); let up = 0, [x, y] = top();
     for (let i = 0; i < x.length; i++) up += y[i] < 106 + UP && Math.hypot(x[i] - 106, y[i] - 60 - UP) > 16; assert.ok(up < 12, `${up} px were pushed up`);
     drag(c, 106, 60, 286, 20, 15); [x, y] = top(); let n = 0, X = 0, Y = 0; for (let i = 0; i < x.length; i++) if (y[i] < 90 + UP && x[i] > 150) { n++; X += x[i]; Y += y[i] - UP; } X /= n; Y /= n;
@@ -94,4 +96,10 @@ test("shade keeps the ground cooler and damper than the sun does", () => {
     let open = 0, shade = 0; c.sun_set(11.5); for (let k = 0; k < 50; k++) { run(c, 60); open += c.sunlit(150, 299) / 50; shade += c.sunlit(320, 299) / 50; } // clouds come and go
     assert.ok(open > shade * 2, `${open} ${shade}`);
     assert.ok(c.warmth(150, 300) > c.warmth(320, 300) + 3 && damp(320) >= damp(150), `${c.warmth(150, 300)} ${c.warmth(320, 300)}, ${damp(150)} ${damp(320)}`);
+});
+test("whatever is left of the garden, life comes back to it", () => {
+    // Bare rock, dry sand, dug soil and drowned rock, with no plant, no seed and nothing sown.
+    const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(160, 310, 320, 330, "Sand"); put(320, 300, 480, 330, "Dirt"); put(480, 290, 484, 330, "Bedrock"); put(484, 300, W, 330, "Water"); }, 5), m = c.mass(); run(c, 3600);
+    const kinds = Array.from({ length: 31 }, (_, k) => c.wild_count(k)); assert.ok(c.life_cover() < 30, `${c.life_cover()}% is still bare`); assert.ok(kinds.filter(n => n).length > 5, `${kinds}`);
+    assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
 });

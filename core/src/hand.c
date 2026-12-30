@@ -116,8 +116,8 @@ static void tool_pour(void) {
     }
     int n = 2 + (int)(h.size * .8f), life = (int)mat[h.mat][P_LIFE];
     // Seeds are sown, not heaped.
-    const int few = life == LIFE_TREE_SEED || life == LIFE_FERN_SPORE || life == LIFE_WATER_SEED;
-    if (life == LIFE_GRASS_SEED || few) { if ((h.t -= DT) > 0 && h.was) return; h.t = few ? .6f : .5f / h.size; n = 1; if (life == LIFE_TREE_SEED) r = 0; }
+    const int few = life == LIFE_TREE_SEED;
+    if (life == LIFE_WILD_SEED || few) { if ((h.t -= DT) > 0 && h.was) return; h.t = few ? .6f : .5f / h.size; n = 1; if (few) r = 0; }
     for (int q = 0; q < n; q++) {
         float a = rndf() * 6.283f, e = sqrtf(rndf()) * r, x = h.x + cosf(a) * e, y = h.y + sinf(a) * e; int cx = floorf(x), cy = floorf(y);
         if (solid_at(cx, cy) || body_at[cy * W + cx] || g_head[cy * W + cx] >= 0) continue;

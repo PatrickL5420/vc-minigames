@@ -5,7 +5,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 **Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
 
 - **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
-- **Things grow.** Sow seeds in damp soil and grass spreads; wild flowers come up in fields; trees grow by a published model of how real ones do, turn to the light, grow round each other, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
+- **Things grow.** One kind of seed holds thirty wild plants, and what comes up is what suits the spot: thyme on sand, ferns in shade, iris at the water's edge, lilies on it. Seed also drifts in from outside, so bare ground never stays bare for long. Trees grow by a published model of how real ones do, turn to the light, grow round each other, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
 - **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil turns to mud that comes up in blobs, slumps and smears, and stones settle into it.
 - **Things rot.** Fallen twigs go first and thick wood becomes logs, where moss and mushrooms grow.
 

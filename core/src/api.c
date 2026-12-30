@@ -8,6 +8,7 @@ EXPORT int world_stat(int k) { switch (k) { case 0: return g.n; case 1: return a
 EXPORT int place_log(float x, float y, float a, float len, int m) { int i = log_add(x, y, a, len, m); solids_raster(); return i; }
 EXPORT int place_block(float x, float y, float a, float hw, float hh, int m) { int i = body_add(x, y, a, hw, hh, m, 0); solids_raster(); return i; }
 EXPORT float body_get(int i, int k) { const Body* o = &b[i]; if (!o->used) return NAN; switch (k) { case 0: return o->x; case 1: return o->y; case 2: return atan2f(o->s, o->c); case 3: return o->vx; case 4: return o->vy; case 5: return o->n; case 6: return o->tree; case 7: return o->ox - o->hx; case 8: return o->oy - o->hy; case 9: return o->s; case 10: return o->rot; case 11: return o->n ? o->wet / (o->n * FIBRES) : 0; case 12: { float m = 0; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) m += o->k.px[v][u] && o->moss[v][u] > .3f; return m; } case 13: return o->nfungus; } return 0; }
+EXPORT uint8_t* grains_mat(void) { return g.mat; }
 EXPORT float* grains_x(void) { return g.x; }
 EXPORT float* grains_y(void) { return g.y; }
 EXPORT float* drops_x(void) { return d.x; }

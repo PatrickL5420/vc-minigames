@@ -21,7 +21,7 @@ What that means in practice:
 2. **At rest is not the same as fake.** Settled ground sleeps to save time. Touch it, wet it, heat it or undermine it, and it wakes as the same grains it was.
 3. **No canned animations.** Nothing plays a prepared sequence. A tree sways because air pushes springy wood. Mist drifts because the air carries it.
 4. **No scripted outcomes.** Code describes how matter behaves, never "when X happens, show Y".
-5. **Mass is conserved.** Nothing appears, vanishes or changes size by itself. Only **Pour** adds and only **Remove** takes away, and both do it visibly.
+5. **Mass is conserved.** Nothing appears, vanishes or changes size by itself. Only **Pour** adds and only **Remove** takes away, and both do it visibly. The one other way in is from the country round about: seed on the wind, and a little damp air when the garden has next to no water. Both are counted.
 6. **Nothing changes in one frame.** Every change is a process you can watch.
 
 **Where this has limits:**
@@ -104,7 +104,7 @@ The hand is part of the physics: something loose is carried as one rigid piece, 
 
 ## Matter and change
 
-You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed and tree seed** now; **clay** later. Grass, flower, fern and water plant seed become one kind of seed in step 6 (see Life). Moss comes by itself where soil, wood and stone stay damp. Everything else grows, or is made by what you do.
+You pour from a few: **water, sand, dirt, gravel, stone, wild seed and tree seed** now; **clay** later. Wild seed holds every plant but the trees, and what suits the spot comes up (see Life). Moss comes by itself where soil, wood and stone stay damp. Everything else grows, or is made by what you do.
 
 | What you see | What is really happening |
 |---|---|
@@ -238,29 +238,40 @@ A step takes about 5 ms at rest and 10 ms in a busy scene, out of 16.7. Sun, air
 
 ## Life
 
+> **The tenet of life: whatever you do, life comes back.** Leave the garden alone, tend it, or wreck it. Once things settle, what suits the place grows there. No garden ends as bare ground.
+
+It holds by four things, none of them a rescue that steps in:
+
+1. **Seed keeps arriving.** Wind and birds bring it from outside, one real grain at a time. Where plants already stand it comes to nothing, so it's bare ground that fills.
+2. **Something suits every kind of ground.** Stonecrop, thyme and wall-rue on bare rock and dry sand; poppies, daisies and grass on dug soil; sorrel and ivy in shade; reeds, lilies and waterweed as water gets deeper; water moss on drowned rock.
+3. **Water goes round.** What plants and ponds give off settles again as dew, on the land as much as on the pond. Plants of dry places can live on dew alone.
+4. **Buried seed keeps,** and wakes when you dig it up.
+
+What it can't do yet: loose stones and dry beams stay bare until lichen comes in 6e, and places with no light at all, such as deep caves, stay empty.
+
 The garden lives by itself: plants come up where they suit, flower, set seed, age, die and feed what comes next, and everything slowly looks older. Nothing here is a scene that plays. Each part below is a small rule about light, water, room and food, and the garden is what they add up to.
 
 It stays calm. Changes take minutes, nothing dies in a way that spoils what you're tending, and plants keep to the small, refined sizes they have now.
 
 ### One seed for everything
 
-Grass, Flowers, Fern and Water plant become one thing to sow: **Seeds**. Trees keep a seed of their own, because where a tree goes is a decision.
+What used to be Grass, Flowers, Fern and Water plant is one thing to sow: **Seeds**. Trees keep a seed of their own, because where a tree goes is a decision.
 
 - **A pixel of seed is a pinch of mixed wild seed.** What comes up depends on where it lands. The rest stays in the soil and waits, as [real seed banks](https://pmc.ncbi.nlm.nih.gov/articles/PMC3555522) do.
 - **Each spot is measured** by things the garden already works out: light over the day, how damp the soil is, how deep the water is, what the ground is made of, how rich it is, and how crowded.
 - **Each kind has a best value and a tolerance for each of those.** This is how ecologists describe where plants live: [Ellenberg's indicator values](https://nora.nerc.ac.uk/id/eprint/6411/1/ECOFACT2a.pdf), published for 1,791 British plants. The better the match, the likelier it comes up and the better it grows. A poor match can live, but stays small and loses to its neighbours.
 - **Edges come out soft,** because kinds overlap: meadow thins into rushes, rushes into reeds, reeds into lilies.
 
-| Where it lands | What comes up (a first set, to agree) |
+| Where it lands | What comes up |
 |---|---|
-| Dry sand, full sun | Thyme, stonecrop, small tufted fescue |
+| Dry sand, full sun | Thyme, stonecrop, lavender, small tufted fescue; thrift where it's damper |
 | Bare or freshly dug soil | Poppy, daisy: quick, short-lived, first to arrive |
-| Sunny meadow | Fine grasses, clover, buttercup, cow parsley, knapweed, lavender, allium |
-| Shade under trees | Ferns, bluebell, wood anemone, shade grasses |
+| Sunny meadow | Fine grasses, clover, buttercup, cow parsley, knapweed, oat grass, allium |
+| Shade under trees | Ferns, bluebell, wood anemone, wood sorrel, ivy |
 | Damp ground | Iris, marsh marigold, rushes, purple loosestrife |
 | Pond's edge | Reeds, bulrush |
 | Shallow water | Water lily, pondweed at the surface |
-| Deeper water | Waterweed |
+| Deeper water | Waterweed, and water moss on stone |
 | Stone and cracks | Moss, stonecrop, wall-rue (a tiny fern), lichen |
 | Dead wood | Moss, mushrooms, seedlings on old logs |
 
@@ -647,21 +658,30 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 6. Life
 
 **First, agree**
-- [ ] The first set of plants, and whether trees keep a seed of their own
-- [ ] Visible bees and hoverflies, or pollination you only see the results of
-- [ ] Whether there are seasons. The suggestion is no: each plant keeps its own time, so there's always something green and something in bloom
-- [ ] Whether stones lose real grains as they round off, or only change their look
+- [x] The first set of plants. Trees keep a seed of their own
+- [x] Bees and hoverflies you can see
+- [x] No seasons: each plant keeps its own time, so there's always something green and something in bloom
+- [x] Stones lose a few real grains as they round off
+
+**The tenet of life**
+- [x] Seed that arrives from outside as real grains, and comes up where the ground is bare
+- [x] Something that suits each kind of ground: rock, sand, gravel, soil, shade, wet ground, shallow and deep water
+- [x] Dew that falls on the land too. Before, everything plants gave off went back to the pond, so an untouched garden dried out and lost most of its grass in three minutes
+- [x] A stray tree seed now and then, once every tree is gone
+- [x] Looked at from bare rock, dry sand, gravel, soil, a drained valley, a flooded one, one left alone for nearly nine minutes and one wrecked. One quick test keeps watch
+- [ ] Life on loose stones and dry beams (with lichen, in 6e)
 
 **Before building**
 - [x] The sources read for real values: Ellenberg's table, wood decay, lichen growth, pond depths
 - [ ] From Makowski and others, [Synthetic silviculture](https://wp.faculty.wmi.amu.edu.pl/papers/Makowski.etal-2019-Synthetic-Silviculture.pdf): build plants from a few shared parts, each adapted to its place, so that hundreds stay cheap
 
 **6a. One seed, many plants**
-- [ ] Light, damp, depth, ground, richness and crowding measured for each spot, from what the garden already works out
-- [ ] Each kind described by what it likes and how much it puts up with, from Ellenberg's values
-- [ ] One Seeds entry in place of Grass, Flowers, Fern and Water plant; what suits the spot comes up
-- [ ] Seeds that don't suit stay in the soil and wake when things change
-- [ ] About twenty-five kinds, each shown to you beside the others before they go in
+- [x] Light, damp, depth, ground and crowding measured for each spot, from what the garden already works out. Richness goes by the kind of ground until 6d
+- [x] Each kind described by what it likes and how much it puts up with, from Ellenberg's values
+- [x] One Seeds entry in place of Grass, Flowers, Fern and Water plant; what suits the spot comes up
+- [x] Seeds that don't suit wait where they lie, and wake when things change. On the surface they last some minutes; buried, they keep
+- [x] Thirty kinds with the turf, in drifts that wander over the hours
+- [ ] Shown to you side by side, and changed as you like
 
 **6b. Growing**
 - [ ] Small plants that build themselves from joints, leaves and buds: rosette, tuft, stem, runner, climber, pad

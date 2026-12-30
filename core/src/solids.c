@@ -14,7 +14,7 @@ static b2WorldId world;
 static int alive;
 static b2BodyId anchor_body; // the fixed frame that ground anchors and the hand hold on to
 static int next_group = 1;
-static struct { float x, y, vx, vy, rot; int m; } chips[8192]; static float crumb; // how far gone what comes loose now is
+static struct { float x, y, vx, vy, rot; int m, tone; } chips[8192]; static float crumb; // how far gone what comes loose now is
 static int nchips;
 
 typedef struct { b2JointId id; int a, c; float force, torque, damage; float ax, ay; float hz, face; uint8_t used, kind; } Link;
@@ -172,7 +172,8 @@ static void unwedge(int i) {
     o->wedged = 0; reshape(i);
 }
 
-void chip(float x, float y, float vx, float vy, int m) { if (nchips < 8192) { chips[nchips].x = x; chips[nchips].y = y; chips[nchips].vx = vx; chips[nchips].rot = crumb; chips[nchips].vy = vy; chips[nchips++].m = m; } }
+void chip(float x, float y, float vx, float vy, int m) { if (nchips < 8192) { chips[nchips].x = x; chips[nchips].y = y; chips[nchips].vx = vx; chips[nchips].rot = crumb; chips[nchips].vy = vy; chips[nchips].tone = -1; chips[nchips++].m = m; } }
+void chip_look(int tone, float dry) { if (nchips) { chips[nchips - 1].tone = tone; chips[nchips - 1].rot = dry; } }
 double chips_waiting(int m) { int n = 0; for (int k = 0; k < nchips; k++) n += chips[k].m == m; return n; }
 /** Chips go into the nearest empty pixel. One that finds none waits. */
 static void place_chips(void) {
@@ -183,7 +184,7 @@ static void place_chips(void) {
             int x = X + i, y = Y + j, c = y * W + x; if (!in_world(x, y) || g_head[c] >= 0) continue; const int light_ = chips[k].m == timber || mat[chips[k].m][P_AIR] > 0; if ((rock[c] && !(light_ && own_tree[c])) || (body_at[c] && !(light_ && limb_at(c)))) continue;
             if (i * i + j * j < bd) { bd = i * i + j * j; best = c; }
         }
-        int i = best >= 0 ? grain_new(best % W, best / W, chips[k].m) : -1; if (i < 0) continue; if (chips[k].m == timber) g.spare[i] = chips[k].rot;
+        int i = best >= 0 ? grain_new(best % W, best / W, chips[k].m) : -1; if (i < 0) continue; if (chips[k].m == timber || chips[k].tone >= 0) g.spare[i] = chips[k].rot; if (chips[k].tone >= 0) g.shade[i] = chips[k].tone;
         g.vx[i] = clampf(chips[k].vx, -250, 250); g.vy[i] = clampf(chips[k].vy, -250, 250); chips[k] = chips[--nchips];
     }
 }
