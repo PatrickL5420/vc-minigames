@@ -23,6 +23,10 @@ export function createEngine(send: (m: FromEngine) => void) {
     const presses: boolean[] = [];
 
     let statsOn = false, statsAt = 0;
+    // How the screen refreshes, and what a step and a picture cost, both in ms.
+    const gaps: number[] = []; let beat = 0, waited = 0, stepCost = 0, drawCost = 0;
+    /** How many refreshes each step lasts, or 0 if no whole number comes close to 60 steps a second. */
+    const every = () => { const n = Math.max(1, Math.round(STEP / (beat || 1))); return beat && Math.abs(n * beat / STEP - 1) < .26 ? n : 0; };
     const steps: number[] = [], draws: number[] = [];
     const at = (list: number[], q: number) => list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length * q)] : 0;
 
@@ -62,10 +66,14 @@ export function createEngine(send: (m: FromEngine) => void) {
         frame = requestAnimationFrame(tick);
         let passed = last ? now - last : STEP;
         last = now;
-        // Screens that refresh "about" 60 times a second get exactly one step per frame.
-        if (Math.abs(passed - STEP) < 2.5) passed = STEP;
-        // If the computer can't keep up, the world slows down instead of skipping.
-        owed = Math.min(owed + passed, STEP * 2);
+        gaps.push(passed);
+        if (gaps.length >= 30) { beat = gaps.sort((a, b) => a - b)[15]; gaps.length = 0; }
+        const n = every();
+        // Every step lasts the same number of refreshes, so movement is even. The world may run up to a quarter faster or slower for it.
+        // A late picture is followed by one step and not two: catching up would make the next one late as well.
+        if (n) { if (++waited >= n || passed > beat * 1.5) { waited = 0; owed = STEP; } else owed = 0; }
+        // Other screens get as many steps as time has passed for, while there's time to work them out. If not, the world slows down.
+        else owed = Math.min(owed + passed, STEP * (stepCost * 2 + drawCost < Math.max(beat, STEP) * .8 ? 2 : 1));
 
         // Two steps in one frame share the pointer's way between them.
         let stepped = false;
@@ -82,13 +90,15 @@ export function createEngine(send: (m: FromEngine) => void) {
             seen.x = from_.x + (hand.x - from_.x) * part; seen.y = from_.y + (hand.y - from_.y) * part;
             core.x.hand_set(seen.x, seen.y, down ? 1 : 0, hand.inside ? 1 : 0);
             core.x.world_step();
-            if (statsOn) steps.push(performance.now() - from);
+            const took = performance.now() - from; stepCost += (took - stepCost) * .1;
+            if (statsOn) steps.push(took);
             stepped = true;
         }
         if (stepped || redraw) {
             const from = performance.now(), { image, liquid, path, tone, sun } = core.draw();
             renderer.draw(image, liquid, path, tone, core.froth(), core.waves(), sun, () => core!.sky(), core.ice(), core.rain(), core.sun, handLook(core), calm);
-            if (statsOn) draws.push(performance.now() - from);
+            const took = performance.now() - from; drawCost += (took - drawCost) * .1;
+            if (statsOn) draws.push(took);
             redraw = false;
         }
         const over = hand.inside ? core.x.hand_over() : 0, holding = core.x.hand_holding();
@@ -101,7 +111,7 @@ export function createEngine(send: (m: FromEngine) => void) {
         }
     }
 
-    const wake = () => { if (running && !stopped && !frame && core) { last = 0; owed = 0; frame = requestAnimationFrame(tick); } };
+    const wake = () => { if (running && !stopped && !frame && core) { last = owed = gaps.length = 0; frame = requestAnimationFrame(tick); } };
 
     return async function receive(m: ToEngine) {
         switch (m.type) {

@@ -168,8 +168,10 @@ void render_walls(void) {
 static inline int walled(int c) { return (rock[c] && !own_tree[c]) || resting[c]; }
 static void hollows(void) {
     static int turn; static uint8_t t[CELLS]; const int part = turn++ % 12; // a piece of it each time
-    if (part == 0) for (int x = 0; x < W; x++) { int open_ = 1; for (int y = 0; y < H; y++) { const int c = y * W + x; if (open_ && walled(c)) open_ = 0; t[c] = open_ ? 0 : 255; }
-        for (int c = 0; c < CELLS; c++) if (sky_[c] && !walled(c)) t[c] = 0; }
+    if (part == 0) { // row by row, as it lies in memory: column by column this took a hundred times as long
+        static uint8_t open_[W]; memset(open_, 1, sizeof open_);
+        for (int y = 0, c = 0; y < H; y++) for (int x = 0; x < W; x++, c++) { const int solid = walled(c); if (solid) open_[x] = 0; t[c] = open_[x] || (sky_[c] && !solid) ? 0 : 255; }
+    }
 #define NEAR(e) if (t[e] + 1 < v) v = t[e] + 1;
     else if (part < 9) { if (part & 1) for (int y = 1; y < H; y++) for (int x = 1; x < W - 1; x++) { const int c = y * W + x; if (!t[c] || walled(c)) continue; int v = t[c]; NEAR(c - 1) NEAR(c - W) if (v < t[c]) t[c] = v; }
         else for (int y = H - 2; y >= 0; y--) for (int x = W - 2; x > 0; x--) { const int c = y * W + x; if (!t[c] || walled(c)) continue; int v = t[c]; NEAR(c + 1) NEAR(c + W) if (v < t[c]) t[c] = v; } }

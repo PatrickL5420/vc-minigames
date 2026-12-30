@@ -61,8 +61,9 @@ static void pass(int i, int j, int down) {
 
 static void ground(void) {
     // Forwards one time and backwards the next, so that water has no favourite direction.
-    const int back = tick / EVERY & 1;
-    for (int n = 0; n < g.n; n++) {
+    // Half of it each step, so that no step is much longer than the next.
+    const int back = tick / EVERY & 1, half = g.n / 2, late = tick % EVERY;
+    for (int n = late ? half : 0; n < (late ? g.n : half); n++) {
         int i = back ? g.n - 1 - n : n, c = g.cell[i], x = c % W, y = c / W, m = g.mat[i], j; const float pores = mat[m][P_PORES]; if (pores <= 0) continue;
         if (y < H - 1 && (j = g_head[c + W]) >= 0) pass(i, j, 1);
         if (x < W - 1 && (j = g_head[c + 1]) >= 0) pass(i, j, 0);
@@ -163,8 +164,7 @@ static void timbers(void) {
 }
 void soak_step(void) {
     if (++tick % 8 == 3) timbers();
-    if (tick % EVERY) return;
-    ground(); drops(); cloud();
+    ground(); if (tick % EVERY == 0) { drops(); cloud(); }
 }
 
 /** For tests: how full the ground's pores are at a pixel, or -1 where there is none; how much soil the water carries. */

@@ -963,6 +963,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Meadow: one long sweep from hill to pond, and slabs of slate leaning on the far bank
   - [x] Shade plants grow under arches, by the light of the sky behind them. How much light that is, is judged
   - [x] Less plain rock: 7 to 30% of each garden is rock more than 20 px from anything else. Solid cliffs have more of it than thin ledges did (ravine 30%, canyon 20%)
+- [x] Smoother running: the cave shading froze the picture about five times a second, and no longer does. The soil's water is worked out half at a time, and each step lasts the same number of screen refreshes (so the world may run up to a quarter faster or slower on some screens)
 - [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
 - [ ] Suction in the water, then the pulsing spring
 - [ ] The rest of the biomes
