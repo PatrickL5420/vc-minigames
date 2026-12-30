@@ -39,7 +39,7 @@ float rndf(void); // 0..1
 extern double poured[MAX_MATS], removed[MAX_MATS];
 enum { LIFE_NONE, LIFE_WILD_SEED, LIFE_TREE_SEED, LIFE_LEAF, LIFE_GRASS, LIFE_MOSS, LIFE_PETAL, LIFE_MUSHROOM, LIFE_FROND }; // the parts plants need, by material
 extern int water, soil; // the material that soaks in, and the one that clouds water
-void world_clear(void); void render_walls(void);
+void world_clear(void); void render_walls(void); int near_spring(int x, int y); void warm_clear(void); void warm_step(void); double steam_water(void); int steam_draw(uint8_t* sky_out); uint32_t bark_color(int kind, int girth, float k), bark_at(int c, float k);
 
 // ground: fixed rock, and grains at rest, both by pixel.
 extern uint8_t rock[CELLS];     // material of fixed rock, or 0
@@ -62,7 +62,7 @@ typedef struct {
     float rich[MAX_GRAINS];               // plant food held in it: 0 none, 1 as rich as good compost
     int cell[MAX_GRAINS];
     short hx[MAX_GRAINS], hy[MAX_GRAINS]; // while it's held: its place in the handful, from the pointer
-    uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS]; uint16_t shade[MAX_GRAINS];
+    uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS]; uint32_t shade[MAX_GRAINS];
 } Grains;
 extern Grains g; extern double food_loose, food_in, food_out; // food adrift, on its way back to the ground; what came in and went out
 extern int g_head[CELLS];     // the grain in each cell, or -1
@@ -170,8 +170,9 @@ typedef struct {
     uint8_t worn[LN][LN], lich[LN][LN]; // what time has done to each pixel, and what lichen grows on it (age.c)
     uint8_t jin[LN][LN];           // bark stripped and bleached, 0 to 255
     uint8_t girth[LN][LN];         // how thick the branch was that each pixel grew as, in 1/16 px; 0 if it isn't known
+    int of;                        // the kind of tree it grew as, + 1; 0 for a plain beam
     int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still
-    int leaves; uint8_t leaf[LN][LN], leaf_dry[LN][LN]; uint16_t leaf_tone[LN][LN];
+    int leaves; uint8_t leaf[LN][LN], leaf_dry[LN][LN]; uint32_t leaf_tone[LN][LN];
 } Body;
 extern Body b[MAX_BODIES];
 extern int body_top;
@@ -241,7 +242,7 @@ int limbs(int i, int* out, int* ground); // everything that's still one tree wit
 
 // plants.c
 extern int timber, leafy, straw, wild_seed, tree_seed, mossy, petal, mushroom, frond;
-extern uint8_t veg[CELLS], veg_dry[CELLS]; extern uint16_t veg_tone[CELLS]; // leaves and grass: they're in the way of light, but not of matter
+extern uint8_t veg[CELLS], veg_dry[CELLS]; extern uint32_t veg_tone[CELLS]; // leaves and grass: they're in the way of light, but not of matter
 int root_wood(int c); extern uint8_t root_show[CELLS]; extern uint8_t root_at[CELLS], own_tree[CELLS];             // whose roots, and whose wood, + 1
 extern float rock_moss[CELLS];
 /* A tree is deep, and its branches are narrow: what falls on it goes past them, in front or behind.

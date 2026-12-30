@@ -125,6 +125,7 @@ function meadow(l: Land) {
     const mouth = Math.round((() => { let x = 160; while (x < 260 && l.top[x] < seam(x) + 1) x++; return x; })()), wet = (x: number) => smooth((x - mouth + 4) / 8) * smooth((a + 6 - x) / 10), inside = (x: number) => x > a && x < b ? 1 : 0;
     l.layer("Pebbles", x => 2.4 * wet(x) + (inside(x) ? 2 * smooth((40 - (x - a)) / 30) : 0));
     l.layer("Black earth", x => (6 + 3 * smooth((x - 480) / 60) + low(x * 2) * .4) * (1 - wet(x)) * (1 - inside(x) * .7));
+    l.layer("Dirt", x => (12 + 4 * Math.sin(x / 9)) * smooth((mouth - 20 - x) / 24)); // enough for the birches on the bank
     l.layer("Sand", x => Math.max(0, seam(x) - l.top[x] - 6) * (x < mouth + 4 ? 1 : 0));
     l.layer("Dirt", x => x > b - 20 ? 16 * smooth((x - b + 20) / 50) + low(x + 50) : 0);
     l.layer("Clay", x => 36 + low(x * .7 + 80) * 1.8 + (x < mouth ? 14 : 0) - 14 * inside(x)); l.layer("Gravel", x => 9 + low(x * 1.3) * 1.2); l.rock = "Slate";
@@ -132,7 +133,7 @@ function meadow(l: Land) {
     const vein = l.line([[130, 7], [47, 2]]), at = l.from(142, 156); l.shape("Pebbles", (x, y) => Math.abs(y - at - vein(x)) < 2.2 * smooth((150 - x) / 60), ["Sand"]); l.shape("Clay", (x, y) => Math.abs(y - at - 22 - vein(x + 60) * .6) < 1.6 * smooth((x - 20) / 50), ["Sand"]);
     l.shape(null, (x, y) => x > mouth - 13 && x < mouth + 3 && y > l.top[mouth] - 6 && y < l.top[mouth] + 1); l.shape("Slate", (x, y) => x > mouth - 17 && x < mouth && y > l.top[mouth] - 11 && y <= l.top[mouth] + 3, ["Sand", "Clay", "Black earth", "Pebbles"]);
     l.springs.push({ x: mouth - 9, y: Math.round(l.top[mouth]) - 1, side: 1, rate: 26 }); l.drain = { x: b - 8, sill: level };
-    l.trees.push({ x: l.from(40, 58), kind: "Japanese maple" }, { x: l.from(88, 108), kind: "Japanese maple" }, { x: a - l.from(26, 34), kind: "Chinese elm" }, { x: b + l.from(22, 32), kind: "Chinese elm" }, { x: l.from(566, 590), kind: l.random() < .5 ? "Cherry blossom" : "Japanese maple" }, { x: 626, kind: "Chinese elm" });
+    l.trees.push({ x: l.from(40, 58), kind: "Silver birch" }, { x: l.from(88, 108), kind: "Silver birch" }, { x: a - l.from(26, 34), kind: "Alder" }, { x: b + l.from(22, 32), kind: "Alder" }, { x: l.from(566, 590), kind: l.random() < .5 ? "Cherry blossom" : "Japanese maple" }, { x: 626, kind: "Hornbeam" });
     l.group(a + 12, [9, 6], .8); l.group(l.from(536, 548), [12, 7, 5]); l.stones.push({ x: b - l.from(50, 70), y: level + l.from(4, 8), angle: l.from(-.2, .2), w: 11, h: 8 });
     l.logs.push({ x: l.from(545, 560), y: 0, angle: 0, length: l.from(40, 54) }); l.flip = l.random() < .5;
 }
@@ -151,7 +152,7 @@ function forest(l: Land) {
     l.springs.push({ x: mouth - 11, y: y - 1, side: 1, rate: 42 }); l.drain = { x: b - 4, sill: level };
     // A crack that water has opened, deep in the slate.
     const cx = l.from(110, 150); l.hollow(cx - 44, cx + 40, x => 286 + Math.abs(x - cx) * .3, x => 318 - Math.abs(x - cx) * .3); l.lakes.push({ a: cx - 44, b: cx + 40, y: 308, deep: 40 });
-    l.trees.push({ x: 26, kind: "Japanese maple" }, { x: 66, kind: "Chinese elm" }, { x: l.from(118, 140), kind: "Japanese maple" }, { x: x2 + l.from(34, 50), kind: "Chinese elm" }, { x: y1 + l.from(28, 40), kind: "Japanese maple" }, { x: y2 + l.from(28, 40), kind: "Japanese black pine" }, { x: y3 + l.from(16, 24), kind: "Japanese maple" }, { x: 562, kind: "Japanese black pine" }, { x: 618, kind: "Japanese maple" });
+    l.trees.push({ x: 26, kind: "Beech" }, { x: 66, kind: "Hornbeam" }, { x: l.from(118, 140), kind: "Beech" }, { x: x2 + l.from(34, 50), kind: "Hornbeam" }, { x: y1 + l.from(28, 40), kind: "Japanese maple" }, { x: y2 + l.from(28, 40), kind: "Larch" }, { x: y3 + l.from(16, 24), kind: "Beech" }, { x: 562, kind: "Larch" }, { x: 618, kind: "Beech" });
     l.group(x1 + 62, [11, 7], .9, "Slate"); l.group(y2 + 58, [12, 8, 5], .9, "Slate"); l.group(y1 + 18, [8, 5], .9, "Slate"); l.stones.push({ x: a + l.from(44, 60), y: level + 3, angle: l.from(-.3, .3), w: 10, h: 7, of: "Slate" });
     l.logs.push({ x: x2 + 60, y: 0, angle: 0, length: 44 }, { x: y3 + 40, y: 0, angle: 0, length: 36 }); l.flip = l.random() < .5;
 }
@@ -172,7 +173,7 @@ function gorge(l: Land) {
     const drip2 = l.line([[17, 4], [8.1, 5], [3.7, 2]]); l.hollow(48, pools[4].a + 4, x => Math.max(last - 30 + 34 * Math.max(0, (92 - x) / 44) ** 2 + Math.max(0, drip2(x) - 2) * 1.5, l.height(x) + 21), x => last + 34 - 22 * smooth((x - pools[4].a + 40) / 34), 1);
     l.dams(pools.slice(0, 4), k => pools[k + 1].y, "Limestone");
     l.springs.push({ x: 40, y: first - 3, side: 1, rate: 46 }); l.drain = { x: wall - 20, sill: last }; l.lakes.push({ a: 27, b: 159, y: first - 1, deep: 20 }, { a: 48, b: pools[4].a + 6, y: last, deep: 50 });
-    l.trees.push({ x: l.from(114, 124), kind: "Chinese elm" }, { x: l.from(34, 46), kind: "Juniper" }, { x: wall + 46, kind: "Japanese black pine" }, { x: 618, kind: "Chinese elm" });
+    l.trees.push({ x: l.from(114, 124), kind: "Chinese elm" }, { x: l.from(34, 46), kind: "Juniper" }, { x: wall + 46, kind: "Japanese black pine" }, { x: 618, kind: "Hornbeam" });
     l.group(wall + 92, [8, 5], .9, "Limestone"); l.stones.push({ x: l.from(420, 440), y: last + 3, angle: l.from(-.3, .3), w: 12, h: 8, of: "Limestone" }); l.flip = l.random() < .5;
 }
 
@@ -192,7 +193,7 @@ function canyon(l: Land) {
     const ax = l.from(560, 584), ay = other + l.from(40, 48), aw = l.from(26, 34), ah = l.from(16, 21), rough = l.line([[19, 1.6], [7, .8]]); l.shape(null, (x, y) => ((x - ax) / aw) ** 2 + ((y - ay + rough(x)) / ah) ** 2 < 1 && y < ay + ah * .6); l.shape("Sand", (x, y) => ((x - ax) / aw) ** 2 + ((y - ay) / ah) ** 2 < 1.3 && y >= ay + ah * .6 && y < ay + ah * .6 + 5, ["Sandstone"]);
     // Gravel from an older river, high in the wall, and a cave with a dry floor.
     const cx = l.from(60, 90); l.hollow(cx - 40, cx + 46, x => 292 + ((x - cx) / 14) ** 2, x => 330 + low(x)); l.shape("Pebbles", (x, y) => Math.abs(y - 240 - bed(x + 200)) < 4 * smooth((90 - Math.abs(x - 80)) / 40), ["Sandstone"]);
-    l.trees.push({ x: l.from(82, 98), kind: "Juniper" }, { x: l.from(24, 40), kind: "Japanese black pine" }, { x: 534, kind: "Juniper" }, { x: 618, kind: "Japanese black pine" }, { x: a - l.from(18, 26), kind: "Chinese elm" }, { x: b + 16, kind: "Chinese elm" }, { x: 146, kind: "Juniper" });
+    l.trees.push({ x: l.from(82, 98), kind: "Juniper" }, { x: l.from(24, 40), kind: "Japanese black pine" }, { x: 534, kind: "Juniper" }, { x: 618, kind: "Japanese black pine" }, { x: a - l.from(18, 26), kind: "Chinese elm" }, { x: b + 16, kind: "Alder" }, { x: 146, kind: "Juniper" });
     l.group(l.from(238, 250), [13, 8, 5], .9, "Sandstone"); l.group(200, [7, 4], .9, "Sandstone"); l.group(l.from(470, 480), [9, 6], .9, "Sandstone"); l.flip = l.random() < .5;
 }
 

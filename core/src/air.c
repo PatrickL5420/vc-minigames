@@ -135,7 +135,7 @@ float air_warm(int c) { if (!on_) return sun_air(); const int i = c % W / A, j =
 float* air_due(int x) { return &due[clampi(x / A, 0, AW - 1)]; }
 static double held(void) { double t = 0; for (int j = 0; j < AH; j++) { float a = 0; EACH a += q[j][i] + c_[j][i]; t += a; } return t; }
 static float brim[AW], next[AW]; // rain that has gathered over each place, as a share of the next drop
-double air_water(void) { double t = vapour + away + held() + rain_water() + ice_water(); for (int i = 0; i < AW; i++) t += due[i]; return t; }
+double air_water(void) { double t = vapour + away + held() + rain_water() + ice_water() + steam_water(); for (int i = 0; i < AW; i++) t += due[i]; return t; }
 
 static void walls(void) {
     static int surface[AN];
@@ -467,7 +467,7 @@ EXPORT int puffs_draw(void) {
 /** For drawing, box by box: cloud, how deep it goes, mist by the ground, and whether any cloud or puff reaches there. */
 EXPORT uint8_t* mist_ptr(void) { return sky_out; }
 EXPORT int mist_draw(void) {
-    static int had; if (!on_ && !fading) { if (had) memset(sky_out, 0, sizeof sky_out); return had = 0; }
+    static int had; if (!on_ && !fading) { if (had) memset(sky_out, 0, sizeof sky_out); return had = steam_draw(sky_out); }
     const int rows = rows_(); const float in = 1 / HOLDS;
     for (int j = 0; j < AH; j++) for (int i = 0; i < AW; i++) {
         float m = c_[j][i]; if (!open_[j][i]) { float t = 0; int n = 0; if (OPEN(i, j - 1)) t += c_[j - 1][i], n++; if (i && open_[j][i - 1]) t += c_[j][i - 1], n++; if (i < AW - 1 && open_[j][i + 1]) t += c_[j][i + 1], n++; m = n ? t / n : 0; }
@@ -478,7 +478,7 @@ EXPORT int mist_draw(void) {
         const float R = pf[k].r * 1.6f + 6, x = pf[k].x > AN * A - 60 ? pf[k].x - AN * A : pf[k].x; if (x - R > W || pf[k].thick < .01f) continue;
         for (int j = clampi((pf[k].y - R) / A, 0, AH - 1); j <= clampi((pf[k].y + R) / A, 0, AH - 1); j++) for (int i = clampi((x - R) / A, 0, AW - 1); i <= clampi((x + R) / A, 0, AW - 1); i++) sky_out[(j * AW + i) * 4 + 3] = 255;
     }
-    return had = 1;
+    steam_draw(sky_out); return had = 1;
 }
 /** For tests. 0: degrees; 1: how damp, against what it can hold; 2: mist; 3, 4: wind; 5: whether it's open; 6: warmth as at the floor. */
 EXPORT float air_get(int k, int x, int y) { const int i = x / A, j = y / A; if (!in_world(x, y)) return 0; return k == 0 ? temp(i, j) : k == 1 ? q[j][i] / (HOLDS * steam(temp(i, j))) : k == 2 ? c_[j][i] / HOLDS : k == 3 ? u[j][i] : k == 4 ? v[j][i] : k == 5 ? open_[j][i] : th[j][i]; }

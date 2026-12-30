@@ -34,6 +34,7 @@ interface Exports {
     sun_ptr(): number;
     sun_get(k: number): number;
     mist_draw(): number;
+    warm_stat(k: number): number;
     sun_hold(on: number): void;
     air_weather(on: number): void;
     air_breeze(on: number): void;

@@ -428,7 +428,7 @@ A new garden comes from a seed, and is composed, not random.
 
 ### Biomes
 
-Of the ten drafted, you chose **2, 5, 7, 9 and 10** to start with. Their land, rock, soil and water are built; their own trees and plants come next, and until then the trees they need are stood in for by the ones the game has. The other five are still drafts. The aim: many more kinds of land, each with its own rock, soil, water and plants, using nearly the full height of the window. Ground that is only filler, now about 40% of the view, gets replaced by caves, seams, burrows, springs and layers worth looking at.
+Of the ten drafted, you chose **2, 5, 7, 9 and 10** to start with. Their land, rock, soil, water, trees and plants are built. The other five are still drafts. The aim: many more kinds of land, each with its own rock, soil, water and plants, using nearly the full height of the window. Ground that is only filler, now about 40% of the view, gets replaced by caves, seams, burrows, springs and layers worth looking at.
 
 - **Caves are hollows, not holes.** Behind them the rock goes on, darker the further a spot is from open sky.
 - **Trees need soil to start in,** so on sand each tree's seed lies in a shallow pocket of earth. Soil far above water starts at field capacity, the water it holds once it has drained (10 to 33 kPa of suction; 22 is used), instead of drier than real ground gets.
@@ -483,12 +483,35 @@ Built: clay, black earth, pebbles, black sand, limestone, sandstone, slate, basa
 
 Clay, black earth, peat, pebbles, and blocks of each rock can also be picked up from the bar.
 
-### New trees and plants (draft)
+### New trees and plants
+
+Built: alder, silver birch, beech, hornbeam and larch, and 18 wild plants.
+
+| Tree | Shade it bears¹ | Seed falls at² | What sets it apart here |
+|---|---|---|---|
+| Beech | 4.56 | 15.4 m/s: it just drops | Smooth silver bark, dense crown, copper in autumn |
+| Hornbeam | 3.97 | 1.23 m/s | Many rising branches, yellow in autumn |
+| Alder | 2.71 | 2.77 m/s | Dark bark, purple catkins, woody little cones, leaves fall green |
+| Silver birch | 2.03 | .40 m/s | White bark with dark cracks, hanging twigs, gold in autumn |
+| Larch | 1.46 | 1.00 m/s | Level tiers; a conifer that turns gold and drops its needles |
+
+¹ From 1 to 5, [Niinemets and Valladares, 2006](https://esapubs.org/archive/mono/M076/020/appendix-A.htm). ² [Heydel, 2016](https://publikationen.ub.uni-frankfurt.de/files/41620/Dissertation_Felix-Heydel.pdf). When they flower and ripen is from general descriptions; their growth, litter and bark numbers are judged by eye.
+
+- **Winter rest.** Trees that lose their leaves stop growing until spring and live on what's stored in their wood, which is enough to put out the whole crown again. Before, they spent it on new wood and stayed bare.
+- **Water from rock.** Cracked rock [holds up to 27% of a year's rain](https://pmc.ncbi.nlm.nih.gov/articles/PMC5856562) at one site in California, and trees live on it through droughts. Soil lying on rock, and roots that reach it, now draw on that, so woods on ledges keep growing with the weather off. How fast is judged.
+- **Wild plants** use Ellenberg's values, as before: meadowsweet, ragged robin, water forget-me-not, great horsetail, pendulous sedge, foxglove, ramsons, primrose, columbine, hart's-tongue, maidenhair spleenwort, maidenhair fern, herb robert, rock-rose, harebell, field wormwood, crested hair-grass and blue moor grass.
+
+The rest is a draft:
 
 - **Trees**, all used for bonsai: beech, hornbeam, larch, silver birch, alder, mountain pine, hawthorn, rowan. Each needs its own growth values, leaf, flower, fruit and bark. They come with the biome that needs them.
 - **Plants**, about 25: those named in the table. They join the one wild seed, so what comes up still depends on the spot.
 
-### Moving water (draft)
+### Moving water
+
+- **Warm water** cools from its surface, mostly by drying, and warms the water round it. Vapour it gives off that the air can't hold turns to steam: real water, that rises, goes with the wind, creeps along cave roofs and dries again. How much vapour air holds is from the Magnus formula; how fast it cools is judged.
+- **Tufa grows** where water splashes on it, at .15 to .36 px a game year, as at Plitvice. Still water leaves none.
+
+The rest is a draft:
 
 - **Springs and falls** at any height: threads, curtains, steps. The stream garden's spring already does this.
 - **Tide** on the shore, about two a game day, filling pools at different heights, with small waves.
@@ -923,10 +946,11 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] The materials they need: nine new ones, each rock breaking in its own way
 - [x] Caves drawn as hollows, and a list of gardens in the bar
 - [x] Seeps over clay, and pools that spill from terrace to terrace
-- [ ] Their trees: alder, silver birch, beech, hornbeam, larch
-- [ ] Their plants
-- [ ] Warm water that cools, and steam with the weather off
-- [ ] Tufa that grows where water splashes
+- [x] Their trees: alder, silver birch, beech, hornbeam, larch, each with its own bark
+- [x] Their plants: 18 new kinds
+- [x] Trees rest in winter and leaf out from their reserves; roots drink from cracked rock
+- [x] Warm water that cools, and steam with the weather off
+- [x] Tufa that grows where water splashes
 - [ ] Tipping bamboo and a small water wheel
 - [ ] Tide (with the rock pools)
 - [ ] The look of the five approved by you

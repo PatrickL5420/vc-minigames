@@ -10,6 +10,7 @@ EXPORT void spring_add(int x, int y, int side, float rate, float warm) { if (n_ 
 /** Where water goes away, and how high the sill is there. */
 EXPORT void drain_set(int to, float sill) { to_ = to; sill_ = sill; }
 EXPORT void water_warm(float a, float e, float heat) { for (int i = 0; i < d.n; i++) if (d.x[i] >= a && d.x[i] < e) d.temp[i] = heat; }
+int near_spring(int x, int y) { for (int k = 0; k < n_; k++) if (abs(s_[k].x - x) < 16 && abs(s_[k].y - y) < 12) return 1; return 0; }
 void stream_step(void) {
     for (int k = 0; k < n_; k++) {
         if (liquid_touch(s_[k].x + .5f, s_[k].y - 5) < .5f) s_[k].owed = fminf(s_[k].owed + s_[k].rate * DT, 4);

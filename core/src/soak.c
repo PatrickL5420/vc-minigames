@@ -17,6 +17,7 @@ static float K_[MAX_MATS][BINS + 1], pull_[MAX_MATS][BINS + 1]; // px a second: 
 static inline float look(const float* t, float s) { s = clampf(s, 0, 1) * BINS; int k = (int)s; return k >= BINS ? t[BINS] : t[k] + (t[k + 1] - t[k]) * (s - k); }
 /** How hard its pores pull, in px of water, and how full they are at a given pull. */
 static float suction(int m, float s) { const float n = mat[m][P_EVEN], q = 1 - 1 / n; return powf(powf(clampf(s, .01f, 1), -1 / q) - 1, 1 / n) / (mat[m][P_AIR_ENTRY] * CM); }
+static float drained[MAX_MATS]; // how full its pores are once it has drained
 static float holds(int m, float pull) { const float n = mat[m][P_EVEN]; return powf(1 + powf(pull * mat[m][P_AIR_ENTRY] * CM, n), 1 / n - 1); }
 static void curves(void) {
     for (int m = 1; m < MAX_MATS; m++) if (mat[m][P_PORES] > 0) {
@@ -34,7 +35,7 @@ float soak_in(int x, float px) {
     return 0;
 }
 void soak_start(int level) {
-    curves(); tick = 0; air_start();
+    curves(); tick = 0; air_start(); for (int m = 0; m < MAX_MATS; m++) if (mat[m][P_PORES] > 0) drained[m] = holds(m, 27); // 10 kPa of suction
     // It starts at rest: ground below open water is full, and above it holds what its pores can lift.
     for (int i = 0; i < g.n; i++) {
         int m = g.mat[i]; if (mat[m][P_PORES] <= 0) continue; float above = level >= H ? 60 : fminf(level - g.y[i], 60); /* drained ground stops giving up water at 10 to 33 kPa of suction, its field capacity; 60 px is 22 kPa */ const float s = above <= 0 ? 1 : holds(m, above);
@@ -66,6 +67,9 @@ static void ground(void) {
         if (y < H - 1 && (j = g_head[c + W]) >= 0) pass(i, j, 1);
         if (x < W - 1 && (j = g_head[c + 1]) >= 0) pass(i, j, 0);
         if (resting[c]) { const float soft = grain_mud(i); if (soft <= 0) g.fl[i] &= ~G_CHURNED; if (mire[c] ? soft < .2f : soft > .4f) { mire[c] ^= 1; ground_changed(x, y); } }
+        // Cracked rock holds water of its own, up to 27% of a year's rain at one site, and trees on thin soil live on it through droughts (Rempe
+        // and Dietrich, 2018). Soil that lies on rock takes it up slowly, until it's as damp as drained ground.
+        if (resting[c] && y < H - 1 && rock[c + W] && !own_tree[c + W] && EARTH(m) && g.wet[i] < drained[m] * pores) { const float t = fminf(.004f * EVERY * DT, drained[m] * pores - g.wet[i]); g.wet[i] += t; poured[water] += t; }
         // The rest is only for grains at a surface.
         int up = open_at(x, y - 1), dn = open_at(x, y + 1), l = open_at(x - 1, y), r = open_at(x + 1, y); if (!(up | dn | l | r)) continue;
         float s = g.wet[i] / pores;

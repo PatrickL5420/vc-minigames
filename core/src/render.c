@@ -28,6 +28,7 @@ static inline uint32_t mossed(uint32_t c, float m, int s, float lit) { return m 
 static inline uint32_t silvered(uint32_t c, int jin, float k) { return jin ? mix(c, 0xff000000u | (uint32_t)clampf(150 * k, 0, 255) << 16 | (uint32_t)clampf(148 * k, 0, 255) << 8 | (uint32_t)clampf(144 * k, 0, 255), jin / 255.f * .95f) : c; } // sawn wood goes greyer than wood that was stripped
 static inline uint32_t bleached(uint32_t c, int jin, float k) { return jin ? mix(c, 0xff000000u | (uint32_t)clampf(168 * k, 0, 255) << 16 | (uint32_t)clampf(186 * k, 0, 255) << 8 | (uint32_t)clampf(196 * k, 0, 255), jin / 255.f * .92f) : c; }
 
+static inline uint32_t wood_(uint32_t c, float k) { return c ? c : shade(timber, k); }
 /** What time has done to it: rock darkens and warms, bark splits, a cut closes over, and lichen grows on all of them. */
 static inline uint32_t rgb_(float r, float gg, float bb) { return 0xff000000u | (uint32_t)clampf(bb, 0, 255) << 16 | (uint32_t)clampf(gg, 0, 255) << 8 | (uint32_t)clampf(r, 0, 255); }
 static inline uint32_t aged(uint32_t c, int m, int w, int lich, float k, int s) {
@@ -190,7 +191,7 @@ EXPORT void render(void) {
         // Bark has no lit edge: a tree is the same to look at whether it's standing or in pieces.
         if (rock[c] != timber) k *= top == 2 ? 1.3f : top ? 1.12f : 1;
         k *= cracked(right, down, left, up);
-        key_[c] = key; *to = kept_[c] = muddy(mossed(aged(bleached(rock[c] == timber ? shade(timber, k) : tint(rock[c], rock_shade[c], k), jin, k), rock[c], rock_worn[c], rock_lich[c], k, rock_shade[c]), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255);
+        key_[c] = key; *to = kept_[c] = muddy(mossed(aged(bleached(rock[c] == timber ? wood_(own_tree[c] ? bark_at(c, k) : 0, k) : tint(rock[c], rock_shade[c], k), jin, k), rock[c], rock_worn[c], rock_lich[c], k, rock_shade[c]), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255);
         if (own_tree[c] && root_wood(c) && y && resting[c - W] && g_head[c - W] >= 0 && !light_grain(g_head[c - W])) *to = kept_[c] = mix(*to, shade(soil, .86f), .72f); // under the ground a root hardly shows
     }
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
@@ -221,7 +222,7 @@ EXPORT void render(void) {
                 k = vary(o->mat, o->tone[v][u]) * (1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
             } else k *= 1 + .28f * clampf(up, -1, 1);
             k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
-            img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : wood ? shade(o->mat, k) : tint(o->mat, o->toned ? o->tone[v][u] : 128, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));
+            img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(o->of ? wood_(bark_color(o->of - 1, o->girth[v][u], k), k) : shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : wood ? wood_(o->of ? bark_color(o->of - 1, o->girth[v][u], k) : 0, k) : tint(o->mat, o->toned ? o->tone[v][u] : 128, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));
         }
     }
     // Leaves and grass, behind anything solid.

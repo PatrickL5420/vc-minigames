@@ -54,6 +54,8 @@ export interface TreeKind {
     sun: number;
     /** How far the trunk can lean, sideways for each pixel up. */
     lean: number;
+    /** The colour of its bark, on thin branches and on thick ones. None: the plain colour of wood. */
+    skin?: [Colour, Colour];
     color: [number, number, number];
     /** The colour of about a quarter of its leaves. */
     second?: [number, number, number];
@@ -119,14 +121,35 @@ export const trees: TreeKind[] = [
     { name: "Cherry blossom", height: 82, lead: .54, leadOld: .45, vigour: 2, angle: .95, twigAngle: .8, light: .38, wander: .28, up: [.24, .06, .04], shade: 0.18, cone: 0, bare: .24, shed: .24, pairs: false, shoot: 3, leafSize: 2.7, leafFill: 14, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.25, lean: 0.35, wood: [.36, .8, .45, 1.3], bark: [1.4, 0, 1.2, 2, .65, 0], color: [98, 132, 70], second: [126, 156, 80],
         // Can't pollinate itself; ripe 50 to 66 days after flowering, which is 74 to 98 seconds here. Blossom is stretched to about two minutes.
         flowers: { turns: [198, 104, 62], share: 1, crowded: true, bloom: .13, keeps: 42, ripens: 86, hangs: 90, bees: 1, self: 0, sexes: 0, most: 60, birds: true, color: [[226, 166, 182], [246, 220, 226]], fruit: [[186, 176, 84], [158, 26, 46]] } },
+    // For the next five, how well they bear shade is from Niinemets and Valladares (2006), and how fast their seed falls from Heydel's measurements (Frankfurt, 2016).
+    // Broad and dense, with smooth silver-grey bark. The best of them all at living in shade.
+    { name: "Beech", height: 92, lead: .53, leadOld: .45, vigour: 1.9, angle: .85, twigAngle: .8, light: .3, wander: .2, up: [.26, .08, .02], shade: 0.24, cone: 0, bare: .26, shed: .14, pairs: false, shoot: 3, leafSize: 2.7, leafFill: 15, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.15, lean: 0.22, wood: [.14, .7, .7, .5], bark: [6, .3, 0, 5, .1, 0], skin: [[112, 98, 88], [158, 156, 150]], color: [86, 126, 62], second: [116, 152, 72],
+        // Tassels in spring; three-sided nuts, two to a husk that opens in autumn. Leaves turn copper.
+        flowers: { turns: [190, 112, 54], share: .06, crowded: true, bloom: .08, keeps: 18, ripens: 244, hangs: 60, bees: 0, self: .05, sexes: 1, most: 30, color: [[142, 150, 92], [196, 186, 116]], fruit: [[138, 150, 84], [134, 88, 54]] } },
+    // A fluted grey trunk and a crown of many rising branches.
+    { name: "Hornbeam", height: 78, lead: .52, leadOld: .44, vigour: 2, angle: .75, twigAngle: .75, light: .38, wander: .3, up: [.24, .12, .05], shade: 0.21, cone: 0, bare: .2, shed: .17, pairs: false, shoot: 3, leafSize: 2.4, leafFill: 13, leafDeep: 4, twig: 0.28, pipe: 2.15, backBuds: true, sun: 0.18, lean: 0.3, wood: [.18, .4, .6, 1], bark: [3, .9, 0, 3, .35, 0], skin: [[104, 86, 74], [132, 130, 124]], color: [94, 134, 66], second: [122, 156, 76],
+        // Catkins with the first leaves; each nut hangs from a three-lobed wing.
+        flowers: { turns: [206, 164, 70], share: .1, crowded: true, bloom: .08, keeps: 20, ripens: 266, hangs: 80, falls: 33, bees: 0, self: .05, sexes: 1, most: 40, color: [[150, 158, 92], [194, 178, 104]], fruit: [[156, 182, 98], [186, 150, 88]] } },
+    // A slim white stem with dark cracks, a light crown and hanging twigs. First on bare ground, and it needs the sun.
+    { name: "Silver birch", height: 88, lead: .56, leadOld: .48, vigour: 2.2, angle: 1, twigAngle: .8, light: .3, wander: .22, up: [.3, .04, -.05], shade: 0.11, cone: .55, bare: .26, shed: .2, pairs: false, shoot: 3, leafSize: 2.3, leafFill: 10, leafDeep: 5, twig: 0.29, pipe: 2.2, backBuds: false, sun: 0.22, lean: 0.25, wood: [.41, .12, .7, 1.1], bark: [1.6, 0, 1.5, 3, .8, 0], skin: [[120, 82, 62], [226, 220, 206]], color: [116, 148, 74], second: [146, 170, 88],
+        // Catkins as the leaves come; seed so light it goes far, ripe in late summer.
+        flowers: { turns: [222, 182, 72], share: .12, crowded: true, bloom: .08, keeps: 20, ripens: 178, hangs: 60, falls: 11, bees: 0, self: .05, sexes: 1, most: 40, color: [[158, 160, 86], [198, 164, 84]], fruit: [[150, 166, 90], [156, 122, 78]] } },
+    // Dark bark, an upright young crown, and roots that stand in water.
+    { name: "Alder", height: 80, lead: .57, leadOld: .47, vigour: 2.2, angle: 1, twigAngle: .8, light: .32, wander: .3, up: [.28, .05, .04], shade: 0.18, cone: .7, bare: .22, shed: .26, pairs: false, shoot: 3, leafSize: 2.6, leafFill: 12, leafDeep: 4, twig: 0.3, pipe: 2.2, backBuds: true, sun: 0.2, lean: 0.3, wood: [.3, .15, .7, 1.4], bark: [1.8, 1.2, .3, 2, .85, 0], skin: [[98, 88, 66], [92, 82, 74]], color: [70, 112, 58], second: [92, 134, 66],
+        // Purple-brown catkins before the leaves. Woody little cones hold the seed into winter, and the leaves fall green.
+        flowers: { turns: [96, 118, 62], share: .16, crowded: true, bloom: .09, keeps: 24, ripens: 310, hangs: 150, falls: 73, bees: 0, self: .05, sexes: 1, most: 44, color: [[142, 74, 76], [168, 112, 74]], fruit: [[108, 134, 74], [82, 62, 50]] } },
+    // Level branches in open tiers. The one conifer here that turns gold and drops its needles.
+    { name: "Larch", height: 95, lead: .63, leadOld: .54, vigour: 1.9, angle: 1.35, twigAngle: .8, light: .16, wander: .2, up: [.36, .04, -.05], shade: 0.11, cone: .42, bare: .18, shed: .24, pairs: false, shoot: 3, leafSize: 2.2, leafFill: 10, leafDeep: 5, twig: 0.28, pipe: 2.2, backBuds: true, sun: 0.2, lean: 0.25, wood: [.52, .15, .9, .45], bark: [2, 1, .5, 2, .8, 0], skin: [[176, 138, 94], [138, 98, 76]], color: [124, 158, 84], second: [150, 180, 100],
+        // Small rose-red cones before the needles are full, brown by autumn, and kept for years.
+        flowers: { turns: [224, 172, 62], share: .1, crowded: true, bloom: .08, keeps: 20, ripens: 222, hangs: 260, falls: 27, bees: 0, self: .1, sexes: 1, most: 34, color: [[198, 92, 112], [206, 186, 104]], fruit: [[150, 146, 90], [132, 96, 70]] } },
 ];
 
 /** The numbers in the order the core expects (the K_ list in core/src/plants.c). */
-export const kindNumbers = (k: TreeKind) => [k.height, k.lead, k.leadOld, k.vigour, k.angle, k.twigAngle, k.light, k.wander, ...k.up, k.shade, k.cone, k.bare, k.shed, k.pairs ? 1 : 0, k.shoot, k.leafSize, k.leafFill, k.leafDeep, k.twig, k.pipe, k.backBuds ? 1 : 0, k.fall ?? 0.0002, k.sun, k.lean, ...k.color, ...(k.second ?? k.color), ...flowerNumbers(k.flowers, k.color), ...k.wood, ...k.bark];
+export const kindNumbers = (k: TreeKind) => [k.height, k.lead, k.leadOld, k.vigour, k.angle, k.twigAngle, k.light, k.wander, ...k.up, k.shade, k.cone, k.bare, k.shed, k.pairs ? 1 : 0, k.shoot, k.leafSize, k.leafFill, k.leafDeep, k.twig, k.pipe, k.backBuds ? 1 : 0, k.fall ?? 0.0002, k.sun, k.lean, ...k.color, ...(k.second ?? k.color), ...flowerNumbers(k.flowers, k.color), ...k.wood, ...k.bark, ...(k.skin ?? [[0, 0, 0], [0, 0, 0]]).flat()];
 const flowerNumbers = (f: Flowers, leaf: Colour) => [f.turns ? 1 : 0, f.share, f.crowded ? 1 : 0, f.bloom, f.keeps, f.ripens, f.hangs, f.falls ?? 0, f.bees, f.self, f.sexes, f.most, f.birds ? 1 : 0, ...f.color[0], ...f.color[1], ...f.fruit[0], ...f.fruit[1], ...(f.turns ?? leaf)];
 
 // Wild plants. One kind of seed holds them all: what comes up is what suits the spot. Each kind is only numbers: how it's
-// built, and where it likes to live. To add one, add an entry (31 at most; the first is the turf).
+// built, and where it likes to live. To add one, add an entry (64 at most; the first is the turf).
 //
 // `likes` is what ecologists use to say where a plant lives, Ellenberg's indicator values, here as worked out for Britain
 // (Hill and others 1999): light from 1 (deep shade) to 9 (full sun), damp from 1 (parched) to 12 (always under water), and
@@ -226,6 +249,28 @@ export const wild: WildKind[] = [
     { name: "Pondweed", habit: "pad", likes: [7, 11, 4], ground: SOIL | SAND | GRAVEL, deep: [5, 45], leaves: [5, 3], stems: [1, 1.6], bloom: [0, 0], room: 12, life: 1200, seeds: "floats", wind: true, runs: true, leaf: [108, 124, 70], petals: [150, 140, 98] },
     { name: "Waterweed", habit: "ribbon", likes: [7, 12, 6], ground: SOIL | SAND | GRAVEL, deep: [9, 400], leaves: [3, 18, .25], room: 8, life: 1200, leaf: [70, 112, 74], petals: [70, 112, 74] },
     { name: "Water moss", habit: "ribbon", likes: [6, 12, 4], ground: GRAVEL | ROCK, deep: [1, 400], leaves: [6, 6, .7], room: 6, life: 1800, leaf: [58, 92, 60], petals: [58, 92, 60] },
+    // For the first new gardens. Water meadow and stream side.
+    { name: "Meadowsweet", habit: "clump", likes: [7, 8, 5], ground: SOIL, deep: [0, 1], leaves: [2, 3, 1.1, .4], stems: [2, 9, .2], up: [2, 2.4], bloom: [2, 1, .6, 1.4, .8], room: 6, life: 1200, seeds: "floats", self: .2, leaf: [84, 120, 70], petals: [236, 226, 196] },
+    { name: "Ragged robin", habit: "clump", likes: [7, 9, 4], ground: SOIL, deep: [0, 1], leaves: [3, 2, 1.1, .3], stems: [2, 6, .25], up: [1, 1.4], bloom: [0, 1, 1, 1.8, .8], room: 4, life: 700, seeds: "shakes", self: .2, leaf: [94, 126, 84], petals: [214, 112, 152] },
+    { name: "Water forget-me-not", habit: "clump", likes: [7, 9, 6], ground: SOIL | SAND | GRAVEL, deep: [0, 3], leaves: [2, 1.6, 1.3, .4], stems: [3, 3.6, .7], up: [1, 1.2], bloom: [1, 0, 1, 1, .6], room: 5, life: 800, seeds: "floats", self: .5, runs: true, leaf: [96, 138, 80], petals: [118, 158, 214], middle: [236, 208, 104] },
+    { name: "Great horsetail", habit: "clump", likes: [6, 8, 6], ground: SOIL | GRAVEL, deep: [0, 1], stems: [2, 10, .08], up: [6, 1.8], bloom: [0, 0], size: .4, shape: "club", room: 5, life: 1500, runs: true, wind: true, leaf: [122, 154, 96], petals: [178, 150, 106] },
+    { name: "Pendulous sedge", habit: "clump", likes: [5, 8, 6], ground: SOIL, leaves: [6, 8, .8, 1.1], stems: [2, 10, .5], bloom: [1, 0, 1.6, 1.6, 1.4], room: 9, life: 1700, seeds: "drops", self: .6, wind: true, leaf: [82, 122, 62], petals: [146, 120, 70] },
+    // Woodland and its edges.
+    { name: "Foxglove", habit: "clump", likes: [6, 6, 5], ground: SOIL | GRAVEL, leaves: [4, 3, 1.1, .5], stems: [1, 13, .08], up: [2, 1.8], bloom: [4, 0, 1.1, .6], size: .5, shape: "bell", room: 5, life: 520, first: true, seeds: "shakes", self: .3, once: true, leaf: [104, 134, 88], petals: [196, 98, 156], middle: [236, 206, 222] },
+    { name: "Ramsons", habit: "clump", likes: [4, 6, 7], ground: SOIL, leaves: [3, 4, .8, .7], stems: [1, 5, .2], bloom: [0, 0], size: .95, room: 4, life: 800, seeds: "drops", self: .4, runs: true, leaf: [96, 146, 74], petals: [238, 238, 226] },
+    { name: "Primrose", habit: "clump", likes: [5, 5, 4], ground: SOIL, leaves: [5, 2, 1.2, .4], stems: [3, 2, .5], bloom: [0, 0], size: .7, room: 4, life: 1200, seeds: "drops", self: .02, leaf: [112, 146, 78], petals: [240, 230, 154], middle: [226, 188, 74] },
+    { name: "Columbine", habit: "clump", likes: [6, 4, 5], ground: SOIL | GRAVEL, leaves: [3, 2.4, 1, .4], stems: [2, 7, .2], up: [1, 1.6], bloom: [0, 1, 1.2, 2, .6], shape: "bell", room: 4, life: 800, seeds: "shakes", self: .4, leaf: [104, 134, 106], petals: [112, 98, 176] },
+    // Rock, cracks and the mouths of caves.
+    { name: "Hart's-tongue", habit: "clump", likes: [4, 5, 5], ground: SOIL | GRAVEL | ROCK, leaves: [5, 6.5, .9, .8], room: 7, life: 1700, leaf: [78, 138, 66], petals: [78, 138, 66] },
+    { name: "Maidenhair spleenwort", habit: "frond", likes: [5, 3, 2], ground: GRAVEL | ROCK, leaves: [5, 3.6, 1.1, .5], room: 5, life: 1500, leaf: [86, 126, 74], petals: [86, 126, 74] },
+    { name: "Maidenhair fern", habit: "frond", likes: [4, 7, 3], ground: SAND | GRAVEL | ROCK, leaves: [4, 5.5, 1.2, 1.4], room: 7, life: 1700, leaf: [122, 168, 92], petals: [122, 168, 92] },
+    { name: "Herb robert", habit: "clump", likes: [5, 6, 6], ground: SOIL | GRAVEL | ROCK, leaves: [3, 1.8, 1.2, .3], stems: [2, 3.6, .6], up: [1, 1.4], bloom: [0, 1, 1, 1.6, .8], room: 4, life: 300, first: true, seeds: "flings", self: .9, leaf: [122, 118, 70], petals: [222, 128, 164] },
+    // Dry, open ground.
+    { name: "Common rock-rose", habit: "creep", likes: [7, 4, 2], ground: SOIL | SAND | GRAVEL, leaves: [2, 6], up: [.35, 1], bloom: [0, 0, 1, 1], heads: 4, room: 8, life: 1500, seeds: "drops", self: .1, leaf: [94, 118, 76], petals: [240, 206, 78] },
+    { name: "Harebell", habit: "clump", likes: [7, 4, 2], ground: SOIL | SAND | GRAVEL, leaves: [2, 1.6, 1.2], stems: [2, 5.5, .35], bloom: [0, 1, 1.2, 1.6, .7], shape: "bell", room: 3, life: 800, seeds: "shakes", self: .1, leaf: [112, 138, 90], petals: [136, 146, 212] },
+    { name: "Field wormwood", habit: "clump", likes: [8, 3, 5], ground: SOIL | SAND | GRAVEL, leaves: [4, 3, .9, .3], stems: [3, 7, .4], up: [3, 1.6], bloom: [2, 1, .8, 1, .5], room: 7, life: 1500, seeds: "drops", self: .5, wind: true, leaf: [146, 156, 126], petals: [176, 154, 100] },
+    { name: "Crested hair-grass", habit: "clump", likes: [8, 4, 2], ground: SOIL | SAND | GRAVEL, leaves: [6, 4, 1, .4], stems: [3, 6.5, .3], bloom: [3, 0, .8, .6], room: 5, life: 1200, seeds: "drops", self: .1, wind: true, leaf: [136, 154, 110], petals: [208, 196, 150] },
+    { name: "Blue moor grass", habit: "clump", likes: [7, 6, 2], ground: GRAVEL | ROCK, leaves: [5, 4, .9, .7], stems: [2, 5.5, .3], bloom: [0, 0], size: .5, shape: "club", room: 5, life: 1500, first: true, seeds: "drops", self: .1, wind: true, leaf: [112, 142, 116], petals: [128, 118, 158] },
 ];
 
 const leaving = ["drops", "blows", "floats", "flings", "shakes"];
