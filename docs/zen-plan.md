@@ -481,6 +481,8 @@ Built: all but bog moss (so far only a plant) and salt water. The rocks break al
 
 ¹ [Table after Carsel and Parrish, 1988](https://vom.readthedocs.io/en/latest/soildata.html). ² The Welsh bog above. Estimates that couldn't be looked up are still judged.
 
+Ink paintings looked at: [Sesson](https://www.metmuseum.org/art/collection/search/53230), [Xia Gui](https://www.metmuseum.org/art/collection/search/36005), [Ma Yuan](https://www.metmuseum.org/art/collection/search/44638), [Hongren](https://www.metmuseum.org/art/collection/search/40020), [Dragon Pine, after Hongren](https://www.metmuseum.org/art/collection/search/49127), [Fan Kuan](https://en.wikipedia.org/wiki/Fan_Kuan). What the strokes are called: [JAANUS](https://projects.mcah.columbia.edu/jaanus/node/1085).
+
 Light, damp and food for the plants of the last five biomes: [Hill and others, 1999](https://shipunov.depo.msu.ru/shipunov/school/books/hill1999_ellenberg.pdf) and [Karrer and others, 2024](https://statedv.boku.ac.at/zeigerwerte/Karrer-al-2024-Oekologische-Zeigerwerte-der-Gefaesspflanzen-Oesterreichs.pdf). How well their trees bear shade: [Niinemets and Valladares, 2006](https://esapubs.org/archive/mono/M076/020/appendix-A.htm). The pull of peat's pores: [Groundwater in peat](https://books.gw-project.org/groundwater-in-peat-and-peatlands/chapter/box-4/). Wracks: [MarLIN](https://www.marlin.ac.uk/assets/pdf/habitats/marlin_habitat_322_2019-03-12.pdf).
 
 Clay, black earth, peat, pebbles, and blocks of each rock can also be picked up from the bar.
@@ -968,12 +970,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Smoother running: the cave shading froze the picture about five times a second, and no longer does. The soil's water is worked out half at a time, and each step lasts the same number of screen refreshes (so the world may run up to a quarter faster or slower on some screens)
 - [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
 - [ ] Suction in the water, then the pulsing spring
-- [x] The other five: 1 chalk downs, 3 rock pools, 4 steppe, 6 moor and bog, 8 mountain. Each is led by one great sweep, like the arch of the gorge
-  - [x] Downs: the hill thins into a leap over a pond, with a needle beyond it
+- [x] The other five: 1 chalk downs, 3 rock pools, 4 steppe, 6 moor and bog, 8 mountain. At first all five were arches
+  - [x] Four of them redrawn after Chinese and Japanese ink landscapes, as you asked: upright slabs hewn into flat faces, slanting tops, dark contours where slab meets slab, brush marks for texture, and a lot of empty space. The marks are the shade of the rock itself, so they stay on a piece that breaks off
+  - [x] Downs: a white cliff straight down into a pond, with a stack across the water, after Sesson's *Landscape with Rocky Precipice*
   - [x] Rock pools: an arch into the sea, three pools at different heights, and a stack
-  - [x] Steppe: two leaps of loess under black earth, and a shallow lake with no way out
-  - [x] Moor: three ribs of granite, one inside the other, and pools of brown water with peat between them
-  - [x] Mountain: ridges that run up to one summit, a tarn, and a fall into the valley
+  - [x] Steppe: level bluffs with upright walls, which is how loess really stands, in long loose hemp-fibre strokes; a shallow lake with no way out
+  - [x] Moor: all the weight in one corner over a wide, empty bog, after Xia Gui and Ma Yuan, in axe-cut strokes
+  - [x] Mountain: slab in front of slab up to a square shoulder, with a thin fall beside it, in raindrop strokes, after Fan Kuan's *Travelers Among Mountains and Streams* and *Dragon Pine on Mount Huang*
   - [x] Chalk with lines of flint, granite, loess and peat. Soaked loess falls apart into dust and slides
   - [x] Peat is sour: only plants of moor and bog root in it, and trees
   - [x] On a shore, the share of its time a place spends under water decides what lives there

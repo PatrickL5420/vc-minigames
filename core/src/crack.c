@@ -66,7 +66,7 @@ int rock_tone(float x, float y, uint32_t seed, int kind) {
         else if (kind == FAB_SAND) t += bed * 190 + block * 30 + dust * 30 - (a.bed != f.bed ? 22 : 0);
         else if (kind == FAB_SLATE) t += bed * 150 + block * 34 + dust * 26 - (a.bed != f.bed && hashf(f.bed, 3, seed) > .5f ? 26 : 0);
         else if (kind == FAB_BASALT) t += bed * 60 + block * 40 + grain * 22 + dust * 26 - (l.bed != f.bed ? 62 : a.block != f.block ? 44 : 0);
-        else if (kind == FAB_CHALK) { if (f.grain == FLINT) return clampi(20 + dust * 40, 0, 255); t += 66 + bed * 26 + block * 22 + grain * 12 + dust * 16 - (a.bed != f.bed ? 30 : l.block != f.block ? 26 : 0); }
+        else if (kind == FAB_CHALK) { if (f.grain == FLINT) return clampi(20 + dust * 40, 0, 255); t += 66 + bed * 18 + block * 12 + grain * 12 + dust * 16 - (a.bed != f.bed ? 15 : l.block != f.block ? 9 : 0); }
         else if (kind == FAB_GRANITE) t += bed * 64 + block * 46 + ((f.grain >> 8 & 15) == 0 ? -46 : grain * 34) + dust * 30 - (a.bed != f.bed ? 50 : l.block != f.block ? 40 : 0);
         else if (kind == FAB_LOESS) t += (hashf(f.bed, 4, seed) < .3f ? -74 : bed * 34) + block * 20 + grain * 12 + dust * 22 - (l.block != f.block ? 20 : 0);
         else t += grain * 120 + dust * 60 - (a.grain != f.grain && (f.grain & 3) == 0 ? 80 : 0);
