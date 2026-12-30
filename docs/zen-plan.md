@@ -248,12 +248,12 @@ Grass, Flowers, Fern and Water plant become one thing to sow: **Seeds**. Trees k
 
 - **A pixel of seed is a pinch of mixed wild seed.** What comes up depends on where it lands. The rest stays in the soil and waits, as [real seed banks](https://pmc.ncbi.nlm.nih.gov/articles/PMC3555522) do.
 - **Each spot is measured** by things the garden already works out: light over the day, how damp the soil is, how deep the water is, what the ground is made of, how rich it is, and how crowded.
-- **Each kind has a best value and a tolerance for each of those.** This is how ecologists describe where plants live: [Ellenberg's indicator values](https://nora.nerc.ac.uk/6411/) for British plants. The better the match, the likelier it comes up and the better it grows. A poor match can live, but stays small and loses to its neighbours.
+- **Each kind has a best value and a tolerance for each of those.** This is how ecologists describe where plants live: [Ellenberg's indicator values](https://nora.nerc.ac.uk/id/eprint/6411/1/ECOFACT2a.pdf), published for 1,791 British plants. The better the match, the likelier it comes up and the better it grows. A poor match can live, but stays small and loses to its neighbours.
 - **Edges come out soft,** because kinds overlap: meadow thins into rushes, rushes into reeds, reeds into lilies.
 
 | Where it lands | What comes up (a first set, to agree) |
 |---|---|
-| Dry sand, full sun | Thyme, blue fescue, thrift |
+| Dry sand, full sun | Thyme, stonecrop, small tufted fescue |
 | Bare or freshly dug soil | Poppy, daisy: quick, short-lived, first to arrive |
 | Sunny meadow | Fine grasses, clover, buttercup, cow parsley, knapweed, lavender, allium |
 | Shade under trees | Ferns, bluebell, wood anemone, shade grasses |
@@ -261,8 +261,29 @@ Grass, Flowers, Fern and Water plant become one thing to sow: **Seeds**. Trees k
 | Pond's edge | Reeds, bulrush |
 | Shallow water | Water lily, pondweed at the surface |
 | Deeper water | Waterweed |
-| Stone and cracks | Moss, stonecrop, little ferns, lichen |
+| Stone and cracks | Moss, stonecrop, wall-rue (a tiny fern), lichen |
 | Dead wood | Moss, mushrooms, seedlings on old logs |
+
+Some of the published values to start from. Light runs from 1 (deep shade) to 9 (full sun), damp from 1 (parched) to 12 (always under water), and richness from 1 (very poor) to 9 (very rich). Garden plants that aren't in the British table, such as lavender and allium, are placed by judgement, and so are the tolerances, because the table gives only best values.
+
+| Plant | Light | Damp | Richness |
+|---|---|---|---|
+| Stonecrop | 8 | 2 | 1 |
+| Thyme | 8 | 4 | 2 |
+| Wall-rue | 7 | 3 | 2 |
+| Daisy | 8 | 5 | 4 |
+| Poppy | 7 | 5 | 6 |
+| Buttercup | 7 | 6 | 4 |
+| Cow parsley | 6 | 5 | 7 |
+| Bluebell | 5 | 5 | 6 |
+| Male fern | 5 | 6 | 5 |
+| Ivy | 4 | 5 | 6 |
+| Soft rush | 7 | 7 | 4 |
+| Marsh marigold | 7 | 9 | 4 |
+| Yellow iris | 7 | 9 | 6 |
+| Reed | 7 | 10 | 6 |
+| White water lily | 7 | 11 | 4 |
+| Waterweed | 7 | 12 | 6 |
 
 Water plants already sort themselves by depth. Real reeds and the like stop at about 1 m and floating leaves at [about 3 m](https://www.fao.org/4/ac858e/AC858E03.htm); how far waterweed goes depends on light, so murky water will hold it back.
 
@@ -310,6 +331,7 @@ Today a flower is a stem with heads on it, and grass is single blades. Each plan
 
 - **Food goes round.** Soil gains one new value: how rich it is. Plants take it up, litter gives it back, and the total is kept like everything else. Ground under an old tree becomes dark and fertile, and plants there show it.
 - **How fast things rot** depends on what they are as well as damp and warmth: soft, rich leaves go quickly, tough woody ones slowly. Real models go by [how much lignin there is for each part of nitrogen](https://www.fs.usda.gov/pnw/pubs/journals/pnw_2008_adair001.pdf). Litter stays the thin layer it is now.
+- **Wood is slower.** Across many studies, wood lying on the ground loses [about 6% of what's left each year at 10 °C](https://andrewsforest.oregonstate.edu/sites/default/files/lter/pubs/pdf/pub5121.pdf), and about 2.5 times that for every 10 °C warmer. So a log is half gone in some twelve years, which is a little under two hours here. In most of the studies thick pieces rot more slowly than thin ones, and dead wood still standing in the dry mostly lasts longer than wood on the ground.
 - **Rot is alive.** Fungus gets into dead wood and spreads through it. Mushrooms come up where it has enough to eat and it's damp, as the fruit of something already there.
 - **Fallen logs become gardens.** In one rainforest, moss covered logs [within 11 to 19 years](https://andrewsforest.oregonstate.edu/sites/default/files/lter/pubs/pdf/pub959.pdf). Seedlings do [best among the first thin mosses](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8293789/) and worst under deep, old moss.
 - **Soil makes layers:** worms and roots draw the dark part down, so digging shows rich earth on top and pale below.
@@ -323,7 +345,7 @@ Everything keeps a memory of its age and of what has happened to it, and shows i
 - **Old trees:** heavier limbs, rounder crowns, dead tips, hollows where a limb was lost, and cuts that close over with a rolled edge.
 - **Stone:** a skin that darkens and takes on warm and grey tones, from water going in and out carrying minerals ([Dorsey and others](https://graphics.stanford.edu/~henrik/papers/sig99/)). Stains run down from where water drips. Fresh breaks stay pale for a long time, so you can see what's new.
 - **Rounded stone:** a corner is open to the weather on more sides than a face, so it wears first. A few grains come loose and become sand, by real transfer. This is wear on single stones. The land itself doesn't move.
-- **Lichen:** round, slow patches on stone, bark and old wood in good light, which meet and stop. They spread by a [published growth model](https://diglib.eg.org/items/732a1ca8-c220-497a-9a91-dbbdee3ea643/full) driven by light and damp. The real thing adds [about 0.7 mm a year or less](https://nora.nerc.ac.uk/id/eprint/10285/1/BRADWELL_2010_nora.pdf), far too slow to see here, so it's sped up.
+- **Lichen:** round, slow patches on stone, bark and old wood, which meet and stop. Most kinds like bright shade and damp, and [strong direct sun holds them back](https://perso.liris.cnrs.fr/egalin/Articles/2004-lichen.pdf), so they favour the side away from the sun. They spread by a [published growth model](https://diglib.eg.org/items/732a1ca8-c220-497a-9a91-dbbdee3ea643/full) driven by light and damp. The real thing adds [about 0.7 mm a year or less](https://nora.nerc.ac.uk/id/eprint/10285/1/BRADWELL_2010_nora.pdf), far too slow to see here, so it's sped up.
 - **Your building:** beams go silver, crack along the grain and gather moss. They stay sound.
 
 **Your trees are safe.** A tree you've pruned, wired or stripped doesn't die of age. It just gets better looking.
@@ -614,7 +636,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Whether stones lose real grains as they round off, or only change their look
 
 **Before building**
-- [ ] Read the sources that could only be read as summaries so far, and take real values from them: Ellenberg's table, wood decay by thickness, lichen growth, pond depths, and Makowski and others' [Synthetic silviculture](https://wp.faculty.wmi.amu.edu.pl/papers/Makowski.etal-2019-Synthetic-Silviculture.pdf) on growing many plants at once
+- [x] The sources read for real values: Ellenberg's table, wood decay, lichen growth, pond depths
+- [ ] From Makowski and others, [Synthetic silviculture](https://wp.faculty.wmi.amu.edu.pl/papers/Makowski.etal-2019-Synthetic-Silviculture.pdf): build plants from a few shared parts, each adapted to its place, so that hundreds stay cheap
 
 **6a. One seed, many plants**
 - [ ] Light, damp, depth, ground, richness and crowding measured for each spot, from what the garden already works out
