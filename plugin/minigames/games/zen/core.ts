@@ -36,6 +36,7 @@ interface Exports {
     mist_draw(): number;
     sun_hold(on: number): void;
     air_weather(on: number): void;
+    air_breeze(on: number): void;
     mist_ptr(): number;
     puffs_draw(): number;
     puffs_ptr(): number;

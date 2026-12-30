@@ -1497,7 +1497,7 @@ static void crown_life(int ti, int c) {
         // Pollen on the wind. A gust carries more.
         if (!male && !(veg_tone[c] & T_SET) && rndf() < dt * .12f * t->dust * (1 - p[K_BEES]) * (1 + blow / 20)) veg_tone[c] |= T_SET;
         if (on < 15 && rndf() < dt * 8 / p[K_KEEPS]) { veg_tone[c] += 1 << T_ON; return; }
-        if (on < 15 && !(blow > 25 && on > 10 && rndf() < blow * blow * 4e-5f)) return;
+        if (on < 15 && !(blow > 25 && on > 11 && rndf() < blow * blow * 1.2e-5f)) return;
         // Not every seed that was started is sound. In maples it depends on which type of tree bore it.
         const float sound = p[K_SEX] == TWO_TYPES ? t->sex ? .35f : .58f : .7f;
         if ((veg_tone[c] & T_SET) && t->nfruit < p[K_FRUITS] && t->purse > .1f && rndf() < sound && rndf() < t->purse && t->sap > .5f) {
@@ -1509,7 +1509,7 @@ static void crown_life(int ti, int c) {
     }
     t->nfruit++; if (on < 15) { if (rndf() < dt * 15 / p[K_RIPEN]) veg_tone[c] += 1 << T_ON; return; }
     if (p[K_BIRDS] > 0) nripe = offer(ripe_, nripe, &seen_ripe, c);
-    const float go = dt / p[K_HANG] * (1 + blow / 12); if (rndf() > go) return;
+    const float go = dt / p[K_HANG] * (1 + blow / 25); if (rndf() > go) return;
     if (p[K_SEX] == BOTH_SEXES && (veg_tone[c] & T_SET)) { // an open cone lets its seed out first, and falls much later, empty
         if (!pay(&t->sap, tree_seed)) return; if (let_fall(t, c, (veg_tone[c] & 255) | OF_FRUIT << T_WHAT | 9 << T_ON | T_SET, rnd() % 4 == 0)) veg_tone[c] &= ~T_SET; else unmake(tree_seed, &t->sap); return;
     }
@@ -1584,7 +1584,7 @@ static void foliage(void) {
         if (o->jin && (rnd() & 3) == 0) { leaf_off(c, 1); continue; }
         if (d0 > 110) d0 += 2; else if (o->inner > t->p[K_LEAF_DEEP] + 1 && (rnd() & 31) == 0) d0 = 111; else if (bad) d0 += rnd() & 3; else if (d0) d0--; else if (rndf() < t->p[K_FALL]) d0 = 111; // old age
         // A gust shakes loose what was ready to go: old leaves, and blossom.
-        if (air_moving() && !t->awake) { float a, e; air_sample(c % W, c / W, &a, &e); const float s = fminf(fabsf(a) + fabsf(e), 60); if (s > 25 && rndf() < s * s * (d0 > 60 ? 4e-6f : 2e-4f * t->p[K_FALL] * 5)) { leaf_off(c, 1); continue; } }
+        if (air_moving() && !t->awake) { float a, e; air_sample(c % W, c / W, &a, &e); const float s = fminf(fabsf(a) + fabsf(e) - 30, 60); if (s > 0 && rndf() < s * s * (d0 > 60 ? 4e-6f : 2e-4f * t->p[K_FALL] * 5)) { leaf_off(c, 1); continue; } }
         if (d0 >= 255) { veg_dry[c] = 255; leaf_off(c, 1); } else veg_dry[c] = d0;
     }
     pollen();
@@ -1756,6 +1756,7 @@ EXPORT int plant_stat(int k) {
 }
 static int fruit_where(int i, int y) { for (int c = 0; c < CELLS; c++) if (veg[c] == tree_seed && veg_tree[c] == i + 1) { float a, e; if (crown_spot(c, &a, &e) >= 0) return y ? e : a; } return -1; }
 /** For tests: 8 and 9 where one of its fruit is, 0 its clock in thousandths, 1 flowers open, 2 fruit, 3 what it has saved in hundredths, 4 its kind, 5 whether it's grown up, 6 its sex. */
+EXPORT float tree_swing(int i) { return i < MAX_TREES && trees[i].used ? trees[i].swing : -1; } // how far its most moved twig is, across and down, px
 EXPORT int tree_stat(int i, int k) { const Tree* t = &trees[i]; return i >= MAX_TREES || !t->used ? -1 : k == 0 ? t->clock * 1000 : k == 1 ? t->nopen : k == 2 ? t->nfruit : k == 3 ? t->purse * 100 : k == 4 ? t->kind : k == 5 ? t->grown : k == 7 ? nripe : k == 8 || k == 9 ? fruit_where(i, k - 8) : t->sex; }
 /** For pictures and tests: moves a tree's own year on. */
 EXPORT void tree_clock(int i, float to) { if (i < MAX_TREES && trees[i].used) { trees[i].clock = to; trees[i].grown = 1; trees[i].bloomed = 0; } }

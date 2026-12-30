@@ -458,7 +458,7 @@ What keeps that safe over time:
 - **Mood:** quiet and refined. Soft light, muted natural colours, gentle contrast.
 - **Starting gardens:** a valley with a pond, a dry sand-and-stone garden, a stream, an empty plot. Yours is saved on your PC.
 - **Sound** is off by default, and made from what's happening: trickles, drips, pouring sand, leaves.
-- **Reduced motion** turns off window sloshing and flicker. Physics carries on.
+- **Reduced motion** turns off window sloshing, flicker and the garden's own wind. Physics carries on.
 - **Pausing:** clicking elsewhere, minimising, switching apps or closing freezes everything. The first click back only wakes it. Closing stops the thread.
 
 ## Code layout
@@ -577,7 +577,12 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Leaves and petals fly along with that wind: shaken loose, carried as they fall, and swept from the ground by gusts
 - [x] The hand's wind follows close behind the cursor: a breeze from a slow hand, a gust from a fast one. It rustles what it passes and is gone a moment later, and it hardly stirs the air itself, so clouds and mist are left in peace
 - [x] Every branch moves by itself: jointed pieces with weight, stiffness from the load they grew to carry, the wind where they are, and knocks from falling water. Wood thickens as it's loaded, so growing branches don't droop; take weight off and they spring up
-- [ ] Wind of its own: soft breezes and the odd gust that come and go, using the same air
+- [x] Wind of its own: soft breezes and gusts that come and go, die down and turn round. Branches, grass, reeds, ripples, petals, bees and pollen all feel it
+  - A [light breeze](https://en.wikipedia.org/wiki/Beaufort_scale) at most, 1.6 to 3.3 m/s, where leaves rustle and small wavelets form
+  - Slower near the ground by the [logarithmic profile](https://en.wikipedia.org/wiki/Log_wind_profile), for 2 cm of roughness over grass and 0.2 mm over water, so it runs faster just above the pond
+  - It follows the hills, speeds up over their tops, and is weaker behind trees and banks and under ledges. Gusts travel with the wind, so you see them cross
+  - It's laid over the garden, not solved for, so it costs next to nothing. How long breezes last, how gusts are spaced and how much shelter trees give are estimates
+  - Off for anyone whose system asks for reduced motion
 - [ ] Air pushed by falling and moving solids
 - [ ] Falling things slowed by the air
 

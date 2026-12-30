@@ -103,6 +103,7 @@ export function createEngine(send: (m: FromEngine) => void) {
                     const made = new Core(await unpack(m.core));
                     if (stopped) return;
                     made.x.air_weather(weather ? 1 : 0);
+                    made.x.air_breeze(calm ? 0 : 1);
                     made.x.sun_hold(days ? 0 : 1);
                     made.newWorld(m.world, m.seed);
                     made.tool(tool.tool, tool.material, tool.size, tool.upright);
@@ -123,7 +124,7 @@ export function createEngine(send: (m: FromEngine) => void) {
                 break;
             case "turn": core?.x.hand_turn(m.angle); break;
             case "scale": setScale(m.scale); break;
-            case "calm": calm = m.calm; redraw = true; break;
+            case "calm": calm = m.calm; core?.x.air_breeze(calm ? 0 : 1); redraw = true; break;
             case "days": days = m.on; core?.x.sun_hold(days ? 0 : 1); break;
             case "weather": weather = m.on; core?.x.air_weather(weather ? 1 : 0); break;
             case "run":

@@ -65,13 +65,13 @@ static void weather(float dt) {
     }
 }
 
-static float gust_at(int n, float x, float y); static int gusty;
-int air_moving(void) { return blowing || gusty; }
+static float gust_at(int n, float x, float y), breeze_at(int n, float x, float y); static int gusty, breezy;
+int air_moving(void) { return blowing || gusty || breezy; }
 static float at_(float (*f)[AS], float x, float y, int rows) { y = clampf(y, 0, rows - 1.001f); x = x < 0 ? x + AN : x >= AN ? x - AN : x; const int i = x, j = y; const float a = x - i, e = y - j; return mixf(mixf(f[j][i], f[j][i + 1], a), mixf(f[j + 1][i], f[j + 1][i + 1], a), e); }
 static inline float at_u(float x, float y) { return at_(u, x, y - .5f, AH); }
 static inline float at_v(float x, float y) { return at_(v, x - .5f, y, AH + 1); }
 /** The wind at a point, px a second. */
-void air_sample(float x, float y, float* a, float* e) { *a = *e = 0; x = clampf(x, 0, W - 1); if (blowing) { *a = at_u(x / A, y / A); *e = at_v(x / A, y / A); } if (gusty) { *a += gust_at(0, x, y); *e += gust_at(1, x, y); } }
+void air_sample(float x, float y, float* a, float* e) { *a = *e = 0; x = clampf(x, 0, W - 1); if (blowing) { *a = at_u(x / A, y / A); *e = at_v(x / A, y / A); } if (gusty) { *a += gust_at(0, x, y); *e += gust_at(1, x, y); } if (breezy) { *a += breeze_at(0, x, y); *e += breeze_at(1, x, y); } }
 
 /* The hand's gust. It's kept apart from the rest of the air: it sways, rustles and carries whatever it passes, and is gone a moment later,
  * so waving about doesn't tear up clouds and mist. Only a little of it, and only low down, moves the air itself. */
@@ -87,6 +87,36 @@ void air_push(float x, float y, float r, float vx, float vy, float k) {
     }
 }
 static void gust_step(void) { if (!gusty) return; const float k = --gusty ? expf(-2.6f * DT) : 0; for (int n = 0; n < 2; n++) for (int j = 0; j < AH; j++) FAST for (int i = 0; i < AW; i++) gust[n][j][i] *= k; }
+
+/* The garden's own wind: soft breezes that come and go, turn round and die down. It's laid over the hills rather than solved for, which costs
+ * next to nothing: it follows the ground, runs faster where a hill leaves it less room, slows towards the ground as wind over short grass
+ * does (the logarithmic profile), and is weak behind banks and trees. A gust is a stretch of faster air that travels with the wind, as
+ * Taylor's hypothesis has it, so you see it cross: one tree, then the pond, then the next tree. */
+#define BREEZE 46.f // px/s well above the ground: 1.7 m/s, and nearly twice that in a gust. That's Beaufort 2, a light breeze: leaves rustle, and small wavelets run over water
+#define ROUGH .6f   // px: grass, 2 cm
+#define SMOOTH .005f // px: open water, 0.2 mm, so the wind runs faster just above a pond
+static float wind_[2][AH][AW], when_, run_, ease_; static int breeze_on = 1;
+static float breeze_at(int n, float x, float y) { x = clampf(x / A - .5f, 0, AW - 1.001f); y = clampf(y / A - .5f, 0, AH - 1.001f); const int i = x, j = y; const float a = x - i, e = y - j; return mixf(mixf(wind_[n][j][i], wind_[n][j][i + 1], a), mixf(wind_[n][j + 1][i], wind_[n][j + 1][i + 1], a), e); }
+/** Switches the garden's own wind on or off, for anyone who has asked for less motion. It dies down over a few seconds. */
+EXPORT void air_breeze(int on) { breeze_on = on; }
+/** For tests: the wind at a point. */
+EXPORT float air_at(int n, float x, float y) { float a, e; air_sample(x, y, &a, &e); return n ? e : a; }
+static void breeze_step(void) {
+    enum { SLOW = 4 }; static int turn; if (++turn % SLOW) return; const float dt = SLOW * DT; ease_ = clampf(ease_ + (breeze_on ? dt / 8 : -dt / 3), 0, 1); if (ease_ <= 0) { if (breezy) memset(wind_, 0, sizeof wind_); breezy = 0; return; }
+    when_ += dt; const float way = clampf((wave(when_ / 80 + 300) - .5f) * 24, -1, 1), lull = .3f + .7f * clampf(wave(when_ / 19 + 500) * 1.7f - .3f, 0, 1), mean = BREEZE * way * lull * ease_; run_ += BREEZE * 1.2f * way * dt; breezy = 1;
+    static float top[AW], prof[2][AH + 1]; static int begun; if (!begun) { begun = 1; for (int z = 0; z <= AH; z++) { prof[0][z] = logf((z + .5f) * A / ROUGH + 1) / logf(200 / ROUGH + 1); prof[1][z] = logf((z + .5f) * A / SMOOTH + 1) / logf(200 / SMOOTH + 1); } }
+    static short first[AW]; float all = 0; for (int i = 0; i < AW; i++) { int j = 0; while (j < AH && open_[j][i]) j++; first[i] = j; top[i] = j; all += (float)j / AW; }
+    for (int q = 0; q < 2; q++) { for (int i = 1; i < AW; i++) top[i] += (top[i - 1] - top[i]) * .7f; for (int i = AW - 2; i >= 0; i--) top[i] += (top[i + 1] - top[i]) * .7f; } // it glides over small bumps
+    static float let[AH], gusts[AW]; for (int j = 0; j < AH; j++) let[j] = 1; for (int i = 0; i < AW; i++) gusts[i] = .15f + 1.25f * wave((i * A - run_) / 130) + .45f * wave((i * A - run_) / 43 + 70);
+    for (int n = 0; n < AW; n++) {
+        const int i = mean > 0 ? n : AW - 1 - n; const float slope = (top[i < AW - 1 ? i + 1 : i] - top[i ? i - 1 : 0]) * .5f, s = mean * gusts[i] * clampf(all / fmaxf(top[i], 1), .7f, 1.4f);
+        for (int j = 0; j < AH; j++) {
+            if (j >= first[i]) { let[j] = .2f; wind_[0][j][i] = wind_[1][j][i] = 0; continue; } // and it doesn't reach under a ledge
+            let[j] += (1 - let[j]) * (A / 80.f); if (leafy_[j][i] > 0) let[j] *= 1 - .09f * fminf(leafy_[j][i], 1);
+            const float z = first[i] - j - .5f, a = s * prof[pond_[i] != 0][(int)z] * let[j]; wind_[0][j][i] = a; wind_[1][j][i] = a * clampf(slope, -1, 1) * clampf(1 - z * A / 160, 0, 1);
+        }
+    }
+}
 
 /** The box of air at a pixel, or the nearest one above it. */
 static float *const Q = &q_all[2 * AS + 4], *const C = &c__all[2 * AS + 4]; // the same, as one long row
@@ -152,7 +182,7 @@ static void calm_step(void) {
         const float k = expf(-.45f * SLOW * DT); double t = 0; for (int j = 0; j < AH; j++) EACH { t += q[j][i] + c_[j][i] * (1 - k); q[j][i] = 0; c_[j][i] *= k; } away += t;
         puffs_step(SLOW * DT); ice_step(SLOW * DT, 0, sky.high); if ((fading > 1 || !rain_water()) && --fading == 0) hush();
     }
-    gust_step(); rain_step(); if (gusty) stir_things();
+    gust_step(); breeze_step(); rain_step(); if (gusty || breezy) stir_things();
 }
 /** Switches the weather on or off. Clouds fade out, and form anew. */
 EXPORT void air_weather(int on) {
@@ -165,12 +195,12 @@ EXPORT void air_weather(int on) {
 /** A new world's air. */
 void air_start(void) {
     int top = 0; for (int x = 0; x < W; x += 8) { int y = 0; while (y < H - 1 && !solid_at(x, y)) y++; top += y; }
-    ground_ = clampf(top / (W / 8), 160, 340); sky.when = (int)(rndf() * 4000); weather(0); memset(open_, 0, sizeof open_); walls();
+    ground_ = clampf(top / (W / 8), 160, 340); sky.when = (int)(rndf() * 4000); when_ = sky.when; run_ = ease_ = 0; weather(0); memset(open_, 0, sizeof open_); walls();
     for (int j = 0; j < AH; j++) EACH { th[j][i] = eth[j]; u[j][i] = ew[j] * fu[j][i]; if (open_[j][i]) { q[j][i] = eq[j] * .98f; poured[water] += q[j][i]; } } away = AWAY; poured[water] += AWAY; ends(u, 0, AH); if (!on_) { stock = AWAY + held(); hush(); }
 }
 void air_clear(void) {
     memset(u_all, 0, sizeof u_all); memset(v_all, 0, sizeof v_all); memset(q_all, 0, sizeof q_all); memset(c__all, 0, sizeof c__all); memset(p__all, 0, sizeof p__all); memset(o__all, 0, sizeof o__all); memset(open_, 0, sizeof open_); memset(due, 0, sizeof due);
-    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = gusty = 0; memset(gust, 0, sizeof gust); memset(more_, 0, sizeof more_); memset(extra_, 0, sizeof extra_); puffs_clear(); rain_clear(); ice_clear(); memset(brim, 0, sizeof brim); memset(next, 0, sizeof next); fading = 0; stock = 0;
+    memset(&sky, 0, sizeof sky); vapour = away = 0; tick = blowing = gusty = breezy = 0; memset(gust, 0, sizeof gust); memset(wind_, 0, sizeof wind_); memset(more_, 0, sizeof more_); memset(extra_, 0, sizeof extra_); puffs_clear(); rain_clear(); ice_clear(); memset(brim, 0, sizeof brim); memset(next, 0, sizeof next); fading = 0; stock = 0;
 }
 
 /** What the air takes from what it touches, and gives back. */
@@ -350,11 +380,11 @@ static void stir_things(void) {
     // Fallen leaves and petals: a breeze slides them along, a gust picks them up.
     if (tick % 3 == 0) for (int i = 0; i < g.n; i++) if (mat[g.mat[i]][P_AIR] > 5 && !(g.fl[i] & G_HELD)) {
         const int c = g.cell[i]; if (c < W || !resting[c] || resting[c - W] || rock[c - W]) continue;
-        float a, e; air_sample(g.x[i], g.y[i] - 5, &a, &e); float s = fabsf(a) + fabsf(e) * .5f; if (s < 12 + (g.shade[i] & 7) || liquid_touch(g.x[i], g.y[i] + 1) > .3f) continue;
+        float a, e; air_sample(g.x[i], g.y[i] - 5, &a, &e); float s = fabsf(a) + fabsf(e) * .5f; if (s < 24 + (g.shade[i] & 7) || liquid_touch(g.x[i], g.y[i] + 1) > .3f) continue;
         if (rndf() < .5f) { grain_wake(i); g.vx[i] = a; g.vy[i] = -fminf(25 + 2.5f * s * rndf(), 90); }
     }
     // Wind on open water starts a ripple: the surface follows it at a small part of its speed.
-    for (int k = tick & 3; k < d.n; k += 4) { if (d.fl[k] & G_HELD) continue; float a, e; air_sample(d.x[k], d.y[k] - 5, &a, &e); if (fabsf(a) < 15 || liquid_touch(d.x[k], d.y[k] - 2.5f) > .05f) continue; d.vx[k] += (a * .12f - d.vx[k]) * .06f; }
+    for (int k = tick & 3; k < d.n; k += 4) { if (d.fl[k] & G_HELD) continue; float a, e; air_sample(d.x[k], d.y[k] - 5, &a, &e); if (fabsf(a) < 24 || liquid_touch(d.x[k], d.y[k] - 2.5f) > .05f) continue; d.vx[k] += (a * .12f - d.vx[k]) * .06f; }
 }
 static int rows_(void);
 /** Where there's more than about 100 g of cloud over a square metre, its droplets join into drops and fall: any cloud that thick rains, and no thinner one does.
@@ -375,10 +405,10 @@ void air_step(void) {
     if (!on_) { calm_step(); return; } enum { SLOW = 3 }; const int turn = tick % SLOW; if (tick % 6 == 0) walls(); tick++;
     if (turn == 0) { touch(SLOW * DT); rise(SLOW * DT); beyond(SLOW * DT); layer(SLOW * DT); }
     if (turn == 1) flow(SLOW * DT);
-    gust_step();
+    gust_step(); breeze_step();
     if (turn == 2) { carry_all(SLOW * DT); puffs_step(SLOW * DT); shed(SLOW * DT); ice_step(SLOW * DT, sky.shape == ICE ? sky.layer : 0, sky.high); }
     rain_step();
-    if (blowing || gusty) stir_things();
+    if (blowing || gusty || breezy) stir_things();
 }
 
 // Puffs. Boxes of air say where there's cloud and how much; puffs give it its shape. They're round lumps that drift with the air, born where there's cloud
