@@ -1,6 +1,8 @@
 // What you see, worked out from the matter itself: a picture of grains, rock and solids, one
 // dot per pixel, and a map of the liquid that the shader turns into a smooth surface, with how damp matter is.
 #include "zen.h"
+#include <wasm_simd128.h>
+#define ADD(p, v) wasm_v128_store(p, wasm_f32x4_add(wasm_v128_load(p), v))
 static uint32_t img[CELLS];
 static float thick[CELLS], rough[CELLS], shown[CELLS], damp[CELLS], silt[CELLS], cloudy[CELLS];
 static uint8_t liquid[CELLS * 4];
@@ -131,7 +133,8 @@ static void tones(void) {
         }
         d.tone[k] += (is - d.tone[k]) * (is > d.tone[k] ? in : new_ ? 1 : fast + (slow - fast) * bend(6, 24, wide)); // thin water clears sooner
         const float gx = clampf(d.x[k] / HC - .5f, 0, GW - 1.01f), gy = clampf(d.y[k] / HC - .5f, 0, GH - 1.01f); const int i = gx, j = gy; const float a = gx - i, b_ = gy - j, m = d.mass[k] + 1e-4f;
-        for (int q = 0; q < 4; q++) { const float w = m * (q & 1 ? a : 1 - a) * (q & 2 ? b_ : 1 - b_); float* s = sum[(j + (q >> 1)) * GW + i + (q & 1)]; s[0] += w * d.under[k]; s[1] += w * d.bed[k]; s[2] += w * d.tone[k]; s[3] += w; }
+        const v128_t all = wasm_f32x4_make(m * d.under[k], m * d.bed[k], m * d.tone[k], m), l = wasm_f32x4_mul(all, wasm_f32x4_splat(1 - a)), r = wasm_f32x4_mul(all, wasm_f32x4_splat(a)), hi = wasm_f32x4_splat(1 - b_), lo = wasm_f32x4_splat(b_); float *s = sum[j * GW + i], *z = s + GW * 4;
+        ADD(s, wasm_f32x4_mul(l, hi)); ADD(s + 4, wasm_f32x4_mul(r, hi)); ADD(z, wasm_f32x4_mul(l, lo)); ADD(z + 4, wasm_f32x4_mul(r, lo));
     }
     for (int c = 0; c < GN; c++) if (sum[c][3] > 0) { const float n = 1 / sum[c][3]; tone_[c * 4] = fminf(sum[c][0] * n * 2 + .5f, 255); tone_[c * 4 + 1] = fminf(sum[c][1] * n * 2 + .5f, 255); tone_[c * 4 + 2] = sum[c][2] * n * 255 + .5f; tone_[c * 4 + 3] = 255; }
 }
@@ -198,22 +201,33 @@ EXPORT void render(void) {
             if (u >= 0 && v >= 0 && u < LN && v < LN && o->fungus[v][u]) img[e] = plant_shade(mushroom, o->fungus[v][u] & 31, 0);
         }
     }
-    // The liquid's thickness and how rough it is.
-    memset(thick, 0, sizeof thick); memset(rough, 0, sizeof rough); memset(silt, 0, sizeof silt);
+    // The liquid's thickness and how rough it is: each drop spreads over the four by four pixels around it.
+    static uint8_t had[H]; uint8_t rows[H]; memset(rows, 0, sizeof rows); // only rows with liquid in them, or that had some, are cleared
+    for (int k = 0; k < d.n; k++) rows[clampi((int)d.y[k], 0, H - 1)] = 1;
+    for (int y = 0, near = 0; y < H; y++) { near = 0; for (int q = -3; q <= 3; q++) if (y + q >= 0 && y + q < H && rows[y + q]) near = 1; if (near || had[y]) { memset(thick + y * W, 0, W * 4); memset(rough + y * W, 0, W * 4); memset(silt + y * W, 0, W * 4); } had[y] = near; }
+    const v128_t one = wasm_f32x4_splat(1), none = wasm_f32x4_splat(0), wide = wasm_f32x4_splat(1 / 3.6f);
     for (int k = 0; k < d.n; k++) {
-        float x = d.x[k] - .5f, y = d.y[k] - .5f; int cx = floorf(x), cy = floorf(y); float s = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]);
-        for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { int xx = cx + i, yy = cy + j; if (!in_world(xx, yy)) continue; float dx = xx - x, dy = yy - y, w = 1 - (dx * dx + dy * dy) / 3.6f; if (w <= 0) continue; w = w * w * d.mass[k]; thick[yy * W + xx] += w; rough[yy * W + xx] += w * s; silt[yy * W + xx] += w * d.silt[k]; }
+        const float x = d.x[k] - .5f, y = d.y[k] - .5f, s = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]); const int cx = clampi(floorf(x), 1, W - 3) - 1, cy = clampi(floorf(y), 1, H - 3) - 1;
+        const v128_t dx = wasm_f32x4_sub(wasm_f32x4_add(wasm_f32x4_splat(cx), wasm_f32x4_const(0, 1, 2, 3)), wasm_f32x4_splat(x)), dx2 = wasm_f32x4_mul(dx, dx), m = wasm_f32x4_splat(d.mass[k]), sp = wasm_f32x4_splat(s), dirt = wasm_f32x4_splat(d.silt[k]);
+        for (int j = 0; j < 4; j++) {
+            const float dy = cy + j - y; const int c = (cy + j) * W + cx; v128_t w = wasm_f32x4_pmax(none, wasm_f32x4_sub(one, wasm_f32x4_mul(wasm_f32x4_add(dx2, wasm_f32x4_splat(dy * dy)), wide))); w = wasm_f32x4_mul(wasm_f32x4_mul(w, w), m);
+            ADD(thick + c, w); ADD(rough + c, wasm_f32x4_mul(w, sp)); ADD(silt + c, wasm_f32x4_mul(w, dirt));
+        }
     }
-    for (int c = 0; c < CELLS; c++) {
+#define LIM(v, hi) wasm_f32x4_pmin(wasm_f32x4_splat(hi), wasm_f32x4_pmax(none, v))
+#define F(v) wasm_f32x4_splat(v)
+    for (int c = 0; c < CELLS; c += 4) {
         // Small changes are eased in, so drops shuffling at the surface don't make it twitch. Big
         // ones, like a splash, show at once.
-        if (thick[c] == 0 && shown[c] < .004f && !img[c]) { shown[c] = cloudy[c] = 0; memset(liquid + c * 4, 0, 4); continue; }
-        float t = thick[c], e = t - shown[c], quick = clampf((fabsf(e) - .35f) * 1.6f, 0, 1); shown[c] = t = shown[c] + e * (.12f + .88f * quick);
-        liquid[c * 4] = clampf(t * 105, 0, 255); liquid[c * 4 + 1] = thick[c] > 0 ? clampf(rough[c] / thick[c] * .9f, 0, 255) : 0;
-        liquid[c * 4 + 2] = (rock[c] && !own_tree[c]) || resting[c] || (body_at[c] && !limb_at(c)) ? 255 : 0;
+        const v128_t t = wasm_v128_load(thick + c), was = wasm_v128_load(shown + c), pic = wasm_v128_load(img + c);
+        if (!wasm_v128_any_true(wasm_v128_or(wasm_v128_or(t, pic), wasm_f32x4_gt(was, F(.004f))))) { wasm_v128_store(shown + c, none); wasm_v128_store(cloudy + c, none); wasm_v128_store(liquid + c * 4, none); continue; }
+        const v128_t e = wasm_f32x4_sub(t, was), quick = LIM(wasm_f32x4_mul(wasm_f32x4_sub(wasm_f32x4_abs(e), F(.35f)), F(1.6f)), 1), now = wasm_f32x4_add(was, wasm_f32x4_mul(e, wasm_f32x4_add(F(.12f), wasm_f32x4_mul(F(.88f), quick)))), any = wasm_f32x4_gt(t, none), n = wasm_f32x4_div(one, wasm_f32x4_pmax(t, F(1e-6f)));
+        wasm_v128_store(shown + c, now);
         // Matter shows how damp it is here, and open water how much soil it carries.
-        float full = thick[c] > 0 ? clampf(silt[c] / thick[c] * 3, 0, 1) : 0; cloudy[c] += (full - cloudy[c]) * .15f;
-        liquid[c * 4 + 3] = clampf(img[c] ? damp[c] : cloudy[c], 0, 1) * 255;
+        const v128_t full = wasm_v128_and(any, LIM(wasm_f32x4_mul(wasm_f32x4_mul(wasm_v128_load(silt + c), n), F(3)), 1)), old = wasm_v128_load(cloudy + c), soil_ = wasm_f32x4_add(old, wasm_f32x4_mul(wasm_f32x4_sub(full, old), F(.15f))); wasm_v128_store(cloudy + c, soil_);
+        const v128_t R = LIM(wasm_f32x4_mul(now, F(105)), 255), G = wasm_v128_and(any, LIM(wasm_f32x4_mul(wasm_f32x4_mul(wasm_v128_load(rough + c), n), F(.9f)), 255)), A = wasm_f32x4_mul(LIM(wasm_v128_bitselect(wasm_v128_load(damp + c), soil_, wasm_i32x4_ne(pic, none)), 1), F(255));
+        wasm_v128_store(liquid + c * 4, wasm_v128_or(wasm_v128_or(wasm_i32x4_trunc_sat_f32x4(R), wasm_i32x4_shl(wasm_i32x4_trunc_sat_f32x4(G), 8)), wasm_i32x4_shl(wasm_i32x4_trunc_sat_f32x4(A), 24)));
     }
-    reach(); tones();
+    for (int c = 0; c < CELLS; c++) { if (!(c & 7) && !some8(rock + c) && !some8(resting + c) && !some8((const uint8_t*)(body_at + c)) && !some8((const uint8_t*)(body_at + c + 4))) { c += 7; continue; } if ((rock[c] && !own_tree[c]) || resting[c] || (body_at[c] && !limb_at(c))) liquid[c * 4 + 2] = 255; }
+    reach(); if (turn_ & 1 || liquid_ticks < 120) tones(); // colours change over a second or so: every other picture will do
 }
