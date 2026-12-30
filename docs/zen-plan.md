@@ -300,12 +300,12 @@ Water plants already sort themselves by depth. Real reeds and the like stop at a
 
 ### How they grow
 
-Today a flower is a stem with heads on it, and grass is single blades. Each plant becomes a small structure that builds itself, as the trees do, from far fewer pieces.
+Each plant is a small structure that builds itself, as the trees do, from far fewer pieces. The turf is still single blades.
 
-- **Built from repeated parts:** a joint, a leaf, a bud. Habit comes from a few numbers: rosette, tuft, single stem, branching stem, creeping runner, climber, floating pad. Side shoots and flower heads follow one published rule for [how flower stems branch](https://algorithmicbotany.org/papers/evol.science2007.html), which gives spikes, sprays and flat heads by changing a few values.
+- **Built from repeated parts:** a joint, a leaf, a bud. Habit comes from a few numbers: rosette, tuft, single stem, branching stem, creeping runner, climber, floating pad. Side shoots and flower heads follow one published rule for [how flower stems branch](https://algorithmicbotany.org/papers/evol.science2007.html), which gives spikes, sprays and flat heads by changing two numbers: how soon the tip of a shoot turns into a flower, and how soon a side one does.
 - **It pays for what it builds.** Leaves catch light, roots bring water and food, and the plant spends that on leaves, roots or flowers. In shade it stretches; in poor soil it makes more root; with little of anything it stays small.
 - **Each part grows on a curve,** slowly, then fast, then to a stop at its final size. The [beta growth function](https://pmc.ncbi.nlm.nih.gov/articles/PMC4244967) does this with three numbers that mean something: final size, when it gets there, and when it's fastest.
-- **It feels the world:** stems lean to the light, nod under their heads, bow when wet or brushed, and stand up again. The same springs as the branches, with fewer of them.
+- **It feels the world:** stems lean to the light, nod under their heads, bow when wet or brushed, and stand up again. How they right themselves follows [Bastien and others](https://pmc.ncbi.nlm.nih.gov/articles/PMC3545775): a stem curves by how far it points from where it wants to, and straightens by feeling its own bend.
 - **What you'll see at this size:** most plants are 2 to 20 pixels tall, so kinds differ by outline, habit, colour and movement. A leaf is one to three pixels, too small to have a shape of its own.
 
 ### From seed to soil
@@ -684,11 +684,17 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Shown to you side by side, and changed as you like
 
 **6b. Growing**
-- [ ] Small plants that build themselves from joints, leaves and buds: rosette, tuft, stem, runner, climber, pad
-- [ ] Flower stems that branch by one rule
-- [ ] Light, water and food earned and spent, so the same kind looks different in sun, shade, rich and poor ground
-- [ ] Stems that lean to the light, nod, bow and recover
-- [ ] Climbers on trunks, posts and stone
+- [x] Small plants that build themselves from stems, leaves, creeping stems, pads and heads. Each part lengthens slowly, then fast, then stops
+- [x] Flower stems that branch by one rule
+- [x] Light and water earned and spent, so the same kind is smaller where it's a poor fit, stretches in shade, and flowers only once it has enough put by. Food from the soil joins in 6d
+- [x] Leaves and spent stems that wither in their turn, with new ones in their place. What you cut grows back from the foot
+- [x] Fern fronds that uncoil
+- [x] Stems that right themselves, lean to the light, sag under their heads, go limp when thirsty, and nod when drops hit them
+- [x] Ivy that climbs trunks, posts and stone, and comes off where you pull it or what it held on to moves
+- [x] In a drought, plants close their pores and hold on
+- [x] Seed that ants and mice carry in under ledges and beams, where none can fall. You don't see them, only what they leave
+- [x] Ivy that rides along as the trunk under it sways and thickens
+- [ ] Watch how fast it all grows with you: about a minute from seed to flower now
 
 **6c. Generations**
 - [ ] The whole life of a plant, from waiting seed to litter, for short-lived, lasting and spreading kinds
