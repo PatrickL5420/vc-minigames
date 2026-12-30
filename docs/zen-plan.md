@@ -753,18 +753,24 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Watch how fast it all grows with you: about a minute from seed to flower now
 
 **6c. Generations**
-- [ ] The whole life of a plant, from waiting seed to litter, for short-lived, lasting and spreading kinds
-- [ ] Pollination by insects, and by wind and your hand's breeze
-- [ ] Seeds that drop, blow, float or are flung, as real grains
-- [ ] Children that take after both parents, with a little chance
+- [x] The whole life of a plant, from waiting seed to litter. Poppies and cow parsley seed once and die; the rest die back and flower again; reeds, bulrushes, irises, rushes, anemones, lilies and pondweed also spread by the root
+- [x] Pollination by bees, which mostly keep to one kind and carry real pollen, and by wind and your hand's breeze for grasses, rushes, reeds and pondweed. A flower without pollen only fades
+- [x] Seeds that drop, blow, float, are shaken out by the wind or are flung, as real grains the plant pays for
+- [x] Children that take after both parents in height and shade of flower, with a little chance
+- [ ] Thrift seen seeding on damp sand by the water: it hasn't been checked, since it dried out in the test bed
+- [x] Most seed comes to nothing; the rest waits for a spot that suits its own kind, then rots
+- [ ] Real fall speeds and floating times for more kinds. Only wood sorrel's launch (up to 4.7 m/s) is a measured figure so far; reed, bulrush, thrift and oat grass are estimates
+- [ ] Seeds of flowers beyond what bees can reach: ants that carry anemone and bluebell seed, where you'd only see where it ends up
 - [x] Trees that save up, then flower on their own twigs, each as its species does: cherry blossom that comes and goes, maple flowers, elm flowers, pollen and seed cones, male and female junipers
 - [x] Tree pollination by bees or wind, with a second tree where the species needs one. A few bees arrive already carrying pollen from beyond the hills, so a lone cherry has a little fruit
 - [x] Cherries, maple keys, elm wings, pine cones and juniper berries, as real matter on real twigs. You can pick them, and what falls rots or, now and then, comes up
 - [x] Winged seed that comes down at about 1 m/s and goes with the wind (measured on maple keys; the same speed is used for elm and pine, which is an estimate)
-- [ ] Keys that visibly spin as they fall
+- [x] Keys that visibly turn as they fall, slower than real ones, which spin too fast to see
 - [x] Birds that come for ripe fruit, weigh down the twig, carry the seed and leave when you come close
 - [x] Tree seedlings that take after both parents in height, vigour, angles, crookedness and lean
-- [ ] Colour that's inherited too
+- [x] Checked: sound tree seed comes up as young trees of its own kind. Still to be seen happening unprompted in a long run
+- [x] Colour that's inherited, for the small flowers
+- [ ] The same for trees, once there's room to give each its own shade
 - [ ] Shown to you: each tree in flower, in fruit and in leaf, for you to approve
 
 **6d. Living together, and back to the soil**

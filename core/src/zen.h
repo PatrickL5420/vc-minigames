@@ -233,7 +233,7 @@ extern float rock_moss[CELLS];
 /* A tree is deep, and its branches are narrow: what falls on it goes past them, in front or behind.
  * So water, leaves, petals and the like pass a tree's wood and end up on the ground beneath. */
 static inline int tree_wood(int c) { return rock[c] && own_tree[c]; }
-extern int tree_seed; float seed_air(int i);
+extern int tree_seed, wild_seed; float seed_air(int i); static inline int floats(int i) { return g.mat[i] == wild_seed && g.shade[i] >> 15; }
 static inline int light_grain(int i) { return mat[g.mat[i]][P_AIR] > 0 || g.mat[i] == timber; }
 static inline int limb_at(int c) { return body_at[c] && b[body_at[c] - 1].tree; } // the same, while the tree is swinging as solids
 extern double carbon, abroad;
@@ -241,7 +241,7 @@ void plants_step(void);
 // Bees and birds (visitors.c), and what they can ask of the trees.
 void visitors_step(void); void visitors_clear(void); double visitors_hold(void); void visitors_draw(uint32_t* img);
 float hand_far(float x, float y);
-int bloom_pick(int near_, float x, float y); int ripe_pick(float x, float y); // a pixel, or -1
+int bloom_pick(int near_, float x, float y, int kind); int ripe_pick(float x, float y); // a pixel, or -1
 int crown_spot(int c, float* x, float* y); // where it is now, and its tree; -1 when it's gone
 int crown_tone(int c); void bloom_visit(int c, int* tree, int* kind, float* genes); int fruit_at(float x, float y); void bloom_dust(int c, int* kind, float* genes); int fruit_take(int c, int* tone, int* slot);
 int perch_pick(float x, float y, int* node); int perch_spot(int tree, int node, float* x, float* y); void perch_load(int tree, int node, float fx, float fy);

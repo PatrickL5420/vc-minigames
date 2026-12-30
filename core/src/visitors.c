@@ -13,9 +13,9 @@ EXPORT int visitors(int k) { int n = 0; if (k == 0) for (int i = 0; i < BEES; i+
 
 static void bee_step(Bee* o) {
     const int day = sun_now() > .25f; float gx, gy;
-    if (!o->on) { if (!day || rnd() % 240) return; const int c = bloom_pick(0, 0, 0); if (c < 0 || crown_spot(c, &gx, &gy) < 0) return; memset(o, 0, sizeof *o); o->on = 1; o->goal = c; o->kind = o->tree = -1; if (rnd() % 5 < 2) bloom_dust(c, &o->kind, o->genes); o->x = gx < W / 2 ? 1 : W - 2; o->y = clampf(gy - 20 - rndf() * 40, 4, H - 1); return; }
+    if (!o->on) { if (!day || rnd() % 240) return; const int c = bloom_pick(0, 0, 0, -1); if (c < 0 || crown_spot(c, &gx, &gy) < 0) return; memset(o, 0, sizeof *o); o->on = 1; o->goal = c; o->kind = o->tree = -1; if (rnd() % 5 < 2) bloom_dust(c, &o->kind, o->genes); o->x = gx < W / 2 ? 1 : W - 2; o->y = clampf(gy - 20 - rndf() * 40, 4, H - 1); return; }
     if (o->on == 1 && !day) o->on = 2;
-    if (o->on == 1 && (o->goal < 0 || crown_spot(o->goal, &gx, &gy) < 0 || (crown_tone(o->goal) >> 12 & 3) != 1)) { o->goal = bloom_pick(rnd() % 3 != 0, o->x, o->y); if (o->goal < 0) { if ((o->wait += DT) > 3) o->on = 2; } else o->wait = 0; }
+    if (o->on == 1 && (o->goal < 0 || crown_spot(o->goal, &gx, &gy) < 0 || (crown_tone(o->goal) >> 12 & 3) != 1)) { o->goal = bloom_pick(rnd() % 3 != 0, o->x, o->y, rnd() % 6 ? o->kind : -1); if (o->goal < 0) { if ((o->wait += DT) > 3) o->on = 2; } else o->wait = 0; }
     if (o->on == 1 && o->goal >= 0 && crown_spot(o->goal, &gx, &gy) >= 0) {
         const float X = gx - o->x, Y = gy - 1 - o->y, l = hypotf(X, Y);
         if (l < 1.6f) { o->x = gx; o->y = gy - 1; o->u = o->v = 0; if (o->wait <= 0) { bloom_visit(o->goal, &o->tree, &o->kind, o->genes); o->wait = .7f + rndf() * 1.5f; } else if ((o->wait -= DT) <= 0) { o->wait = 0; o->goal = -1; o->v = -18; } return; }

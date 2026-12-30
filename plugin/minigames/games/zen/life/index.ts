@@ -162,6 +162,16 @@ export interface WildKind {
     room: number;
     /** About how long it lives, in seconds. A year here is nine minutes. */
     life: number;
+    /** How its seed leaves: it drops, blows away on a plume (at how many pixels a second it falls), floats, is flung, or is shaken from a pod by the wind.
+     * Without this it spreads by the root, or by spores too fine to see. */
+    seeds?: "drops" | "blows" | "floats" | "flings" | "shakes";
+    falls?: number;
+    /** How well its own pollen does, 0 to 1. Kinds that use the wind don't wait for a bee. */
+    self?: number;
+    wind?: boolean;
+    /** It seeds once and dies; or it also spreads by the root. */
+    once?: boolean;
+    runs?: boolean;
     /** Quick to come up on bare ground, and soon crowded out. */
     first?: boolean;
     leaf: Color;
@@ -173,44 +183,46 @@ const G1: Color = [108, 138, 72], G2: Color = [92, 126, 70], G3: Color = [122, 1
 export const wild: WildKind[] = [
     { name: "Meadow grass", habit: "turf", likes: [7, 5, 5], ground: SOIL, room: 1, life: 540, leaf: G1, petals: G1 },
     // Dry sand and stone.
-    { name: "Thyme", habit: "creep", likes: [8, 4, 2], ground: SOIL | SAND | GRAVEL | ROCK, leaves: [2, 5], up: [.2, 1], heads: 5, room: 8, life: 1500, leaf: [96, 118, 82], petals: [184, 122, 168] },
-    { name: "Stonecrop", habit: "creep", likes: [8, 2, 1], ground: SOIL | SAND | GRAVEL | ROCK, leaves: [2, 4], up: [.4, 1], heads: 4, room: 7, life: 1500, first: true, leaf: [138, 150, 84], petals: [226, 196, 88] },
-    { name: "Sheep's fescue", habit: "clump", likes: [7, 5, 2], ground: SAND | GRAVEL, leaves: [6, 5, 1.1, .5], stems: [1, 7, .3], bloom: [1, 0, 1, 1, .5], room: 6, life: 1500, first: true, leaf: [126, 148, 116], petals: [186, 172, 126] },
+    { name: "Thyme", habit: "creep", likes: [8, 4, 2], ground: SOIL | SAND | GRAVEL | ROCK, leaves: [2, 5], up: [.2, 1], heads: 5, room: 8, life: 1500, seeds: "drops", leaf: [96, 118, 82], petals: [184, 122, 168] },
+    { name: "Stonecrop", habit: "creep", likes: [8, 2, 1], ground: SOIL | SAND | GRAVEL | ROCK, leaves: [2, 4], up: [.4, 1], heads: 4, room: 7, life: 1500, first: true, seeds: "drops", leaf: [138, 150, 84], petals: [226, 196, 88] },
+    { name: "Sheep's fescue", habit: "clump", likes: [7, 5, 2], ground: SAND | GRAVEL, leaves: [6, 5, 1.1, .5], stems: [1, 7, .3], bloom: [1, 0, 1, 1, .5], room: 6, life: 1500, first: true, seeds: "drops", wind: true, leaf: [126, 148, 116], petals: [186, 172, 126] },
     { name: "Wall-rue", habit: "frond", likes: [7, 3, 2], ground: GRAVEL | ROCK, leaves: [4, 4.5, .9, .7], room: 7, life: 1500, leaf: [92, 122, 82], petals: [92, 122, 82] },
-    { name: "Thrift", habit: "clump", likes: [8, 7, 5], ground: SAND | GRAVEL, leaves: [5, 3, 1, .3], stems: [2, 5, .35], bloom: [0, 0], size: .8, room: 6, life: 1300, leaf: [112, 138, 92], petals: [214, 142, 168] },
+    { name: "Thrift", habit: "clump", likes: [8, 7, 5], ground: SAND | GRAVEL, leaves: [5, 3, 1, .3], stems: [2, 5, .35], bloom: [0, 0], size: .8, room: 6, life: 1300, seeds: "blows", falls: 20, self: .1, leaf: [112, 138, 92], petals: [214, 142, 168] },
     // Bare soil.
-    { name: "Poppy", habit: "clump", likes: [7, 5, 6], ground: SOIL | GRAVEL, leaves: [3, 2, 1.2, .3], stems: [2, 5, .6], up: [1, 1.5], bloom: [0, 0], size: .8, shape: "cup", room: 3, life: 200, first: true, leaf: G3, petals: [204, 84, 66], middle: [60, 44, 48] },
-    { name: "Daisy", habit: "clump", likes: [8, 5, 4], ground: SOIL, leaves: [3, 1.6, 1.4], stems: [1, 2.6, .2], bloom: [0, 0], size: .85, room: 3, life: 400, first: true, leaf: G1, petals: [230, 228, 214], middle: [218, 176, 76] },
+    { name: "Poppy", habit: "clump", likes: [7, 5, 6], ground: SOIL | GRAVEL, leaves: [3, 2, 1.2, .3], stems: [2, 5, .6], up: [1, 1.5], bloom: [0, 0], size: .8, shape: "cup", room: 3, life: 200, first: true, seeds: "shakes", self: 0, once: true, leaf: G3, petals: [204, 84, 66], middle: [60, 44, 48] },
+    { name: "Daisy", habit: "clump", likes: [8, 5, 4], ground: SOIL, leaves: [3, 1.6, 1.4], stems: [1, 2.6, .2], bloom: [0, 0], size: .85, room: 3, life: 400, first: true, seeds: "drops", leaf: G1, petals: [230, 228, 214], middle: [218, 176, 76] },
     // Sunny meadow.
-    { name: "Buttercup", habit: "clump", likes: [7, 6, 4], ground: SOIL, leaves: [2, 2, 1.2, .3], stems: [1, 4, .3], up: [1, 1.5], bloom: [0, 1, 1, 2, .6], room: 3, life: 500, leaf: G2, petals: [226, 190, 72] },
-    { name: "Cow parsley", habit: "clump", likes: [6, 5, 7], ground: SOIL, leaves: [2, 2.5, 1.2, .5], stems: [1, 6, .2], up: [2, 2], bloom: [5, 0, 0, 3, 1.15], room: 5, life: 400, leaf: G2, petals: [226, 226, 206] },
-    { name: "Knapweed", habit: "clump", likes: [7, 5, 5], ground: SOIL, leaves: [2, 2, 1.1, .3], stems: [1, 5, .25], up: [2, 1.5], bloom: [0, 1, 1, 2.4, .6], size: .6, shape: "cup", room: 4, life: 600, leaf: [98, 122, 78], petals: [168, 92, 150], middle: [84, 70, 58] },
-    { name: "Lavender", habit: "clump", likes: [8, 3, 2], ground: SOIL | SAND | GRAVEL, leaves: [4, 2.6, .9, .2], stems: [3, 6.5, .4], bloom: [3, 0, 1], room: 7, life: 1500, leaf: [132, 148, 122], petals: [146, 124, 186] },
-    { name: "Allium", habit: "clump", likes: [8, 4, 5], ground: SOIL, leaves: [2, 3.5, .9, .7], stems: [1, 7.5, .15], bloom: [0, 0], size: 1, room: 4, life: 600, leaf: G2, petals: [170, 116, 168], middle: [186, 140, 184] },
-    { name: "White clover", habit: "creep", likes: [7, 5, 6], ground: SOIL, leaves: [2, 6], up: [.35, 1], bloom: [0, 0, 1, 1], heads: 3, room: 7, life: 500, leaf: [88, 130, 72], petals: [224, 214, 204] },
-    { name: "Oat grass", habit: "clump", likes: [7, 5, 7], ground: SOIL, leaves: [3, 5, .8, .9], stems: [2, 9, .3], bloom: [2, 1, 1.6, 2, .7], room: 5, life: 700, leaf: [128, 148, 82], petals: [198, 184, 132] },
+    { name: "Buttercup", habit: "clump", likes: [7, 6, 4], ground: SOIL, leaves: [2, 2, 1.2, .3], stems: [1, 4, .3], up: [1, 1.5], bloom: [0, 1, 1, 2, .6], room: 3, life: 500, seeds: "drops", self: .1, leaf: G2, petals: [226, 190, 72] },
+    { name: "Cow parsley", habit: "clump", likes: [6, 5, 7], ground: SOIL, leaves: [2, 2.5, 1.2, .5], stems: [1, 6, .2], up: [2, 2], bloom: [5, 0, 0, 3, 1.15], room: 5, life: 400, seeds: "drops", once: true, leaf: G2, petals: [226, 226, 206] },
+    { name: "Knapweed", habit: "clump", likes: [7, 5, 5], ground: SOIL, leaves: [2, 2, 1.1, .3], stems: [1, 5, .25], up: [2, 1.5], bloom: [0, 1, 1, 2.4, .6], size: .6, shape: "cup", room: 4, life: 600, seeds: "drops", self: .1, leaf: [98, 122, 78], petals: [168, 92, 150], middle: [84, 70, 58] },
+    { name: "Lavender", habit: "clump", likes: [8, 3, 2], ground: SOIL | SAND | GRAVEL, leaves: [4, 2.6, .9, .2], stems: [3, 6.5, .4], bloom: [3, 0, 1], room: 7, life: 1500, seeds: "drops", leaf: [132, 148, 122], petals: [146, 124, 186] },
+    { name: "Allium", habit: "clump", likes: [8, 4, 5], ground: SOIL, leaves: [2, 3.5, .9, .7], stems: [1, 7.5, .15], bloom: [0, 0], size: 1, room: 4, life: 600, seeds: "shakes", leaf: G2, petals: [170, 116, 168], middle: [186, 140, 184] },
+    { name: "White clover", habit: "creep", likes: [7, 5, 6], ground: SOIL, leaves: [2, 6], up: [.35, 1], bloom: [0, 0, 1, 1], heads: 3, room: 7, life: 500, seeds: "drops", self: .05, leaf: [88, 130, 72], petals: [224, 214, 204] },
+    { name: "Oat grass", habit: "clump", likes: [7, 5, 7], ground: SOIL, leaves: [3, 5, .8, .9], stems: [2, 9, .3], bloom: [2, 1, 1.6, 2, .7], room: 5, life: 700, seeds: "blows", falls: 30, wind: true, leaf: [128, 148, 82], petals: [198, 184, 132] },
     // Shade.
     { name: "Male fern", habit: "frond", likes: [5, 6, 5], ground: SOIL, leaves: [5, 13, .75, 1.1], room: 12, life: 1800, leaf: [84, 128, 70], petals: [84, 128, 70] },
-    { name: "Bluebell", habit: "clump", likes: [5, 5, 6], ground: SOIL, leaves: [3, 3, 1, .6], stems: [1, 5, .3], bloom: [3, 0, 1.3, 1], shape: "bell", room: 3, life: 700, leaf: G2, petals: [104, 118, 190] },
-    { name: "Wood anemone", habit: "clump", likes: [5, 6, 4], ground: SOIL, leaves: [2, 1.6, 1.3], stems: [1, 3, .3], up: [2, 1.4], bloom: [0, 0], size: .7, room: 3, life: 700, leaf: [90, 128, 78], petals: [232, 228, 226], middle: [222, 200, 110] },
-    { name: "Wood sorrel", habit: "creep", likes: [4, 6, 4], ground: SOIL, leaves: [2, 4], up: [.5, 1], bloom: [0, 0, 1, 1], heads: 2, room: 6, life: 800, leaf: [118, 154, 82], petals: [228, 218, 222] },
+    { name: "Bluebell", habit: "clump", likes: [5, 5, 6], ground: SOIL, leaves: [3, 3, 1, .6], stems: [1, 5, .3], bloom: [3, 0, 1.3, 1], shape: "bell", room: 3, life: 700, seeds: "shakes", leaf: G2, petals: [104, 118, 190] },
+    { name: "Wood anemone", habit: "clump", likes: [5, 6, 4], ground: SOIL, leaves: [2, 1.6, 1.3], stems: [1, 3, .3], up: [2, 1.4], bloom: [0, 0], size: .7, room: 3, life: 700, seeds: "drops", runs: true, leaf: [90, 128, 78], petals: [232, 228, 226], middle: [222, 200, 110] },
+    { name: "Wood sorrel", habit: "creep", likes: [4, 6, 4], ground: SOIL, leaves: [2, 4], up: [.5, 1], bloom: [0, 0, 1, 1], heads: 2, room: 6, life: 800, seeds: "flings", self: .8, leaf: [118, 154, 82], petals: [228, 218, 222] },
     { name: "Ivy", habit: "creep", likes: [4, 5, 6], ground: SOIL | GRAVEL | ROCK, leaves: [2, 24], up: [.6, 1], climbs: true, room: 9, life: 1800, leaf: [66, 96, 62], petals: [66, 96, 62] },
     // Damp ground and the pond's edge.
-    { name: "Soft rush", habit: "clump", likes: [7, 7, 4], ground: SOIL | SAND, deep: [0, 1], leaves: [4, 8.5, .35, .2], stems: [2, 9, .2], bloom: [1, 0, 1.2, 1, .8], room: 6, life: 1400, leaf: [86, 124, 68], petals: [132, 98, 62] },
-    { name: "Marsh marigold", habit: "clump", likes: [7, 9, 4], ground: SOIL | SAND, deep: [0, 2], leaves: [4, 2.4, 1.2, .3], stems: [2, 3.6, .5], bloom: [0, 1, 1, 2, .7], room: 5, life: 900, leaf: [72, 118, 62], petals: [236, 190, 56] },
-    { name: "Yellow iris", habit: "clump", likes: [7, 9, 6], ground: SOIL | SAND, deep: [0, 4], leaves: [4, 10, .2, .2], stems: [1, 11, .15], bloom: [1, 0, 3, 1.6, .7], size: .8, room: 7, life: 1500, leaf: [96, 136, 86], petals: [232, 200, 78] },
-    { name: "Purple loosestrife", habit: "clump", likes: [7, 9, 5], ground: SOIL | SAND, deep: [0, 2], leaves: [1, 2, 1], stems: [2, 11, .12], up: [3, 1.5], bloom: [5, 0, 1], room: 5, life: 1200, leaf: G2, petals: [176, 84, 146] },
-    { name: "Reed", habit: "clump", likes: [7, 10, 6], ground: SOIL | SAND | GRAVEL, deep: [0, 14], leaves: [1, 7, .2, .5], stems: [3, 18, .1], up: [3, 4.5], bloom: [2, 1, 1, 2, .45], room: 7, life: 1800, leaf: [120, 142, 78], petals: [134, 104, 92] },
-    { name: "Bulrush", habit: "clump", likes: [8, 10, 7], ground: SOIL | SAND | GRAVEL, deep: [0, 10], leaves: [4, 14, .16, .3], stems: [1, 16, .1], bloom: [0, 0], shape: "club", room: 7, life: 1800, leaf: [104, 134, 80], petals: [112, 74, 46] },
+    { name: "Soft rush", habit: "clump", likes: [7, 7, 4], ground: SOIL | SAND, deep: [0, 1], leaves: [4, 8.5, .35, .2], stems: [2, 9, .2], bloom: [1, 0, 1.2, 1, .8], room: 6, life: 1400, seeds: "drops", wind: true, runs: true, leaf: [86, 124, 68], petals: [132, 98, 62] },
+    { name: "Marsh marigold", habit: "clump", likes: [7, 9, 4], ground: SOIL | SAND, deep: [0, 2], leaves: [4, 2.4, 1.2, .3], stems: [2, 3.6, .5], bloom: [0, 1, 1, 2, .7], room: 5, life: 900, seeds: "floats", leaf: [72, 118, 62], petals: [236, 190, 56] },
+    { name: "Yellow iris", habit: "clump", likes: [7, 9, 6], ground: SOIL | SAND, deep: [0, 4], leaves: [4, 10, .2, .2], stems: [1, 11, .15], bloom: [1, 0, 3, 1.6, .7], size: .8, room: 7, life: 1500, seeds: "floats", runs: true, leaf: [96, 136, 86], petals: [232, 200, 78] },
+    { name: "Purple loosestrife", habit: "clump", likes: [7, 9, 5], ground: SOIL | SAND, deep: [0, 2], leaves: [1, 2, 1], stems: [2, 11, .12], up: [3, 1.5], bloom: [5, 0, 1], room: 5, life: 1200, seeds: "shakes", leaf: G2, petals: [176, 84, 146] },
+    { name: "Reed", habit: "clump", likes: [7, 10, 6], ground: SOIL | SAND | GRAVEL, deep: [0, 14], leaves: [1, 7, .2, .5], stems: [3, 18, .1], up: [3, 4.5], bloom: [2, 1, 1, 2, .45], room: 7, life: 1800, seeds: "blows", falls: 7, wind: true, runs: true, leaf: [120, 142, 78], petals: [134, 104, 92] },
+    { name: "Bulrush", habit: "clump", likes: [8, 10, 7], ground: SOIL | SAND | GRAVEL, deep: [0, 10], leaves: [4, 14, .16, .3], stems: [1, 16, .1], bloom: [0, 0], shape: "club", room: 7, life: 1800, seeds: "blows", falls: 7, wind: true, runs: true, leaf: [104, 134, 80], petals: [112, 74, 46] },
     // Under and on the water.
-    { name: "Water lily", habit: "pad", likes: [7, 11, 4], ground: SOIL | SAND | GRAVEL, deep: [8, 60], leaves: [3, 7], stems: [1, 1.2], bloom: [0, 0], size: 1, shape: "cup", room: 17, life: 1800, leaf: [82, 132, 84], petals: [236, 208, 216], middle: [240, 214, 130] },
-    { name: "Pondweed", habit: "pad", likes: [7, 11, 4], ground: SOIL | SAND | GRAVEL, deep: [5, 45], leaves: [5, 3], stems: [1, 1.6], bloom: [0, 0], room: 12, life: 1200, leaf: [108, 124, 70], petals: [150, 140, 98] },
+    { name: "Water lily", habit: "pad", likes: [7, 11, 4], ground: SOIL | SAND | GRAVEL, deep: [8, 60], leaves: [3, 7], stems: [1, 1.2], bloom: [0, 0], size: 1, shape: "cup", room: 17, life: 1800, seeds: "floats", runs: true, leaf: [82, 132, 84], petals: [236, 208, 216], middle: [240, 214, 130] },
+    { name: "Pondweed", habit: "pad", likes: [7, 11, 4], ground: SOIL | SAND | GRAVEL, deep: [5, 45], leaves: [5, 3], stems: [1, 1.6], bloom: [0, 0], room: 12, life: 1200, seeds: "floats", wind: true, runs: true, leaf: [108, 124, 70], petals: [150, 140, 98] },
     { name: "Waterweed", habit: "ribbon", likes: [7, 12, 6], ground: SOIL | SAND | GRAVEL, deep: [9, 400], leaves: [3, 18, .25], room: 8, life: 1200, leaf: [70, 112, 74], petals: [70, 112, 74] },
     { name: "Water moss", habit: "ribbon", likes: [6, 12, 4], ground: GRAVEL | ROCK, deep: [1, 400], leaves: [6, 6, .7], room: 6, life: 1800, leaf: [58, 92, 60], petals: [58, 92, 60] },
 ];
 
+const leaving = ["drops", "blows", "floats", "flings", "shakes"];
 /** The numbers in the order the core expects (the F_ list in core/src/plants.c). */
 export const wildNumbers = (k: WildKind) => {
     const [n, long, out, bow] = k.leaves ?? [0, 0], [stems, tall, lean] = k.stems ?? [0, 0], [up, upLong] = k.up ?? [0, 0], [tip, side, gap, stalk, spread] = k.bloom ?? [0, 0];
-    return [habits.indexOf(k.habit), n, long, out ?? 0, bow ?? 0, stems, tall, lean ?? 0, up, upLong, tip, side, gap ?? 1, stalk ?? 0, spread ?? .8, k.size ?? 0, shapes.indexOf(k.shape ?? "round"), k.heads ?? 0, k.climbs ? 1 : 0, ...k.likes, k.ground, ...(k.deep ?? [0, 0]), k.room, k.life, k.first ? 1 : 0, ...k.leaf, ...k.petals, ...(k.middle ?? k.petals)];
+    return [habits.indexOf(k.habit), n, long, out ?? 0, bow ?? 0, stems, tall, lean ?? 0, up, upLong, tip, side, gap ?? 1, stalk ?? 0, spread ?? .8, k.size ?? 0, shapes.indexOf(k.shape ?? "round"), k.heads ?? 0, k.climbs ? 1 : 0, ...k.likes, k.ground, ...(k.deep ?? [0, 0]), k.room, k.life, k.first ? 1 : 0, ...k.leaf, ...k.petals, ...(k.middle ?? k.petals),
+        k.seeds ? 1 + leaving.indexOf(k.seeds) : 0, k.falls ?? 0, k.self ?? .3, k.wind ? 1 : 0, k.once ? 1 : 0, k.runs ? 1 : 0];
 };
