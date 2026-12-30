@@ -146,6 +146,16 @@ static void separate(void) {
     if (joined) for (int k = d.n - 1; k >= 0; k--) if (d.mass[k] <= 0) drop_drop(k);
 }
 
+/** A lone drop on stone or wood is held by its own edge: it hangs there until it's heavy enough, and then runs, the faster the bigger it is
+ * (Podgorski, Flesselles and Limat, 2001). Water that comes in any quantity has nothing to hold it. */
+static inline int firm(int x, int y) { if (!in_world(x, y)) return 0; const int c = y * W + x; return (rock[c] && !own_tree[c]) || (shut_[c] & 2 && !limb_at(c)); }
+static inline void cling(int k) {
+    const int x = floorf(d.x[k]), y = floorf(d.y[k]), c = clampi(y / HC, 0, GH - 1) * GW + clampi(x / HC, 0, GW - 1); if (press[c] > 0 || cnt[c] > 1.4f || !in_world(x, y)) return;
+    const float m = d.mass[k], speed = fabsf(d.vx[k]) + fabsf(d.vy[k]); if (speed > 70) return;
+    const int l = firm(x - 1, y), r = firm(x + 1, y);
+    if (l || r) { const float runs = m < .3f ? 0 : 55 * (m - .3f); d.vy[k] += (runs - d.vy[k]) * .35f; d.vx[k] += ((l && r ? 0 : l ? -3 : 3) - d.vx[k]) * .35f; }
+    else if (m < .5f && speed < 25 && firm(x, y - 1) && !firm(x, y + 1)) d.vx[k] = d.vy[k] = 0; // under a ledge it hangs, until more joins it
+}
 static void unstick(int k) {
     // The ground settled around it: move to the nearest gap, upwards first.
     int cx = d.x[k], cy = d.y[k];
@@ -162,7 +172,7 @@ static void advect(void) {
 #define SPAN x0 = fminf(x0, d.x[k]); x1 = fmaxf(x1, d.x[k]); y0 = fminf(y0, d.y[k]); y1 = fmaxf(y1, d.y[k])
     for (int k = 0; k < d.n; k++) {
         if (d.fl[k] & G_HELD) { SPAN; continue; } // goes where the hand does
-        d.vy[k] += GRAVITY * DT;
+        d.vy[k] += GRAVITY * DT; if (d.vy[k] < 75) cling(k);
         float sp = sqrtf(d.vx[k] * d.vx[k] + d.vy[k] * d.vy[k]);
         if (sp > VMAX) { d.vx[k] *= VMAX / sp; d.vy[k] *= VMAX / sp; sp = VMAX; }
         if (blocked((int)floorf(d.x[k]), (int)floorf(d.y[k]))) unstick(k);
@@ -358,6 +368,16 @@ static void crowding(void) {
 /** How full of liquid it is around a point, 0 to 1, and how hard it's pressed there: nothing for water that's falling. */
 float liquid_full(float x, float y) { return clampf(lerp4(near_, x / HC - .5f, y / HC - .5f) * .25f, 0, 1); }
 float liquid_held(float x, float y) { return press[clampi(y / HC, 0, GH - 1) * GW + clampi(x / HC, 0, GW - 1)]; }
+/** Where the open surface of a pool is in each column of the grid, or -1. Returns how many have one. */
+int liquid_tops(short* top) {
+    int n = 0; for (int i = 0; i < GW; i++) top[i] = -1; if (!d.n) return 0;
+    for (int j = J0; j < J1 && j < GH - 2; j++) for (int i = I0; i <= I1; i++) {
+        const int c = j * GW + i; if (top[i] != -1) continue;
+        if (whose[c] && share[c] > .3f && press[c + GW] > 0) top[i] = -2; // something floats on it
+        else if (press[c] > 0 && press[c + GW] > press[c] && dens[c] > 1.4f && !wall[c]) { top[i] = j; n++; }
+    }
+    return n;
+}
 /** How much liquid touches a point, 0 to 1. */
 float liquid_touch(float x, float y) { return d.n ? clampf(lerp4(near_, x / HC - .5f, y / HC - .5f) * .6f - .15f, 0, 1) : 0; }
 

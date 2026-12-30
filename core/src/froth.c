@@ -31,6 +31,7 @@ static void gulp(void) {
         const float sp = fabsf(d.vx[k]) + fabsf(d.vy[k]); if ((sp < ONSET && d.spare[k] <= 0) || (d.fl[k] & G_HELD) || d.mat[k] != water) { d.spare[k] = 0; continue; }
         const float held = liquid_held(d.x[k], d.y[k]);
         if (held <= 0) { d.spare[k] = sp; continue; }
+        if (d.spare[k] > 60) ripple_hit(d.x[k], d.mass[k], d.spare[k] - 40); // it has fallen seven pixels or more
         if (held < 3 || d.spare[k] <= 0 || liquid_full(d.x[k], d.y[k] + 4) < .6f) continue; // it takes a pool to trap air, not two splashes meeting
         const float share = clampf((d.spare[k] - ONSET) / (6.5f * METRES), 0, 1); d.spare[k] = 0;
         const int c = clampi(d.y[k] / HC, 0, GH - 1) * GW + clampi(d.x[k] / HC, 0, GW - 1);

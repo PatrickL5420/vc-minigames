@@ -6,6 +6,7 @@
 // Draws the core's picture with WebGL2: solids as they are, the liquid with a lit surface.
 
 import { byName } from "../materials";
+import { WAVE_ROWS } from "../core";
 import { HEIGHT, WIDTH } from "../worlds";
 import { createClouds, SKY, type Sky } from "./clouds";
 
@@ -17,7 +18,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D tone, froth, path, image, liquid, lit, mist, clouds;
+uniform sampler2D waves, tone, froth, path, image, liquid, lit, mist, clouds;
 uniform vec3 disc, sun;           // where the sun is, and the light of the sky; its colour and strength
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform vec4 tint;                // what's dissolved, how much it sends back, how bright, how much it mirrors
@@ -43,6 +44,12 @@ vec2 depth(vec2 p) {
 float rough(vec2 p) {
     vec4 a = texture(liquid, (p + vec2(.7, .7)) / size), b = texture(liquid, (p + vec2(-.7, .7)) / size), c = texture(liquid, (p + vec2(.7, -.7)) / size), d = texture(liquid, (p + vec2(-.7, -.7)) / size);
     return (a.r + b.r + c.r + d.r) / max(4. - (a.b + b.b + c.b + d.b) * .85, .8);
+}
+
+// How the ripples above gather the sun's light at a point under water, or spread it: 1 is even light.
+float beam(vec2 p) {
+    float top = texelFetch(waves, ivec2(p.x, 0), 0).r * 255., deep = p.y - top * 2. - 1.;
+    return top > 254. || deep <= 0. || deep > 86. ? 1. : min(texture(waves, vec2(p.x / size.x, (4.5 + deep / 3.) / ${WAVE_ROWS}.)).r * 3.984, 2.6);
 }
 
 // The sky as still water shows it.
@@ -73,11 +80,17 @@ vec3 pool(vec2 p, vec2 d, vec3 back, vec3 shine, vec2 light, float grain, float 
     body = pow(body, vec3(1. / 2.2));
     // The surface: it mirrors the sky and what stands over it, most at the very top, where you see along it.
     float still = 1. - smoothstep(.03, .3, d.y);
-    vec2 m = vec2(p.x + (rough(p + vec2(1.5, 0)) - rough(p - vec2(1.5, 0))) * 6., p.y - 2. * down - 1.);
-    vec4 stands = m.y > 0. ? texture(image, m / size) : vec4(0); vec3 seen = sky(vec2(p.x, max(p.y - down * 5. - 8., 1.)), day, low); if (stands.a > .5 && down > 1.2) seen = stands.rgb * shine * .8;
+    // Ripples tilt it. Seen a little from above, the rows below the edge are the surface further off.
+    int col = int(clamp(p.x + (down - 1.) * 2., 0., size.x - 1.)); float ripple = (texelFetch(waves, ivec2(col, 1), 0).r * 255. - 128.) / 320., high = (texelFetch(waves, ivec2(col, 2), 0).r * 255. - 128.) / 60.;
+    vec2 m = vec2(p.x + ripple * 40. + (rough(p + vec2(1.5, 0)) - rough(p - vec2(1.5, 0))) * 6., p.y - 2. * down - 1.);
+    vec4 stands = m.y > 0. ? texture(image, m / size) : vec4(0); vec3 seen = sky(vec2(clamp(p.x + ripple * 160., 0., size.x), max(p.y - down * 5. - 8., 1.)), day, low); if (stands.a > .5 && down > 1.2) seen = stands.rgb * shine * .8;
     seen = mix(seen, vec3(.17, .125, .09) * shine, way.a); // the underside of what floats
     float mirror = (tint.w * exp(-down / (8. + 34. * tint.w)) * mix(.35, 1., still) + .30 * smoothstep(2.2, .6, down) * (1. - way.a)) * wide;
     body = mix(body, seen * mix(vec3(1), vec3(1.12), smoothstep(2., .6, down)), clamp(mirror, 0., .92));
+    // The side of a ripple that faces the sun is brighter, and where its tilt is right to send the sun to your eye, it glints.
+    float near = smoothstep(4.5, 1., down) * wide * (1. - way.a), stirred = smoothstep(.012, .06, abs(ripple) + abs(high) * .08), aim = clamp((320. - disc.x) / max(585. - disc.y, 60.), -.6, .6) * .22;
+    body += shine * clamp(ripple * sign(p.x - disc.x) * .9, -.07, .14) * near;
+    body += sun * light.r * exp(-pow((ripple - aim) / .035, 2.)) * stirred * near * near * mix(.2, .5, shimmer);
     float fast = smoothstep(.16, .8, d.y);
     vec2 tilt = vec2(rough(p + vec2(1, 0)) - rough(p - vec2(1, 0)), rough(p + vec2(0, 1)) - rough(p - vec2(0, 1))); vec2 to = normalize(vec2(disc.x - p.x, min(disc.y - p.y, -60.)));
     if (thin > 0.) {
@@ -124,6 +137,7 @@ void main() {
         // as bright, most of it from the first of the water. Full to the brim, its face shines.
         c = s.rgb * mix(vec3(1), vec3(.43, .4, .42), 1. - pow(1. - damp, 1.35)) + water * .03 * damp;
         float above = texture(image, (p - vec2(0, 1)) / size).a; c += vec3(.10, .11, .12) * smoothstep(.8, 1., damp) * (1. - step(.5, above));
+        shine += sun * .52 * light.r * (beam(p) - 1.); // on the bed, the light the ripples above have gathered
         c *= shine;
         // Under water, what lights it has lost some of its colour on the way down.
         float down = texture(path, p / size).r * 127.5; if (down > 1.) c *= pow(exp(-max(PURE + tint.x * STAIN + tint.y * .35 - .09, 0.) * down * METRE), vec3(1. / 2.2));
@@ -136,6 +150,7 @@ void main() {
             float blur = texture(path, p / size).r * 127.5 * .28; vec2 soft = light * .28;
             for (int k = 1; k < 4; k++) for (int q = -1; q < 2; q += 2) { vec2 at = texture(lit, (p + vec2(float(q) * (float(k) - .5 + grain * .6) * blur * .5, 0)) / size).rg; soft += at * (k == 1 ? .16 : k == 2 ? .125 : .075); }
             soft = mix(light, soft, min(blur, 1.)); shine += vec3(.06, .08, .11) * day * (soft.g - light.g) + sun * .52 * (soft.r - light.r);
+            shine += sun * .52 * soft.r * (beam(p) - 1.) * mix(.22, .8, min(texture(liquid, p / size).a * 6., 1.)); // and in the water, as far as there's something in it to catch it
             c = mix(back, pool(p, d, back, shine, light, grain, day, low), wet);
         }
     }
@@ -235,6 +250,8 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.uniform1i(at("tone"), 11);
     gl.uniform4f(at("tint"), .06, .05, .6, .2);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    texture(12, WIDTH, WAVE_ROWS, gl.LINEAR, gl.R8); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, WAVE_ROWS, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(WIDTH * WAVE_ROWS).fill(255));
+    gl.uniform1i(at("waves"), 12);
     gl.uniform1i(at("mist"), 4);
     gl.uniform1i(at("clouds"), 3);
     gl.uniform1i(at("lit"), 2);
@@ -248,7 +265,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     const plain = gl.createVertexArray(), clouds = createClouds(gl, 3); // on units 3 to 8; 4 is the air as the core gives it
 
     return {
-        draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, ripples: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);
             gl.bindVertexArray(plain);
@@ -258,6 +275,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.activeTexture(gl.TEXTURE1);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
             if (froth) { gl.activeTexture(gl.TEXTURE10); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, froth); }
+            if (ripples) { gl.activeTexture(gl.TEXTURE12); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, WAVE_ROWS, gl.RED, gl.UNSIGNED_BYTE, ripples); }
             gl.activeTexture(gl.TEXTURE11);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / 2, HEIGHT / 2, gl.RGBA, gl.UNSIGNED_BYTE, tone);
             gl.activeTexture(gl.TEXTURE9);

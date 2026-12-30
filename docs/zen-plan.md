@@ -609,7 +609,10 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Silt and clay come out of soil that moves through water; the coarse part sinks in seconds, the finest hangs on, and it clears from the top down
   - [x] It settles as a thin skin on the bed, which fast water stirs up again
   - [x] Murky water lets less light through to the plants below
-- [ ] Texture: ripples, currents and surface patterns from the real flow
+- [x] Texture: ripples, currents and surface patterns from the real flow
+  - [x] Ripples too fine for the flow's own grid, as waves that travel by real deep-water theory (Tessendorf, [Interactive Water Surfaces](https://jtessen.people.clemson.edu/reports/papers_files/Interactive_Water_Surfaces.pdf)). They start from drops and rain landing, things moving in the water, your hand, and wind. They bounce off banks and floating things, and are gone in about four seconds
+  - [x] Their light: glints where the surface tilts to the sun, and soft moving light on the bed and in the water, from rays bent at each wave
+  - They tilt and light the surface, but don't move pixels of water: anything bigger is the flow itself
 - [x] Water in the air is a clear lens: you see through it, bent more towards its edge, with a thin rim and glints of sun and no shading
 - [x] Water carries its colour with it: lifted out of a pool it clears over about a second, and poured into one it takes the colour on as it mixes in
 - [x] Froth and bubbles made by churning, that drift, gather and pop
@@ -617,7 +620,9 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Falling water drags air down with it; every bubble holds a skin of real water, so froth takes up three to five times the room of its water, or more as it drains
   - [x] Bubbles rise, swirl with the current, draw each other in, heap up, join and burst; soil makes them last
   - [x] White from light scattered inside it, further through big, dry bubbles than small, wet ones (Vera, Saint-Jalmes and Durian 2001)
-- [ ] Edges: wet shorelines, thin films, drips and droplets that cling
+- [x] Edges: wet shorelines, thin films, drips and droplets that cling
+  - [x] A lone drop hangs on stone or wood while it's small, and runs when it's heavy enough; the film it leaves dries over about twenty seconds
+  - [ ] To judge with step 7: droplets on stone are faint, as they're drawn as clear as the rest
 - [x] Behaviour: smoother surface at rest, better streams and small waterfalls
   - [x] A still pond keeps its volume: loose water closes up under its own weight, crowded water spreads gently
   - [x] Falling water holds together (surface tension), leaves an edge as a sheet and breaks up lower down
@@ -625,7 +630,19 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Water is pressed up against whatever floats, also after it has been disturbed
 - [x] Pick a look from three samples: the garden pond, soft green-blue
   - [x] Clear to start with: you see the garden through it, and only stirred soil clouds it
-- [ ] Speed check with a full pond
+- [x] Speed check with a full pond, on the test machine, for one step and one picture together:
+
+  | Water | Before | Now |
+  |---|---|---|
+  | The usual garden, 7,300 drops | 8.0 ms | 5.5 ms |
+  | A big pond, 20,000 drops | 15.3 ms | 9.1 ms |
+  | Most of the valley under water, 51,000 drops | 34.8 ms | 16.2 ms |
+
+  - [x] Drops lie in memory in the order they lie in the world, and are compared four at a time
+  - [x] The pressure is worked out four cells at a time, like the squares of a chessboard (red-black over-relaxation), about eight times faster
+  - [x] A deep pond no longer gets squashed by its own weight, and lies level to about a pixel
+  - Libraries: Box2D stays for solids. Tried, with no gain in speed: Binaryen's optimiser, the compiler's faster maths and relaxed SIMD. Judged on paper, not tried: LiquidFun, whose water is springy particles without this shared pressure calculation, and running the flow on the graphics card, since the rest of the garden needs the answer back within the same step
+  - [ ] Drawing speed on a real graphics card
 
 ### 6. Life
 

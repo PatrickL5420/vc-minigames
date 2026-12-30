@@ -9,7 +9,7 @@ static int tick;
 void damp_clear(void) { memset(rock_damp, 0, sizeof rock_damp); memset(rock_mud, 0, sizeof rock_mud); tick = 0; }
 static inline int bare_beside(int c) { int x = c % W, y = c / W; return x && y && x < W - 1 && y < H - 1 && (!rock[c - 1] || !rock[c + 1] || !rock[c - W] || !rock[c + W]); }
 static inline void film(float* w, float touch, float warm) {
-    const float in = 1 - expf(-5.f * EVERY * DT), out = 1 - expf(-EVERY * DT / 12 * warm);
+    const float in = 1 - expf(-5.f * EVERY * DT), out = 1 - expf(-EVERY * DT / 20 * warm);
     *w += (touch - *w) * (touch > *w ? in : out);
 }
 /** Mud smears what it touches. Running water washes that off again, and what dries on flakes away. */

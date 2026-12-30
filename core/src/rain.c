@@ -19,7 +19,7 @@ static int solid_(int x, int y) { if (!in_world(x, y)) return y >= 0; const int 
 static int land(int k) {
     const float x = clampf(r_[k].x, .5f, W - .5f), y = clampf(r_[k].y, 0, H - 1); float m = r_[k].mass;
     if (r_[k].is == FALLING && m > .045f && r_[k].vy > 45) for (int s = -1; s < 2; s += 2) { const float part = m * (.06f + .08f * dice()); if (add(x, y - 1, s * (8 + 22 * dice()), -(28 + 34 * dice()), part, SPRAY)) r_[k].mass -= part; }
-    const int e = drop_new(x, y, water); if (e < 0) return 0; d.mass[e] = r_[k].mass; d.vx[e] = r_[k].vx * .3f; d.vy[e] = liquid_touch(x, y + 1) > .3f ? r_[k].vy : 0; return 1;
+    const int e = drop_new(x, y, water); if (e < 0) return 0; d.mass[e] = r_[k].mass; d.vx[e] = r_[k].vx * .3f; const int wet = liquid_touch(x, y + 1) > .3f; d.vy[e] = wet ? r_[k].vy : 0; if (wet) ripple_hit(x, r_[k].mass * 3, r_[k].vy); return 1;
 }
 /** A drop dries at 8 G (1 - damp) x wind square mm a second, however big it is, where G is 1e-10 m2/s in mild air and the wind of its own fall
  * speeds it up (Pruppacher and Rasmussen, 1979; the numbers are in arxiv.org/abs/2102.09570). All of it 97 times faster here, like the rest of the sky. */

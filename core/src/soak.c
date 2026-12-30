@@ -103,7 +103,7 @@ static void drops(void) {
         // Open water dries from its surface.
         if ((k & 7) == (tick & 7) && liquid_touch(d.x[k], d.y[k] - 2.5f) < .05f) {
             // Water does as the soil does: it gives off vapour where the air has room, and takes it back as dew.
-            const int c = y * W + x; float t = (dries(c) - air_damp(c)) * .001f; if (t > 0) { t = fminf(t, d.mass[k] * .5f); d.mass[k] -= t; air_give(c, t); }
+            const int c = y * W + x; float t = (dries(c) - air_damp(c)) * (d.mass[k] < .5f ? .006f : .001f); if (t > 0) { t = fminf(t, d.mass[k] * .5f); d.mass[k] -= t; air_give(c, t); }
             else *air_due(x) += air_take(c, -t);
             // What settles on it fills up drops that have shrunk, or adds one.
             float* due = air_due(x); if (*due > 0 && d.mass[k] < 1) { const float a = fminf(*due, 1 - d.mass[k]); d.mass[k] += a; *due -= a; }

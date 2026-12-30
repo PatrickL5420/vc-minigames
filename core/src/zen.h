@@ -110,6 +110,9 @@ float liquid_touch(float x, float y);
 void liquid_clear(void);
 extern int liquid_ticks; float liquid_full(float x, float y); float liquid_held(float x, float y);
 
+// ripple.c
+void ripple_clear(void); void ripple_step(void); void ripple_hit(float x, float mass, float speed); int liquid_tops(short* top);
+
 // froth.c
 extern float froth_gas[GN]; void froth_clear(void); void froth_step(void); double froth_water(void);
 

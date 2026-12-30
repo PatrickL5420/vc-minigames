@@ -29,6 +29,8 @@ interface Exports {
     tone_ptr(): number;
     froth_ptr(): number;
     froth_draw(): number;
+    ripple_ptr(): number;
+    ripple_draw(): number;
     sun_ptr(): number;
     sun_get(k: number): number;
     mist_draw(): number;
@@ -65,6 +67,8 @@ export async function unpack(packed: string) {
 }
 
 /** How many pixels across a box of air is. */
+/** Rows of the map of ripples: where the surface is, its tilt and its height, a spare one, and the light at 30 depths. */
+export const WAVE_ROWS = 34;
 export const AIR = 4;
 const PUFFS = 2400, DROPS = 1600, STRANDS = 90 * 26;
 
@@ -72,7 +76,7 @@ const TOOLS: Record<Tool, number> = { hand: 0, pour: 1, remove: 2, prune: 3, wir
 
 export class Core {
     readonly x: Exports;
-    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; path: Uint8Array; tone: Uint8Array; froth: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
+    private views?: { buffer: ArrayBuffer; image: Uint8Array; liquid: Uint8Array; path: Uint8Array; tone: Uint8Array; froth: Uint8Array; waves: Uint8Array; sun: Uint8Array; air: Uint8Array; puffs: Float32Array; rain: Float32Array; ice: Float32Array; };
 
     constructor(module: WebAssembly.Module) {
         // Box2D's library code mentions files and never uses them.
@@ -108,6 +112,7 @@ export class Core {
             path: new Uint8Array(x.memory.buffer, x.path_ptr(), WIDTH * HEIGHT * 4),
             tone: new Uint8Array(x.memory.buffer, x.tone_ptr(), WIDTH * HEIGHT),
             froth: new Uint8Array(x.memory.buffer, x.froth_ptr(), WIDTH * HEIGHT * 4),
+            waves: new Uint8Array(x.memory.buffer, x.ripple_ptr(), WIDTH * WAVE_ROWS),
             sun: new Uint8Array(x.memory.buffer, x.sun_ptr(), WIDTH * HEIGHT * 2),
             air: new Uint8Array(x.memory.buffer, x.mist_ptr(), WIDTH * HEIGHT / AIR / AIR * 4),
             puffs: new Float32Array(x.memory.buffer, x.puffs_ptr(), PUFFS * 6),
@@ -122,6 +127,9 @@ export class Core {
 
     /** The froth, pixel by pixel, while there is any. */
     froth() { return this.x.froth_draw() ? this.views!.froth : null; }
+
+    /** Ripples, and the light they gather below, while there is open water. */
+    waves() { return this.x.ripple_draw() ? this.views!.waves : null; }
 
     /** Raindrops: x, y, length and how clear to see. */
     rain() { return this.views!.rain.subarray(0, this.x.rain_draw() * 4); }
