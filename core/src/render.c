@@ -56,10 +56,10 @@ static void draw_trees(void) {
     for (int k = 0; k < nused; k++) near_[used[k]] = -1e9f; nused = 0; shears_show();
     for (int leaf = 0; leaf < 2; leaf++) {
         int n = 0; const uint8_t* from = leaf ? veg : own_tree;
-        for (int w = 0; w < CELLS; w += 8) if (some8(from + w)) for (int c = w; c < w + 8; c++) if (leaf ? veg[c] && veg[c] == leafy : tree_wood(c)) { who[c] = tree_moved(c, leaf, &tx[c], &ty[c], &tz[c]); if (leaf) tz[c] += LEAF; if (who[c] >= 0) list[n++] = c; }
+        for (int w = 0; w < CELLS; w += 8) if (some8(from + w)) for (int c = w; c < w + 8; c++) if (leaf ? veg[c] && (veg[c] == leafy || veg[c] == tree_seed) : tree_wood(c)) { who[c] = tree_moved(c, leaf, &tx[c], &ty[c], &tz[c]); if (leaf) tz[c] += LEAF; if (who[c] >= 0) list[n++] = c; }
         for (int a = 0; a < n; a++) {
             const int c = list[a];
-            uint32_t col = leaf ? plant_shade(leafy, veg_tone[c], veg_dry[c] / 255.f) : bark[c]; if (shears_lit(who[c])) col = mix(col, 0xffbee8ffu, .42f); if (!leaf && tree_wired(who[c], c)) col = 0xff5a8ed2u;
+            uint32_t col = leaf ? plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f) : bark[c]; if (shears_lit(who[c])) col = mix(col, 0xffbee8ffu, .42f); if (!leaf && tree_wired(who[c], c)) col = 0xff5a8ed2u;
             for (int q = 0; q < 3; q++) { // itself, then the cracks to its right and below
                 int x = tx[c], y = ty[c]; float z = tz[c];
                 if (q) { const int o = c + (q == 1 ? 1 : W); if (o >= CELLS || (q == 1 && c % W == W - 1) || who[o] < 0) continue; const int dx = tx[o] - x, dy = ty[o] - y; if ((abs(dx) != 2 && abs(dy) != 2) || abs(dx) > 2 || abs(dy) > 2 || !tree_joined(who[c], who[o])) continue; x += dx / 2; y += dy / 2; z -= 30; }
@@ -159,7 +159,7 @@ EXPORT void render(void) {
     for (int i = 0; i < g.n; i++) {
         const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
         const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(clampf(g.spare[i], 0, 2) * 60 + .5f) << 17 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
-        uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i]));
+        uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond || (m == tree_seed && g.shade[i] >> 12) ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, g.shade[i]));
         if (g.silt[i] > .05f && m != soil) col = mix(col, shade(soil, vary(soil, g.shade[i]) * 1.15f), fminf(g.silt[i], 1) * .55f); // a skin of settled silt
         if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);
         key_[c] = key; img[c] = kept_[c] = col;
@@ -187,7 +187,7 @@ EXPORT void render(void) {
     }
     // Leaves and grass, behind anything solid.
     draw_trees();
-    for (int w = 0; w < CELLS; w += 8) if (some8(veg + w)) for (int c = w; c < w + 8; c++) if (veg[c] && veg[c] != leafy) { int x, y; blown(c, &x, &y); if (!in_world(x, y)) continue; const int e = y * W + x; if (!img[e] || (g_head[e] >= 0 && g.mat[g_head[e]] != soil && !body_at[e]) || (near_[e] > -1e8f && near_[e] < LEAF - 100)) { img[e] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f); if (veg[c] == frond && shown[e] > .3f && c >= 2 * W && shown[c - 2 * W] > .3f) damp[e] = .35f; } }
+    for (int w = 0; w < CELLS; w += 8) if (some8(veg + w)) for (int c = w; c < w + 8; c++) if (veg[c] && veg[c] != leafy && veg[c] != tree_seed) { int x, y; blown(c, &x, &y); if (!in_world(x, y)) continue; const int e = y * W + x; if (!img[e] || (g_head[e] >= 0 && g.mat[g_head[e]] != soil && !body_at[e]) || (near_[e] > -1e8f && near_[e] < LEAF - 100)) { img[e] = plant_shade(veg[c], veg_tone[c], veg_dry[c] / 255.f); if (veg[c] == frond && shown[e] > .3f && c >= 2 * W && shown[c - 2 * W] > .3f) damp[e] = .35f; } }
     for (int i = 0; i < body_top; i++) if (b[i].used && b[i].leaves) {
         const Body* o = &b[i]; int e = 24, u, v;
         for (int y = clampi(o->dy - e, 0, H - 1); y <= clampi(o->dy + e, 0, H - 1); y++) for (int x = clampi(o->dx - e, 0, W - 1); x <= clampi(o->dx + e, 0, W - 1); x++) {
@@ -201,6 +201,7 @@ EXPORT void render(void) {
             if (u >= 0 && v >= 0 && u < LN && v < LN && o->fungus[v][u]) img[e] = plant_shade(mushroom, o->fungus[v][u] & 31, 0);
         }
     }
+    visitors_draw(img);
     // The liquid's thickness and how rough it is: each drop spreads over the four by four pixels around it.
     static uint8_t had[H]; uint8_t rows[H]; memset(rows, 0, sizeof rows); // only rows with liquid in them, or that had some, are cleared
     for (int k = 0; k < d.n; k++) rows[clampi((int)d.y[k], 0, H - 1)] = 1;

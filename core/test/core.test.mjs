@@ -92,7 +92,7 @@ test("a clear night brings mist, a sunny day clears it, and no water is lost", (
 });
 test("shade keeps the ground cooler and damper than the sun does", () => {
     const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(0, 300, W, 330, "Dirt"); put(290, 270, 360, 282, "Bedrock"); put(350, 270, 360, 340, "Bedrock"); }, 3, true);
-    const damp = x => { let t = 0; for (let y = 300; y < 303; y++) t += c.ground_full(x, y); return t; };
+    const damp = x => { let t = 0; for (let e = -12; e <= 12; e++) for (let y = 300; y < 303; y++) t += c.ground_full(x + e, y) / 25; return t; }; // one column alone is mostly luck
     let open = 0, shade = 0; c.sun_set(11.5); for (let k = 0; k < 50; k++) { run(c, 60); open += c.sunlit(150, 299) / 50; shade += c.sunlit(320, 299) / 50; } // clouds come and go
     assert.ok(open > shade * 2, `${open} ${shade}`);
     assert.ok(c.warmth(150, 300) > c.warmth(320, 300) + 3 && damp(320) >= damp(150), `${c.warmth(150, 300)} ${c.warmth(320, 300)}, ${damp(150)} ${damp(320)}`);

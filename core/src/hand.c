@@ -14,6 +14,8 @@ static float held_vx, held_vy;
 EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0, W); h.y = clampf(y, 0, H); h.down = down; h.inside = inside; }
 static void let_go(void);
 EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 60); }
+/** How far the pointer is from a place, or very far when it isn't over the world. */
+float hand_far(float x, float y) { return h.inside || h.down ? hypotf(h.x - x, h.y - y) : 1e6f; }
 EXPORT int hand_holding(void) { return grabbed >= 0 || rock_held() ? 2 : wire_held() ? 1 : ng + nd > 0; }
 /** Turns what you're carrying. */
 EXPORT void hand_turn(float angle) { body_turn(angle); }
@@ -86,7 +88,8 @@ static void follow(void) {
 }
 
 static void tool_hand(void) {
-    if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i < 0 && tree_take(h.x, h.y)) i = body_pick(h.x, h.y, 7); if (i >= 0) body_grab(i, h.x, h.y); else if (!in_world(h.x, h.y) || !rock[(int)h.y * W + (int)h.x] || !rock_grab(h.x, h.y, h.size)) scoop(); }
+    if (h.down && !h.was && fruit_at(h.x, h.y)) scoop(); // on a fruit, it's the fruit you want and not the tree
+    else if (h.down && !h.was) { int i = body_pick(h.x, h.y, 2.5f); if (i < 0 && tree_take(h.x, h.y)) i = body_pick(h.x, h.y, 7); if (i >= 0) body_grab(i, h.x, h.y); else if (!in_world(h.x, h.y) || !rock[(int)h.y * W + (int)h.x] || !rock_grab(h.x, h.y, h.size)) scoop(); }
     if (rock_held()) { int i = rock_drag(h.x, h.y); if (i >= 0) { float x, y; rock_point(&x, &y); body_grab(i, x, y); } }
     if (grabbed >= 0) body_drag(h.x, h.y);
     if (ng + nd) follow();
@@ -153,7 +156,8 @@ static void stir(void) {
     // Just moving: the hand pushes water and loose grains along with it. (Leaves go with the air.)
     float s = sqrtf(h.vx * h.vx + h.vy * h.vy); if (s < 15) return;
     float r = h.size + 4, k = clampf(s / 900, .04f, .35f), vx = clampf(h.vx, -320, 320), vy = clampf(h.vy, -320, 320);
-    for (int i = 0; i < d.n; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { d.vx[i] += (vx - d.vx[i]) * k * q; d.vy[i] += (vy - d.vy[i]) * k * q; } }
+    const float soft = k * .22f; // a hand trailed through water, not one that shoves it
+    for (int i = 0; i < d.n; i++) { float dx = d.x[i] - h.x, dy = d.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { d.vx[i] += (vx * .5f - d.vx[i]) * soft * q; d.vy[i] += (vy * .5f - d.vy[i]) * soft * q; } }
     for (int i = 0; i < g.n; i++) if ((g.fl[i] & G_AWAKE) && !light_grain(i)) { float dx = g.x[i] - h.x, dy = g.y[i] - h.y, q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) { g.vx[i] += (vx - g.vx[i]) * k * q * .4f; g.vy[i] += (vy - g.vy[i]) * k * q * .4f; } }
 }
 

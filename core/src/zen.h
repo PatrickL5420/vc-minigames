@@ -165,7 +165,7 @@ typedef struct {
     uint8_t jin[LN][LN];           // bark stripped and bleached, 0 to 255
     uint8_t girth[LN][LN];         // how thick the branch was that each pixel grew as, in 1/16 px; 0 if it isn't known
     int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still
-    int leaves; uint8_t leaf[LN][LN], leaf_tone[LN][LN], leaf_dry[LN][LN];
+    int leaves; uint8_t leaf[LN][LN], leaf_dry[LN][LN]; uint16_t leaf_tone[LN][LN];
 } Body;
 extern Body b[MAX_BODIES];
 extern int body_top;
@@ -233,10 +233,19 @@ extern float rock_moss[CELLS];
 /* A tree is deep, and its branches are narrow: what falls on it goes past them, in front or behind.
  * So water, leaves, petals and the like pass a tree's wood and end up on the ground beneath. */
 static inline int tree_wood(int c) { return rock[c] && own_tree[c]; }
+extern int tree_seed; float seed_air(int i);
 static inline int light_grain(int i) { return mat[g.mat[i]][P_AIR] > 0 || g.mat[i] == timber; }
 static inline int limb_at(int c) { return body_at[c] && b[body_at[c] - 1].tree; } // the same, while the tree is swinging as solids
 extern double carbon, abroad;
 void plants_step(void);
+// Bees and birds (visitors.c), and what they can ask of the trees.
+void visitors_step(void); void visitors_clear(void); double visitors_hold(void); void visitors_draw(uint32_t* img);
+float hand_far(float x, float y);
+int bloom_pick(int near_, float x, float y); int ripe_pick(float x, float y); // a pixel, or -1
+int crown_spot(int c, float* x, float* y); // where it is now, and its tree; -1 when it's gone
+int crown_tone(int c); void bloom_visit(int c, int* tree, int* kind, float* genes); int fruit_at(float x, float y); void bloom_dust(int c, int* kind, float* genes); int fruit_take(int c, int* tone, int* slot);
+int perch_pick(float x, float y, int* node); int perch_spot(int tree, int node, float* x, float* y); void perch_load(int tree, int node, float fx, float fy);
+enum { GENES = 80 };
 void plants_clear(void);
 void plants_pick(float x, float y, float r);
 void plants_remove(float x, float y, float r, int most);

@@ -5,11 +5,12 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 **Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
 
 - **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
+- **Trees keep their own year,** about nine minutes long. The cherry blossoms on bare twigs, turns green, fruits and drops its leaves; maple, elm, pine and juniper flower and fruit as they really do. Bees and the wind carry pollen (a cherry needs a second cherry to fruit well), birds come for cherries and berries and carry the seed, and seedlings take after both parents.
 - **Things grow.** One kind of seed holds thirty wild plants, and what comes up is what suits the spot: thyme on sand, ferns in shade, iris at the water's edge, lilies on it. Seed also drifts in from outside, so bare ground never stays bare for long. Trees grow by a published model of how real ones do, turn to the light, grow round each other, drink, shed leaves, and can be pruned, harvested or felled. They're species grown as bonsai: Japanese maple, black pine, juniper, Chinese elm and cherry.
 - **Ground holds water.** It soaks in, wicks, drains and seeps out. Damp soil holds an edge; soaked soil turns to mud that comes up in blobs, slumps and smears, and stones settle into it.
 - **Things rot.** Fallen twigs go first and thick wood becomes logs, where moss and mushrooms grow.
 
-- **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs the water and leads a wind behind it: leaves and petals blow about, grass and flowers sway, and each branch of a tree moves by itself.
+- **Hand:** drag to scoop up loose matter, or to pick up wood and stone. Moving the mouse stirs the water and leads a wind behind it: leaves and petals blow about, grass and flowers sway, and each branch of a tree moves by itself. Click right on a fruit and it comes off in your hand.
 - **Beam** and **Post** give you a piece of wood, level or upright; the size sets its length. It lies, leans, rolls and floats, and soaks up water. Pull hard enough and it breaks.
 - Scroll while you carry something solid to turn it.
 - **Prune:** click a branch to cut it; what will go lights up first. Drag to trim twigs. The white circles are suggestions, and the shears glide on to them. New shoots come from below each cut.

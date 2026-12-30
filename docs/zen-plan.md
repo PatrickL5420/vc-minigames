@@ -92,7 +92,7 @@ Left click or moving the mouse. Scrolling over the world changes the size, which
 
 | You do | What happens |
 |---|---|
-| **Move the mouse** | Your hand pushes air and water, and brushes plants aside |
+| **Move the mouse** | Your hand pushes air, trails gently through water, and brushes plants aside |
 | **Drag loose matter** | Scoops a handful; let go while moving to throw it |
 | **Drag a solid piece** | Lifts it as one rigid piece, at the angle you took it; heavy things follow more slowly |
 | **Drag a tree** | It bends, strains and snaps |
@@ -351,11 +351,11 @@ Trees follow the same rules as everything else here: they flower, set seed, comp
 | **Chinese juniper** | Tiny | Wind. [Most trees are either male or female](https://en.wikipedia.org/wiki/Juniperus_chinensis), so only some have berries | Blue-black berries with a pale bloom, ripe in about 18 months | [Birds](https://en.wikipedia.org/wiki/Juniper), which pass the seeds whole |
 | **Chinese elm** | Tiny, in [early autumn](https://en.wikipedia.org/wiki/Ulmus_parvifolia) where other elms flower in spring | Wind, and [partly bees](https://koreascience.kr/article/JAKO201227933000828.page?lang=ko) | Small round papery wings, ripe within weeks | Wind |
 
-- **The cherry changes most.** It's pink all the time now, which no cherry is. It will blossom, let its petals go, turn green, fruit and colour. At the garden's pace true blossom would be over in 10 to 20 seconds, so it's stretched to about two minutes in each nine-minute round. That's a choice for beauty, not a measurement.
+- **The cherry changes most.** It blossoms on bare twigs, lets its petals go, turns green, fruits, colours and drops its leaves. At the garden's pace true blossom would be over in 10 to 20 seconds, so it's stretched to about two minutes in each nine-minute round. That's a choice for beauty, not a measurement.
 - **No seasons, still.** Each tree keeps its own time, so not every cherry blossoms at once.
 - **A tree flowers when it can afford to.** It saves up, and past a certain store it spends on flowers, then much more on fruit for those that were pollinated. This [published model](https://pmc.ncbi.nlm.nih.gov/articles/PMC5574799) gives good years and lean ones with nothing written in to make them happen. Flowers grow on real buds, so pruning decides where they are.
 - **Fruit is matter.** Cherries, cones, keys and berries are made from the tree's own store. They hang on real twigs, weigh them down a little, shake loose in the wind and can be picked by hand.
-- **Birds.** One or two, a few pixels each, come only when there's ripe fruit. They perch, the twig dips, they eat, and they drop the seed under a later perch. They leave if you come close.
+- **Birds.** One or two, a few pixels each, come only when there's ripe fruit. They perch, the twig dips, they eat, and they drop the seed under a later perch. They leave if you come close. Nothing about how they move is recorded: a bird is a weight that beats its wings when it would sink. How fast they fly and how long they sit are estimates.
 - **Children take after both parents:** height, angles, vigour and colour, with a little chance.
 - **At this size** a flower, a berry or a winged seed is one pixel and a cone one or two.
 
@@ -752,12 +752,15 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Pollination by insects, and by wind and your hand's breeze
 - [ ] Seeds that drop, blow, float or are flung, as real grains
 - [ ] Children that take after both parents, with a little chance
-- [ ] Trees that save up, then flower on their own buds, each as its species does: cherry blossom that comes and goes, maple flowers, elm flowers, pollen and seed cones, male and female junipers
-- [ ] Tree pollination by insects or wind, with a second tree where the species needs one
-- [ ] Cherries, maple keys, elm wings, pine cones and juniper berries, as real matter on real twigs
-- [ ] Spinning, winged and falling seed, at the measured speeds
-- [ ] Birds that come for ripe fruit and carry the seed
-- [ ] Shown to you: each tree in flower, in fruit and in leaf
+- [x] Trees that save up, then flower on their own twigs, each as its species does: cherry blossom that comes and goes, maple flowers, elm flowers, pollen and seed cones, male and female junipers
+- [x] Tree pollination by bees or wind, with a second tree where the species needs one. A few bees arrive already carrying pollen from beyond the hills, so a lone cherry has a little fruit
+- [x] Cherries, maple keys, elm wings, pine cones and juniper berries, as real matter on real twigs. You can pick them, and what falls rots or, now and then, comes up
+- [x] Winged seed that comes down at about 1 m/s and goes with the wind (measured on maple keys; the same speed is used for elm and pine, which is an estimate)
+- [ ] Keys that visibly spin as they fall
+- [x] Birds that come for ripe fruit, weigh down the twig, carry the seed and leave when you come close
+- [x] Tree seedlings that take after both parents in height, vigour, angles, crookedness and lean
+- [ ] Colour that's inherited too
+- [ ] Shown to you: each tree in flower, in fruit and in leaf, for you to approve
 
 **6d. Living together, and back to the soil**
 - [ ] Shading, thinning, shared water and food, and plants that help each other
