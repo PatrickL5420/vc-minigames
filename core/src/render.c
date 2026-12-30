@@ -158,14 +158,18 @@ static void tones(void) {
 }
 /* Caves are hollows, not holes: behind them the rock goes on. How dark it gets follows how far a spot is from open sky, going round the rock. */
 static uint32_t wall_[CELLS]; static uint8_t far_[CELLS]; static float shut[CELLS];
+static struct { float x, y, w, h; } arch[4]; static int arches; // where you see through to the sky
+EXPORT void arch_add(float x, float y, float w, float h) { if (arches < 4) { arch[arches].x = x; arch[arches].y = y; arch[arches].w = w; arch[arches++].h = h; } }
 void render_walls(void) {
+    arches = 0;
     int m = 0; for (int x = 0; x < W && !m; x++) m = rock[(H - 1) * W + x];
     for (int c = 0; c < CELLS; c++) { wall_[c] = m ? tint(m, rock_tone(c % W, c / W, rock_seed, mat[m][P_FABRIC]), 1) & 0xffffff : 0; far_[c] = 0; shut[c] = -1; }
 }
 static inline int walled(int c) { return (rock[c] && !own_tree[c]) || resting[c]; }
 static void hollows(void) {
     static int turn; static uint8_t t[CELLS]; const int part = turn++ % 12; // a piece of it each time
-    if (part == 0) for (int x = 0; x < W; x++) { int open_ = 1; for (int y = 0; y < H; y++) { const int c = y * W + x; if (open_ && walled(c)) open_ = 0; t[c] = open_ ? 0 : 255; } }
+    if (part == 0) for (int x = 0; x < W; x++) { int open_ = 1; for (int y = 0; y < H; y++) { const int c = y * W + x; if (open_ && walled(c)) open_ = 0; t[c] = open_ ? 0 : 255; }
+        for (int a = 0; a < arches; a++) for (int y = arch[a].y - arch[a].h; y <= arch[a].y + arch[a].h; y++) for (int x = arch[a].x - arch[a].w; x <= arch[a].x + arch[a].w; x++) if (in_world(x, y) && !walled(y * W + x) && powf((x - arch[a].x) / arch[a].w, 2) + powf((y - arch[a].y) / arch[a].h, 2) < 1) t[y * W + x] = 0; }
 #define NEAR(e) if (t[e] + 1 < v) v = t[e] + 1;
     else if (part < 9) { if (part & 1) for (int y = 1; y < H; y++) for (int x = 1; x < W - 1; x++) { const int c = y * W + x; if (!t[c] || walled(c)) continue; int v = t[c]; NEAR(c - 1) NEAR(c - W) if (v < t[c]) t[c] = v; }
         else for (int y = H - 2; y >= 0; y--) for (int x = W - 2; x > 0; x--) { const int c = y * W + x; if (!t[c] || walled(c)) continue; int v = t[c]; NEAR(c + 1) NEAR(c + W) if (v < t[c]) t[c] = v; } }

@@ -954,12 +954,13 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Tipping bamboo and a small water wheel
 - [ ] Tide (with the rock pools)
 - [x] The five good enough for now (textures and lighting are reworked in step 7)
-- [ ] Less plain rock. Rock more than 20 px from anything else now fills 37% of the ravine, 29% of the gorge, 24% of the canyon, 21% of the hot springs and 17% of the meadow. Aim: under 10% in each. Ideas suggested, waiting for your choice:
-  - [ ] Lower the ground, so rock isn't filling the bottom of the window
-  - [ ] Broken cliffs: ledges, gullies and overhangs at many heights, each with soil and seeds
-  - [ ] Linked caves with a way in, light shafts, underground streams and their own life
-  - [ ] Cracks with soil and water in them, which roots follow and springs come out of
-  - [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
+- [x] Less plain rock. Rock more than 20 px from anything else filled 37% of the ravine, 29% of the gorge, 24% of the canyon, 21% of the hot springs and 17% of the meadow. Now it's 9%, 7%, 8%, 6% and 6%.
+  - [x] Lower ground, so rock isn't filling the bottom of the window
+  - [x] Broken cliffs: ledges, gullies and overhangs at many heights, each with soil and seeds
+  - [x] More caves, with ways in, light shafts and streams of their own. Every slab hangs on to the land at one end, so none floats
+  - [x] Cracks with earth in them, which roots follow. They stop short of caves, so no soil drains out
+- [ ] Springs that come out of the cracks, and slabs that break along them
+- [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
 - [ ] Suction in the water, then the pulsing spring
 - [ ] The rest of the biomes
 

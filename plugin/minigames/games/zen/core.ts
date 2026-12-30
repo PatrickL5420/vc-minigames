@@ -62,7 +62,9 @@ interface Exports {
     place_seed(x: number, y: number, kind: number): number;
     spring_add(x: number, y: number, side: number, rate: number, warm: number): void;
     water_warm(a: number, b: number, heat: number): void;
-    drain_set(x: number, sill: number): void;
+    drain_add(x: number, sill: number): void;
+    /** An opening right through the rock, with sky behind it. */
+    arch_add(x: number, y: number, w: number, h: number): void;
     firm_at(x: number, y: number): number;
     soil_at(x: number, y: number): number;
     place_block(x: number, y: number, a: number, hw: number, hh: number, m: number): number;
@@ -112,16 +114,17 @@ export class Core {
         for (const g of land.logs) x.place_log(g.x, g.y, g.angle, g.length, wood);
         for (const s of land.springs) x.spring_add(s.x, s.y, s.side, s.rate, s.warm ?? 15);
         if (land.warm) x.water_warm(land.warm.a, land.warm.b, land.warm.heat);
-        if (land.drain) x.drain_set(land.drain.x, land.drain.sill);
+        for (const d of land.drains) x.drain_add(d.x, d.sill);
+        for (const a of land.arches) x.arch_add(a.x, a.y, a.w, a.h);
         for (const t of land.trees) {
             const kind = trees.findIndex(k => k.name === t.kind);
             // The nearest place that will have it.
-            for (let e = 0; e < 90; e++) { const X = t.x + (e & 1 ? -1 : 1) * (e >> 1), y = this.ground(X); if (y > 0 && x.place_seed(X, y - 1, kind)) break; }
+            for (let e = 0; e < 90; e++) { const X = t.x + (e & 1 ? -1 : 1) * (e >> 1), y = this.ground(X, t.y); if (y > 0 && x.place_seed(X, y - 1, kind)) break; }
         }
     }
 
-    /** The first firm ground down from the sky at x that a tree could stand on, or 0 if there's water over it or none. */
-    private ground(x: number) { if (x < 3 || x > WIDTH - 4) return 0; let y = 1; while (y < HEIGHT - 1 && !this.x.firm_at(x, y)) y++; return y < HEIGHT - 9 && this.x.soil_at(x, y) ? y : 0; }
+    /** The first firm ground down from the sky at x that a tree could stand on, or 0 if there's water over it or none. It looks down from `from`. */
+    private ground(x: number, from = 1) { if (x < 3 || x > WIDTH - 4) return 0; let y = Math.round(from); if (from > 1 && this.x.firm_at(x, y)) return 0; while (y < HEIGHT - 1 && !this.x.firm_at(x, y)) y++; return y < HEIGHT - 9 && this.x.soil_at(x, y) ? y : 0; }
 
     tool(tool: Tool, material: number, size: number, upright: boolean) { this.x.hand_tool(TOOLS[tool], material, size, upright ? 1 : 0); }
 
