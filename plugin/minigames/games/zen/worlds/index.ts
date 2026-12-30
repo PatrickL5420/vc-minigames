@@ -20,10 +20,17 @@ export interface Planted { x: number; kind: string; y?: number; }
 export interface Spring { x: number; y: number; side: number; rate: number; warm?: number; }
 type Shape = (x: number, y: number) => boolean;
 type Box = [left: number, top: number, right: number, bottom: number];
+type Point = [x: number, y: number];
+/** A point of a brush stroke, and how thick it is there. */
+type Touch = [x: number, y: number, r: number];
+/** A cave: how high its roof is and how low its floor, from a to b. */
+export interface Cave { a: number; b: number; roof: Float32Array; floor: Float32Array; }
 
 /** The land, from side to side: how high the ground is, and what it's made of. */
 export class Land {
     readonly top = new Float32Array(WIDTH).fill(280);
+    /** The tops of what's drawn over the ground. */
+    private readonly crown = new Float32Array(WIDTH).fill(HEIGHT);
     /** How deep the soil goes before there's rock. */
     readonly soil = new Float32Array(WIDTH).fill(50);
     /** How deep the sand is, on top of the soil. */
@@ -34,10 +41,14 @@ export class Land {
     readonly water = new Float32Array(WIDTH);
     /** Shapes cut out of the rock, or added to it. */
     readonly shapes: { material: string | null; in: Shape; only?: (string | null)[]; box?: Box; }[] = [];
-    /** The caves among them, which cracks keep clear of, so that no soil runs out through a roof. */
-    private readonly caves: Shape[] = [];
     /** Whole layers under the surface, from the top down, instead of the soil, sand and gravel above. */
     readonly layers: { material: string; deep: Float32Array; }[] = [];
+    /** What lies on level rock, wherever there's air over it, and how deep at most. It thins out towards edges and slopes. */
+    skin?: (x: number, y: number) => [material: string, deep: number][];
+    /** Where you see through to the sky, but for caves. */
+    readonly sky = new Uint8Array(WIDTH * HEIGHT);
+    /** The insides of caves. */
+    readonly dark = new Uint8Array(WIDTH * HEIGHT);
     rock = "Bedrock";
     /** Laid out from left to right, and then turned round. */
     flip = false;
@@ -49,10 +60,6 @@ export class Land {
     readonly springs: Spring[] = [];
     /** Where water leaves, and how high the sill is there. */
     readonly drains: { x: number; sill: number; }[] = [];
-    /** Openings in the top of the land. No soil lies at their edges, or it would pour in. */
-    readonly gaps: { x: number; w: number; }[] = [];
-    /** Openings right through the rock, with sky behind them. */
-    readonly arches: { x: number; y: number; w: number; h: number; }[] = [];
     /** Water in caves: it fills what's open from its level down. */
     readonly lakes: { a: number; b: number; y: number; deep: number; }[] = [];
     /** Which stretch of the water starts out warm, and how warm it is. */
@@ -62,23 +69,19 @@ export class Land {
     /** A number from a to b. */
     from(a: number, b: number) { return a + (b - a) * this.random(); }
     each(f: (x: number) => void) { for (let x = 0; x < WIDTH; x++) f(x); }
-    height(x: number) { return this.top[Math.max(0, Math.min(WIDTH - 1, Math.round(x)))]; }
+    height(x: number) { const c = Math.max(0, Math.min(WIDTH - 1, Math.round(x))); return Math.min(this.top[c], this.crown[c]); }
+    /** What's there once it's painted. */
+    lie(x: number, y: number) { this.top[x] = y; this.crown[x] = HEIGHT; }
     /** The highest ground near x. */
     crest(x: number, far: number) { let y = HEIGHT; for (let e = -far; e <= far; e++) y = Math.min(y, this.height(x + e)); return y; }
 
-    /** The ground's height through some points, x and y. Sharp corners stay sharp if `soft` is 0. */
-    path(points: [number, number][], soft: number, rough: (x: number) => number) {
-        const raw = new Float32Array(WIDTH); let k = 0;
-        this.each(x => { while (k < points.length - 2 && x > points[k + 1][0]) k++; const [a, b] = points[k], [c, e] = points[k + 1]; raw[x] = b + (e - b) * Math.max(0, Math.min(1, (x - a) / (c - a))); });
-        this.each(x => { let t = 0, n = 0; for (let e = -soft; e <= soft; e++) { const w = soft + 1 - Math.abs(e); t += raw[Math.max(0, Math.min(WIDTH - 1, x + e))] * w; n += w; } this.top[x] = t / n + rough(x); });
+    /** The ground's height through some points, in one flowing curve that never overshoots them. */
+    path(points: Point[], rough: (x: number) => number, soft = 5) {
+        const n = points.length, d = points.slice(1).map((p, i) => (p[1] - points[i][1]) / (p[0] - points[i][0])), m = points.map((_, i) => !i ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i])), raw = new Float32Array(WIDTH); let k = 0;
+        this.each(x => { while (k < n - 2 && x > points[k + 1][0]) k++; const [a, b] = points[k], [c, e] = points[k + 1], w = c - a, t = Math.max(0, Math.min(1, (x - a) / w)), u = 1 - t; raw[x] = b * (1 + 2 * t) * u * u + e * (3 - 2 * t) * t * t + m[k] * w * t * u * u - m[k + 1] * w * t * t * u; });
+        const out = blur(raw, soft); this.each(x => { this.top[x] = out[x] + rough(x); });
     }
-    /** How level the ground is, and how far from any edge: 1 on a broad shelf, 0 on a face. */
-    level(steep = .6, reach = 9) {
-        const h = (x: number) => (this.height(x - 1) + this.height(x) + this.height(x + 1)) / 3, flat = new Float32Array(WIDTH), far = new Float32Array(WIDTH); this.each(x => { flat[x] = Math.abs(h(x + 4) - h(x - 4)) / 8 < steep ? 1 : 0; });
-        this.each(x => { let e = 0; while (e < reach && flat[Math.max(0, x - e)] && flat[Math.min(WIDTH - 1, x + e)]) e++; far[x] = e / reach; });
-        return (x: number) => { let t = 0; for (let e = -4; e <= 4; e++) t += far[Math.max(0, Math.min(WIDTH - 1, x + e))]; return Math.min(1, t / 9 * 1.25) ** .7 * far[x] ** .3; };
-    }
-    layer(material: string, deep: (x: number) => number) { const to = new Float32Array(WIDTH); this.each(x => { to[x] = Math.max(0, deep(x)); }); this.layers.push({ material, deep: to }); }
+    layer(material: string, deep: (x: number) => number, soft = 7) { const to = new Float32Array(WIDTH); this.each(x => { to[x] = Math.max(0, deep(x)); }); this.layers.push({ material, deep: soft ? blur(to, soft) : to }); }
     /** A hollow from a to b that holds water up to y, with a rim at the end of it that stands a little higher. */
     pool(a: number, b: number, y: number, deep: number, rim = 8) {
         for (let x = a; x <= b; x++) { this.top[x] = y + 1 + deep * Math.sin(Math.PI * (x - a + .5) / (b - a + 1)) ** .7; this.water[x] = y; }
@@ -86,48 +89,41 @@ export class Land {
         for (let e = 1; e <= 3; e++) if (a - e >= 0) this.top[a - e] = Math.min(this.top[a - e], y - 2);
     }
     shape(material: string | null, in_: Shape, only?: (string | null)[], box?: Box) { this.shapes.push({ material, in: in_, only, box }); }
-    /** Cuts a cave with a rough roof and floor. Its ends close in a curve, but for the side it opens to: -1, 1, or 0 for neither. */
-    hollow(a: number, b: number, roof: (x: number) => number, floor: (x: number) => number, opens = 0) {
-        const r1 = this.line([[31, 2.2], [13, 1.4], [5, .7]]), f1 = this.line([[37, 1.6], [15, .8]]), bend = Math.min(34, (b - a) * .4), shut = (x: number) => { const e = Math.min(opens < 0 ? 99 : (x - a) / bend, opens > 0 ? 99 : (b - x) / bend); return e >= 1 ? 0 : 1 - Math.sqrt(Math.max(0, 1 - (1 - e) ** 2)); };
-        const cut: Shape = (x, y) => { if (x < a || x > b) return false; const top = roof(x) + r1(x), low = floor(x) + f1(x), k = shut(x) * (low - top); return y > top + k * .62 && y < low - k * .38; }; this.caves.push(cut); this.shape(null, cut);
+    /** Everything inside a flowing line through some points, as a shape. */
+    private inside(points: Point[]) {
+        const n = points.length, line: Point[] = [], mask = new Uint8Array(WIDTH * HEIGHT);
+        for (let i = 0; i < n; i++) for (let k = 0; k < 16; k++) line.push(along([-1, 0, 1, 2].map(e => points[(i + e + n) % n]), k / 16) as Point);
+        for (let y = 0; y < HEIGHT; y++) {
+            const over: number[] = []; line.forEach(([a, b], i) => { const [c, d] = line[(i + 1) % line.length]; if ((b <= y) !== (d <= y)) over.push(a + (c - a) * (y - b) / (d - b)); }); over.sort((a, b) => a - b);
+            for (let k = 0; k + 1 < over.length; k += 2) for (let x = Math.max(0, Math.ceil(over[k])); x <= Math.min(WIDTH - 1, over[k + 1]); x++) mask[y * WIDTH + x] = 1;
+        }
+        return this.found(mask);
     }
-    /** A passage through points, each with how wide it is there. It has a rough roof and a level floor of `floor`, or of bare rock. */
-    tunnel(points: [x: number, y: number, r: number][], floor?: string, depth = 5) {
-        const rough = this.line([[53, .1], [23, .06], [9, .025]]), box: Box = [WIDTH, HEIGHT, 0, 0]; for (const [x, y, r] of points) { box[0] = Math.min(box[0], x - r * 1.5); box[1] = Math.min(box[1], y - r * 1.5); box[2] = Math.max(box[2], x + r * 1.5); box[3] = Math.max(box[3], y + r * 1.5); }
-        const at = (x: number, y: number): [far: number, down: number] => {
-            let best = 9, down = 0;
-            for (let k = 0; k < Math.max(1, points.length - 1); k++) {
-                const [a, b, p] = points[k], [c, d, q] = points[Math.min(k + 1, points.length - 1)], l = (c - a) ** 2 + (d - b) ** 2 || 1; const t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / l));
-                const r = p + (q - p) * t, u = x - a - (c - a) * t, v = y - b - (d - b) * t, far = Math.hypot(u, v) / r; if (far < best) { best = far; down = v / r; }
-            }
-            return [best + rough(x + y * .7) + (down < 0 ? rough(x * 1.7 + 90) : 0), down];
-        };
-        this.caves.push((x, y) => x > box[0] && x < box[2] && y > box[1] && y < box[3] && at(x, y)[0] < 1.05); this.shape(null, (x, y) => { const [far, down] = at(x, y); return far < 1 && down < .5; }, undefined, box);
-        if (floor) { const f = this.line([[23, 1.2], [9, .6]]); this.shape(floor, (x, y) => { const [far, down] = at(x, y); return down >= .5 && far < 1.05 + (depth + f(x)) / 24; }, [this.rock], box); }
+    /** Everything under a brush stroke through some points. */
+    private under(points: Touch[]) {
+        const mask = new Uint8Array(WIDTH * HEIGHT), n = points.length;
+        for (let i = 0; i < n - 1; i++) for (let k = 0; k <= 60; k++) { const [a, b, r] = along([-1, 0, 1, 2].map(e => points[Math.max(0, Math.min(n - 1, i + e))]), k / 60); for (let y = Math.max(0, Math.ceil(b - r)); y <= Math.min(HEIGHT - 1, b + r); y++) { const w = Math.sqrt(r * r - (y - b) ** 2); for (let x = Math.max(0, Math.ceil(a - w)); x <= Math.min(WIDTH - 1, a + w); x++) mask[y * WIDTH + x] = 1; } }
+        return this.found(mask);
     }
-    private hollowed(x: number, y: number, near: number) { return this.caves.some(c => { for (let e = 0; e < 8; e++) for (const r of [near / 2, near]) if (c(x + Math.cos(e * .785) * r, y + Math.sin(e * .785) * r)) return true; return c(x, y); }); }
-    /** A crack in the rock, from a point and mostly downwards. Earth has washed into it, which roots follow, but for its top when it's `open`. Here and there it widens to a pocket. */
-    crack(x: number, y: number, long: number, lean: number, wide = 2.4, open = 0, forks = 1) {
-        const way: [number, number, number][] = [[x, y, wide]]; let X = x, Y = y, go = lean;
-        for (let far = 0; far < long;) { const step = this.from(9, 17); go += (lean - go) * .4 + this.from(-.5, .5); far += step; X += Math.sin(go) * step; Y += Math.cos(go) * step; if (X < 2 || X > WIDTH - 3 || Y > HEIGHT - 4 || this.hollowed(X, Y, 14)) break; way.push([X, Y, wide * (1 - .55 * far / long)]); }
-        if (way.length < 2 || way[way.length - 1][1] - y < Math.min(24, long * .6)) return;
-        const rag = this.line([[17, .5], [6, .5]]), near = (a: number, b: number) => { let best = 99; for (let k = 0; k < way.length - 1; k++) { const [p, q, r] = way[k], [c, d, e] = way[k + 1], t = Math.max(0, Math.min(1, ((a - p) * (c - p) + (b - q) * (d - q)) / ((c - p) ** 2 + (d - q) ** 2))); best = Math.min(best, Math.hypot(a - p - (c - p) * t, b - q - (d - q) * t) - r - (e - r) * t); } return best + rag(a + b); };
-        const box: Box = [Math.min(...way.map(w => w[0])) - 6, y - 3, Math.max(...way.map(w => w[0])) + 6, Math.max(...way.map(w => w[1])) + 6], earth = y + long * open; this.shape(null, (a, b) => b < earth && near(a, b) < 0, [this.rock], box); this.shape("Black earth", (a, b) => b >= earth && near(a, b) < 0, [this.rock], box);
-        // A pocket, half full of earth, with room over it.
-        if (way.length > 3 && this.random() < .6) { const [p, q] = way[1 + Math.floor(this.random() * (way.length - 2))], r = this.from(5, 8.5), h = r * .7, lump = this.line([[11, .12], [5, .08]]), in_ = (a: number, b: number) => ((a - p) / r) ** 2 + ((b - q) / h) ** 2 < 1 + lump(a + b); this.shape(null, (a, b) => in_(a, b) && b < q - 1, [this.rock, "Black earth"], [p - 10, q - 8, p + 10, q + 8]); this.shape("Black earth", (a, b) => in_(a, b) && b >= q - 1, [this.rock], [p - 10, q - 8, p + 10, q + 8]); }
-        if (forks > 0 && way.length > 2) { const k = 1 + Math.floor(this.random() * (way.length - 2)); this.crack(way[k][0], way[k][1], long * this.from(.35, .55), lean + (this.random() < .5 ? -1 : 1) * this.from(.6, 1), wide * .7, 0, forks - 1); }
+    private found(mask: Uint8Array): { in: Shape; box: Box; cave: Cave; mask: Uint8Array; } {
+        const cave: Cave = { a: WIDTH, b: 0, roof: new Float32Array(WIDTH).fill(HEIGHT), floor: new Float32Array(WIDTH) };
+        for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if (mask[y * WIDTH + x]) { cave.a = Math.min(cave.a, x); cave.b = Math.max(cave.b, x); cave.roof[x] = Math.min(cave.roof[x], y); cave.floor[x] = Math.max(cave.floor[x], y); }
+        return { in: (x, y) => mask[y * WIDTH + x] > 0, box: [cave.a, 0, cave.b + 1, HEIGHT], cave, mask };
     }
-    /** A shelf of rock that juts from a face at x, with earth on it behind a lip. */
-    ledge(x: number, y: number, w: number, side: number, soil = 7) {
-        const under = this.line([[17, 1.6], [7, .9]]), out = (a: number) => (a - x) * side / w, box: Box = [x - w - 9, y - 12, x + w + 9, y + 30];
-        this.shape(this.rock, (a, b) => { const u = out(a); return u > -.35 && u < 1 && b >= y - (u > .82 ? 4 : 0) && b < y + 5 + 17 * Math.max(0, 1 - u) ** .8 + under(a); }, [null], box);
-        this.shape("Dirt", (a, b) => { const u = out(a); return u > -.35 && u <= .82 && b < y && b >= y - soil * smooth((1 - u) * 3.4) + under(a) * .4; }, [null], box);
-    }
-    /** Dams of tufa at the ends of pools: it builds outwards where water runs over, in lobes. */
+    private hollow(s: { in: Shape; box: Box; cave: Cave; mask: Uint8Array; }, from: number) { this.shape(null, s.in, undefined, s.box); s.mask.forEach((v, c) => { if (v && c % WIDTH < from) this.dark[c] = 1; }); return s.cave; }
+    /** Hollows out what's inside a flowing line. */
+    carve(points: Point[]) { return this.hollow(this.inside(points), WIDTH); }
+    /** Hollows out what's under a brush stroke. It's dark inside, but for what lies to the right of `mouth`: there you see out to the sky. */
+    sweep(points: Touch[], mouth = WIDTH) { return this.hollow(this.under(points), mouth); }
+    /** Adds rock inside a flowing line. */
+    build(points: Point[], only: (string | null)[] = [null]) { const s = this.inside(points); this.shape(this.rock, s.in, only, s.box); return s.cave; }
+    /** Rock drawn with a brush, thick and thin. */
+    draw(points: Touch[]) { const s = this.under(points); this.shape(this.rock, s.in, [null, "Black sand", "Pebbles", "Dirt", "Black earth", "Sand", "Gravel"], s.box); this.each(x => { this.crown[x] = Math.min(this.crown[x], s.cave.roof[x]); }); return s.cave; }
+    /** Dams of tufa at the ends of pools: it builds outwards where water runs over, into round lips and skirts. */
     dams(pools: { a: number; b: number; y: number; }[], foot: (k: number) => number, over: string) {
-        const lobes = this.line([[23, 1], [9, .8]]); pools.forEach((p, k) => { const down = foot(k), wide = this.from(8, 11);
-            this.shape("Tufa", (x, y) => x > p.b - 3 - lobes(y * 1.3 + k * 50) && x <= p.b + wide && y < down + 5 + lobes(x * 2), [over]);
-            this.shape("Tufa", (x, y) => { const u = (y - p.y) / (down - p.y + 6); return x > p.b && y >= p.y - 1 && u < 1.05 && x <= p.b + 5 + 7 * Math.sqrt(Math.max(0, u)) + 1.7 * lobes(y * 1.7 + k * 90); }, [null]); });
+        const lobe = this.line([[41, .9], [19, .5]]); pools.forEach((p, k) => { const down = foot(k), wide = this.from(10, 12);
+            this.shape("Tufa", (x, y) => x > p.b - 3 - lobe(y + k * 50) && x <= p.b + 10 && y > p.y - 6 && y < down + 5 + lobe(x * 2), [over]);
+            this.shape("Tufa", (x, y) => { const u = (y - p.y) / (down - p.y + 6); return x > p.b && y >= p.y - 1 && u < 1.05 && x <= p.b + 4 + wide * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, u * 1.6)) ** 2)) * (.62 + .38 * u) + lobe(y + k * 90); }, [null]); });
     }
 
     /** A smooth, wandering line: a few waves of random phase. */
@@ -149,145 +145,125 @@ export class Land {
     }
 }
 
+/** A curve through the middle two of four points. */
+const along = ([p, a, b, q]: number[][], t: number) => a.map((_, o) => .5 * (2 * a[o] + (b[o] - p[o]) * t + (2 * p[o] - 5 * a[o] + 4 * b[o] - q[o]) * t * t + (3 * a[o] - p[o] - 3 * b[o] + q[o]) * t * t * t));
+/** Each number, evened out with those near it. */
+function blur(a: Float32Array, far: number) { let from = a; for (let k = 0; k < 2; k++) { const to = new Float32Array(WIDTH); for (let x = 0; x < WIDTH; x++) { let t = 0; for (let e = -far; e <= far; e++) t += from[Math.max(0, Math.min(WIDTH - 1, x + e))]; to[x] = t / (2 * far + 1); } from = to; } return from; }
 const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 /* How they're composed. One thing leads: an old tree with stones at its foot, about a third of the way across and never in the middle.
  * Behind it the land rises, with the tallest part to the side. Across open ground or water something smaller answers it. No two things are
- * the same size or evenly spaced, and stones come in uneven numbers. */
+ * the same size or evenly spaced, and stones come in uneven numbers. The rock is drawn as if with a brush: sweeping, thick
+ * and then thin, tall beside low. Hollows are few and large. Whatever hangs in the air is joined to the land at one end. */
 
 /** A sandy bank over clay, with a spring where the two meet, running down to a pond in a wet meadow. */
 function meadow(l: Land) {
-    const low = l.line([[190, 4], [70, 2.4], [29, .8]]), level = Math.round(l.from(316, 324)), a = Math.round(l.from(292, 304)), b = Math.round(l.from(486, 506)), high = l.from(100, 116), seam = (x: number) => 206 + x * .13 + low(x * .6 + 300) * .8;
-    l.path([[0, high + 6], [45, high], [95, high + 13], [150, 164], [200, 212], [246, 262], [a - 6, level - 9], [a, level - 3], [b + 3, level - 4], [b + 40, level - 16], [585, 272], [639, 254]], 16, low);
+    const low = l.line([[230, 3], [110, 1.6]]), level = Math.round(l.from(320, 328)), a = Math.round(l.from(284, 296)), b = Math.round(l.from(480, 494)), high = l.from(92, 102), seam = (x: number) => 200 + x * .16 + low(x * .6 + 300) * .8;
+    // One long sweep down from the hill, under the water and up again on the other side.
+    l.path([[0, high + 34], [36, high + 10], [74, high], [108, high + 12], [150, 160], [198, 226], [240, 276], [a - 4, level - 7], [a + 4, level - 3], [b + 3, level - 4], [b + 40, level - 20], [578, 268], [612, 224], [639, 208]], low, 6);
     for (let x = a - 14; x < a; x++) l.top[x] = Math.min(l.top[x], level - 3);
-    l.pool(a, b, level, l.from(44, 54), 3); for (let x = b + 1; x < b + 26; x++) l.top[x] = Math.min(l.top[x], level - 3 - (x - b) * .18);
-    const mouth = Math.round((() => { let x = 160; while (x < 260 && l.top[x] < seam(x) + 1) x++; return x; })()), wet = (x: number) => smooth((x - mouth + 4) / 8) * smooth((a + 6 - x) / 10), inside = (x: number) => x > a && x < b ? 1 : 0;
-    l.layer("Pebbles", x => 2.4 * wet(x) + (inside(x) ? 2 * smooth((40 - (x - a)) / 30) : 0));
-    l.layer("Black earth", x => (6 + 3 * smooth((x - 480) / 60) + low(x * 2) * .4) * (1 - wet(x)) * (1 - inside(x) * .7));
-    l.layer("Dirt", x => (12 + 4 * Math.sin(x / 9)) * smooth((mouth - 20 - x) / 24)); // enough for the birches on the bank
-    l.layer("Sand", x => Math.max(0, seam(x) - l.top[x] - 6) * (x < mouth + 4 ? 1 : 0));
-    l.layer("Dirt", x => x > b - 20 ? 16 * smooth((x - b + 20) / 50) + low(x + 50) : 0);
-    l.layer("Clay", x => 21 + low(x * .7 + 80) * 1.8 + (x < mouth ? 6 : 0) - 6 * inside(x));
-    // An older valley lies under this one: the bed of its stream, its soil, and what the ice left.
-    const old = l.line([[210, 6], [80, 3]]); l.layer("Pebbles", x => Math.max(0, 5 + old(x))); l.layer("Dirt", x => 8 + old(x + 90) * .5); l.layer("Clay", x => Math.max(2, 7 - old(x) * .7)); l.layer("Gravel", x => 6 + low(x * 1.3) * 1.2); l.rock = "Slate";
-    // Burrows in the far bank, and cracks in the slate.
-    const den = b + l.from(62, 72); l.tunnel([[den, l.height(den) - 3, 4.5], [den + 14, l.height(den) + 13, 4], [den + 34, l.height(den) + 18, 6.5], [den + 52, l.height(den) + 15, 4]]);
-    // A bed of old pebbles in the sand, and one of clay.
-    const vein = l.line([[130, 7], [47, 2]]), at = l.from(142, 156); l.shape("Pebbles", (x, y) => Math.abs(y - at - vein(x)) < 2.2 * smooth((150 - x) / 60), ["Sand"]); l.shape("Clay", (x, y) => Math.abs(y - at - 22 - vein(x + 60) * .6) < 1.6 * smooth((x - 20) / 50), ["Sand"]);
-    l.shape(null, (x, y) => x > mouth - 13 && x < mouth + 3 && y > l.top[mouth] - 6 && y < l.top[mouth] + 1); l.shape("Slate", (x, y) => x > mouth - 17 - 34 * smooth((y - l.top[mouth] + 3) / 3) && x < mouth && y > l.top[mouth] - 11 && y <= l.top[mouth] + 7 + 26 * smooth((x - mouth + 30) / 16), ["Sand", "Clay", "Black earth", "Pebbles"]);
-    l.springs.push({ x: mouth - 9, y: Math.round(l.top[mouth]) - 1, side: 1, rate: 26 }); l.drains.push({ x: b - 8, sill: level });
-    for (const x of [30, 92, 180, 560, 616]) l.crack(x, HEIGHT - l.from(64, 78), 60, l.from(-.3, .3), 2.2);
-    l.trees.push({ x: l.from(40, 58), kind: "Silver birch" }, { x: l.from(88, 108), kind: "Silver birch" }, { x: a - l.from(26, 34), kind: "Alder" }, { x: b + l.from(22, 32), kind: "Alder" }, { x: l.from(566, 590), kind: l.random() < .5 ? "Cherry blossom" : "Japanese maple" }, { x: 626, kind: "Hornbeam" });
-    l.group(a + 12, [9, 6], .8); l.group(l.from(536, 548), [12, 7, 5]); l.stones.push({ x: b - l.from(50, 70), y: level + l.from(4, 8), angle: l.from(-.2, .2), w: 11, h: 8 });
-    l.logs.push({ x: l.from(545, 560), y: 0, angle: 0, length: l.from(40, 54) }); l.flip = l.random() < .5;
+    l.pool(a, b, level, l.from(48, 58), 3); for (let x = b + 1; x < b + 26; x++) l.top[x] = Math.min(l.top[x], level - 3 - (x - b) * .18);
+    const mouth = Math.round((() => { let x = 150; while (x < 260 && l.top[x] < seam(x) + 1) x++; return x; })()), wet = (x: number) => smooth((x - mouth + 4) / 8) * smooth((a + 6 - x) / 10), inside = (x: number) => x > a && x < b ? 1 : 0; l.rock = "Slate";
+    l.layer("Pebbles", x => 2.4 * wet(x) + (inside(x) ? 2 * smooth((40 - (x - a)) / 30) : 0), 3);
+    l.layer("Black earth", x => (6 + 3 * smooth((x - 480) / 60) + low(x * 2) * .3) * (1 - wet(x)) * (1 - inside(x) * .7));
+    l.layer("Dirt", x => (12 + 2 * Math.sin(x / 26)) * smooth((mouth - 20 - x) / 24)); // enough for the birches on the bank
+    l.layer("Sand", x => Math.max(0, seam(x) - l.top[x] - 6) * (x < mouth + 4 ? 1 : 0), 2);
+    l.layer("Dirt", x => x > b - 20 ? 18 * smooth((x - b + 20) / 50) + low(x + 50) : 0);
+    // An older valley lies under this one: clay, the bed of its stream, and its soil, in long bands that swell and thin.
+    const old = l.line([[330, 8], [170, 3]]), even = blur(l.top, 16); l.layer("Clay", x => Math.max(8, 26 + low(x + 80) + even[x] - l.top[x]), 2); l.layer("Pebbles", x => Math.max(0, 5 + old(x) * .8)); l.layer("Dirt", x => 9 + old(x + 90) * .6); l.layer("Clay", x => 10 - old(x) * .7); l.layer("Gravel", x => 6 + low(x) * .5);
+    const vein = l.line([[190, 9], [90, 2]]), at = l.from(140, 152); l.shape("Pebbles", (x, y) => Math.abs(y - at - vein(x)) < 2.8 * smooth((150 - x) / 60), ["Sand"]); l.shape("Clay", (x, y) => Math.abs(y - at - 24 - vein(x + 60) * .7) < 2 * smooth((x - 10) / 50) * smooth((168 - x) / 40), ["Sand"]);
+    // The spring comes out under a brow of rock.
+    const y = Math.round(l.top[mouth]); l.build([[mouth - 46, y + 8], [mouth - 24, y - 9], [mouth - 5, y - 13], [mouth + 3, y - 8], [mouth + 5, y + 8], [mouth - 2, y + 34], [mouth - 24, y + 32]], [null, "Sand", "Clay", "Black earth", "Pebbles", "Dirt"]); l.carve([[mouth - 13, y - 4], [mouth - 4, y - 7], [mouth + 9, y - 6], [mouth + 9, y], [mouth - 2, y + 1], [mouth - 12, y]]);
+    // A ring of slate stands on the far bank, half in the ground.
+    const X = b + l.from(34, 42), Y = level - 62; l.draw([[X - 16, level + 30, 15], [X - 34, level - 14, 10], [X - 36, Y - 4, 7], [X - 14, Y - 34, 6], [X + 20, Y - 32, 6], [X + 40, Y, 8], [X + 38, level - 30, 12], [X + 26, level + 20, 16]]);
+    l.springs.push({ x: mouth - 9, y: y - 1, side: 1, rate: 26 }); l.drains.push({ x: b - 8, sill: level });
+    l.trees.push({ x: l.from(38, 52), kind: "Silver birch" }, { x: l.from(84, 98), kind: "Silver birch" }, { x: a - l.from(26, 34), kind: "Alder" }, { x: X + l.from(62, 70), kind: l.random() < .5 ? "Cherry blossom" : "Japanese maple" }, { x: 628, kind: "Hornbeam" });
+    l.group(a + 12, [9, 6], .8); l.stones.push({ x: b - l.from(50, 70), y: level + l.from(4, 8), angle: l.from(-.2, .2), w: 11, h: 8 });
+    l.logs.push({ x: 250, y: 0, angle: 0, length: l.from(36, 44) }); l.flip = l.random() < .5;
 }
 
 /** A deep, narrow valley of slate, with woods on its shelves and a thin fall into the stream at the bottom. */
 function forest(l: Land) {
-    const low = l.line([[90, 2.4], [31, 1.2], [11, .5]]), j = () => l.from(-7, 7), level = Math.round(l.from(366, 372)), sh = [l.from(106, 116), l.from(166, 178), l.from(232, 244)], r = [l.from(98, 108), l.from(158, 170), l.from(226, 240), l.from(292, 304)];
-    const x1 = 82 + j(), x2 = 160 + j(), x3 = 246 + j(), y1 = 390 + j(), y2 = 448 + j(), y3 = 520 + j(), y4 = 584 + j();
-    l.path([[0, sh[0] - 6], [x1 - 6, sh[0]], [x1, sh[1] - 6], [x1 + 8, sh[1]], [x2 - 6, sh[1] + 9], [x2, sh[2] - 8], [x2 + 8, sh[2] - 4], [x3 - 4, sh[2] + 5], [x3 + 8, level - 4], [y1 - 8, level - 6], [y1, r[3] + 6], [y1 + 8, r[3] + 3], [y2 - 6, r[3] - 6], [y2, r[2] + 6], [y2 + 8, r[2] + 2], [y3 - 6, r[2] - 10], [y3, r[1] + 8], [y3 + 8, r[1] + 3], [y4 - 6, r[1] - 6], [y4, r[0] + 6], [639, r[0]]], 2, low);
-    const a = Math.round(x3 + 12), b = Math.round(y1 - 12), flat = l.level(), light = Math.round(y3 + 37); l.gaps.push({ x: light, w: 4 }); l.pool(a, b, level, l.from(13, 17), 3);
-    const bank = (x: number) => x > a - 4 && x < b + 6 ? 0 : 1, deep = (x: number) => flat(x) * bank(x);
-    l.layer("Pebbles", x => bank(x) ? 0 : 3); l.layer("Black earth", x => 7 * deep(x)); l.layer("Dirt", x => (15 + low(x * 1.7) * 2) * deep(x) ** 1.5); l.rock = "Slate";
-
-    // A stream runs through the hill, and comes out under the fall. Another cave goes into the far bank, and a room over it has a shaft up to the light. No slab is cut off all round: each hangs on to the hill at one end.
-    l.tunnel([[17, 326, 9], [44, 328, 17], [104, 336, 25], [168, 342, 17], [x3 + 6, 350, 16]], "Pebbles", 3); l.springs.push({ x: 15, y: 327, side: 1, rate: 16 });
-    l.tunnel([[y1 - 4, level - 14, 13], [446, 350, 19], [528, 344, 25], [584, 350, 14], [614, 346, 15]], "Black earth"); l.tunnel([[light, r[1] - 4, 4.5], [light + 4, r[1] + 26, 4], [light, r[2] - 14, 7]]); l.lakes.push({ a: b, b: 625, y: level, deep: 20 });
-    // Dry caves higher up.
-    l.tunnel([[x2 + 3, sh[2] - 22, 12], [x2 - 44, sh[2] - 14, 14], [48, sh[2] - 24, 10], [16, sh[2] - 12, 12]], "Black earth"); l.tunnel([[y3 + 16, r[2] + 2, 8], [y3 + 44, r[2] + 4, 17], [616, r[2] - 6, 11]], "Black earth");
-    // Shelves that jut from the faces.
-    const s1 = l.from(296, 306), s2 = l.from(268, 276); l.ledge(x3 + 5, s1, 24, 1); l.ledge(y1 + 1, s1 + 32, 20, -1); l.ledge(y3 + 2, s2 - 78, 20, -1); l.ledge(x1 + 2, sh[0] + 34, 17, 1, 6);
-    // The spring comes out under the lip of a shelf and falls clear of the rock. The stream goes away under the other side.
-    const mouth = Math.round(x3 + 1), y = Math.round(sh[2] + 34), worn = l.line([[27, 1.3], [9, .8]]); l.shape(null, (X, Y) => X > mouth - 13 && X < mouth + 24 && Y > y - 7 - worn(X) * .5 && Y <= y); l.shape("Slate", (X, Y) => X > mouth - 20 && X < mouth + 10 && Y > y && Y < y + 9 - Math.max(0, X - mouth) * .5, [null]);
-    l.springs.push({ x: mouth - 11, y: y - 1, side: 1, rate: 40 }); l.drains.push({ x: b + 2, sill: level });
-    for (const [x, long, lean] of [[l.from(14, 28), 130, .15], [l.from(52, 66), 96, .3], [x1 + 34, 90, -.2], [x2 + 44, 66, .1], [y1 + 34, 40, .2], [y2 + 24, 74, .35], [y3 + 16, 40, -.1], [y4 + 24, 110, -.15]]) l.crack(x, l.height(x) + 14, long, lean, 2.6);
-    l.trees.push({ x: 26, kind: "Beech" }, { x: 62, kind: "Hornbeam" }, { x: l.from(112, 134), kind: "Beech" }, { x: x2 + l.from(30, 44), kind: "Hornbeam" }, { x: y1 + l.from(26, 36), kind: "Japanese maple" }, { x: y2 + l.from(26, 38), kind: "Larch" }, { x: y3 + l.from(30, 40), kind: "Beech" }, { x: y4 + 18, kind: "Larch" }, { x: 624, kind: "Beech" }, { x: y1 - 10, y: s1 + 14, kind: "Japanese maple" });
-    l.group(x1 + 56, [11, 7], .9, "Slate"); l.group(y2 + 52, [12, 8, 5], .9, "Slate"); l.group(y1 + 14, [8, 5], .9, "Slate"); l.stones.push({ x: a + l.from(50, 74), y: level + 3, angle: l.from(-.3, .3), w: 10, h: 7, of: "Slate" });
-    l.logs.push({ x: x2 + 56, y: 0, angle: 0, length: 40 }, { x: y3 + 36, y: 0, angle: 0, length: 30 }); l.flip = l.random() < .5;
+    const low = l.line([[150, 2.5], [70, 1.2]]), j = (n = 6) => l.from(-n, n), level = Math.round(l.from(364, 370)), crest = l.from(112, 122), tip = 296 + j(), a = 270, b = 384; l.rock = "Slate";
+    l.path([[0, 262], [50, 272], [110, 306], [170, level - 22], [a - 8, level - 5], [b + 8, level - 5], [470, level - 14], [560, level - 26], [639, level - 40]], low);
+    l.pool(a, b, level, l.from(15, 20), 3);
+    // The hill rears up and curls over the valley like a wave about to break. Water runs down its back and off the end.
+    l.draw([[-50, 330, 80], [-22, 226, 84], [34, crest + 58, 56], [104, crest + 24, 27], [172, crest + 10, 17], [232, crest + 22, 12], [276, crest + 52, 9], [tip, crest + 90, 7], [tip - 8, crest + 112, 6]]);
+    l.springs.push({ x: 206, y: Math.round(l.height(206)) - 2, side: 1, rate: 40 }); l.drains.push({ x: b - 4, sill: level });
+    // Two stacks of rock with narrow waists and broad tops, and a bridge between them.
+    const p = 446 + j(5), q = 548 + j(5), t = l.from(222, 236), u = l.from(134, 146);
+    l.draw([[p + 14, 420, 40], [p + 4, 344, 20], [p - 4, 296, 11], [p + 2, t + 28, 14], [p, t + 12, 19]]); l.draw([[p - 34, t + 4, 6], [p - 12, t + 6, 13], [p + 14, t + 5, 13], [p + 36, t + 1, 7]]);
+    l.draw([[q + 6, 420, 56], [q + 8, 330, 27], [q - 4, 250, 14], [q + 4, u + 46, 15], [q, u + 16, 22]]); l.draw([[q - 44, u + 2, 6], [q - 16, u + 7, 14], [q + 16, u + 6, 14], [q + 46, u - 2, 7]]);
+    l.draw([[p + 30, t + 4, 6], [p + 52, t - 14, 5], [p + 76, t - 12, 5], [q + 2, t + 14, 9]]);
+    l.draw([[680, 420, 80], [660, 300, 48], [650, 240, 34], [634, 214, 20], [606, 206, 8]]);
+    l.skin = (x, y) => { const k = y < 300 && x < tip + 20 ? smooth((198 - x) / 26) : 1; return l.water[x] && y > level ? [["Pebbles", 3]] : [["Black earth", 8 * k], ["Dirt", 17 * k]]; };
+    l.trees.push({ x: 22, kind: "Beech" }, { x: 62, kind: "Hornbeam" }, { x: l.from(116, 130), kind: "Larch" }, { x: 172, kind: "Beech" }, { x: p - 4, kind: "Japanese maple" }, { x: q - 14, kind: "Larch" }, { x: q + 20, kind: "Hornbeam" }, { x: 630, kind: "Beech" }, { x: 500, y: 300, kind: "Japanese maple" });
+    l.stones.push({ x: a + l.from(34, 48), y: level + 4, angle: j(.3), w: 11, h: 8, of: "Slate" }); l.stones.push({ x: b + 18, y: level - 9, angle: j(.2), w: 9, h: 7, of: "Slate" });
+    l.logs.push({ x: 90, y: 0, angle: 0, length: 34 }); l.flip = l.random() < .5;
 }
 
-/** Limestone: a bare pavement split by deep cracks, a cave with a spring in it, and pools stepping down behind dams of tufa. */
+/** Limestone: a high cave with a spring in it, pools stepping down behind dams of tufa, and across the valley a round pit with a lake at the bottom. */
 function gorge(l: Land) {
-    const low = l.line([[120, 2.2], [37, 1], [9, .5]]), j = () => Math.round(l.from(-4, 4)), high = l.from(80, 92), far = l.from(98, 112), first = Math.round(l.from(172, 180)), last = Math.round(l.from(364, 370)), wall = 492 + j();
-    l.path([[0, high], [146, high + 5], [152, high + 10], [160, first - 6], [wall - 12, last - 8], [wall - 6, last - 66], [wall, last - 70], [wall + 6, far + 58], [wall + 12, far + 54], [wall + 18, far + 6], [wall + 30, far], [639, far - 14]], 1, low);
+    const low = l.line([[170, 2.4], [80, 1]]), j = (n = 4) => Math.round(l.from(-n, n)), first = Math.round(l.from(206, 214)), last = Math.round(l.from(362, 368)), wall = 490 + j(), top = l.from(112, 122); l.rock = "Limestone";
+    l.path([[0, first - 10], [156, first - 9], [162, first - 10], [wall - 14, last - 8], [wall + 4, last - 14], [560, last - 24], [639, last - 34]], low, 3);
     // Each pool is longer and lower than the last.
     const at = [166, 210 + j(), 258 + j(), 312 + j(), 384 + j()], ends = [at[1] - 10, at[2] - 10, at[3] - 10, at[4] - 10, wall - 16], step = (last - first) / 4, pools = at.map((a, k) => ({ a, b: ends[k], y: Math.round(first + step * k + (k && k < 4 ? j() : 0)) }));
     for (const [k, p] of pools.entries()) { l.pool(p.a, p.b, p.y, 11 + k * 1.6, k < 4 ? 8 : 2); if (k < 4) for (let x = p.b + 9; x < pools[k + 1].a; x++) l.top[x] = pools[k + 1].y - 2; }
-    l.gaps.push({ x: wall + 60, w: 5 }); const flat = l.level(.35, 12), plot = (m: number, w: number) => (x: number) => smooth(1.6 - 1.6 * Math.abs(x - m) / w), plots = [plot(l.from(112, 124), 26), plot(l.from(34, 46), 20), plot(wall + 48, 26), plot(618, 24)], soil = (x: number) => (l.water[x] ? 0 : Math.max(...plots.map(p => p(x)))) * flat(x);
-    l.layer("Pebbles", x => l.water[x] ? 2 : 0); l.layer("Black earth", x => 6 * soil(x)); l.layer("Dirt", x => 13 * soil(x)); l.rock = "Limestone";
-    // Water has opened the joints of the pavement. A little earth has washed into them.
-    for (const [from, to] of [[8, 146], [wall + 78, 634]]) for (let x = from + l.from(4, 12); x < to; x += l.from(17, 29)) { if (soil(Math.round(x)) > .05 || Math.abs(x - wall - 92) < 20 || Math.abs(x - wall - 60) < 12) continue; const deep = l.from(20, 46), w = l.from(1.6, 3), lean = l.from(-.08, .08), y0 = l.height(x), wob = l.line([[23, 1.2], [9, .6]]), in_ = (X: number, y: number) => y < y0 + deep && Math.abs(X - x - (y - y0) * lean - wob(y)) < w * (1.15 - (y - y0) / deep * .5); l.shape(null, in_); l.shape("Black earth", (X, y) => y > y0 + deep * .62 && y < y0 + deep + 1 && Math.abs(X - x - (y - y0) * lean - wob(y)) < w * .85 + .5, [null]); }
-
-    // The cave, with stone hanging from its roof, and a lake under the terraces.
-    const drip = l.line([[14, 4], [7.3, 5], [3.1, 2]]), roof = (x: number) => first - 40 + 26 * Math.max(0, (52 - x) / 30) ** 2 + Math.max(0, drip(x) - 2) * 1.6 - 8 * smooth((x - 130) / 30); l.hollow(26, 168, roof, x => first + 5 - 9 * smooth((x - 150) / 8), 1);
-    const drip2 = l.line([[17, 4], [8.1, 5], [3.7, 2]]); l.hollow(48, pools[4].a - 10, x => Math.max(last - 34 + 34 * Math.max(0, (92 - x) / 44) ** 2 + Math.max(0, drip2(x) - 2) * 1.5, l.height(x) + 21), x => last + 22 - 12 * smooth((x - pools[4].a + 40) / 34));
-    // Between them a stream has cut its own way.
-    const mid = Math.round((first + last) / 2) - 2; l.tunnel([[17, mid - 4, 9], [50, mid, 17], [112, mid + 1, 24], [160, mid + 9, 15], [186, mid + 12, 10]], "Pebbles", 2); l.springs.push({ x: 14, y: mid - 2, side: 1, rate: 14 }); l.drains.push({ x: 150, sill: last }, { x: 176, sill: mid + 13 });
-    // The far wall: caves one over the other, a shaft of light into the highest, and shelves with a little earth.
-    const shaft = wall + 26, h = [far + 52, far + 122, last - 62], up = l.from(-4, 4); l.tunnel([[wall + 42, h[0] + 24, 8], [566, h[0] + 16 + up, 18], [614, h[0] + 24, 10]], "Black earth"); l.tunnel([[wall, h[1] + 30, 11], [548, h[1] + 34, 18], [590, h[1] + 28, 13], [612, h[1] + 32, 9]], "Black earth"); l.tunnel([[wall - 8, last - 14, 13], [544, last - 20, 20], [592, last - 14, 16], [616, last - 18, 10]], "Pebbles", 4);
-    l.tunnel([[shaft + 34, far - 6, 5], [shaft + 40, h[0] - 14, 4.5], [shaft + 36, h[0] + 12, 7]]);
-    l.ledge(wall + 9, h[0] + 58, 26, -1); l.ledge(wall, h[2] + 4, 22, -1);
+    // One great arch leaps from the cliff over all the pools, thinner and thinner, and comes down on the other side.
+    l.draw([[-40, first + 10, 90], [-10, 190, 70], [40, top + 44, 40], [100, top + 20, 22], [180, top - 8, 13], [272, top - 20, 9], [364, top - 8, 8], [444, top + 34, 10], [504, top + 104, 14], [540, top + 180, 22], [556, 340, 36], [560, 420, 50]]);
+    l.draw([[690, 420, 80], [668, 300, 44], [650, 236, 30], [634, 204, 20], [606, 192, 9]]);
+    // The spring's cave, and a deep one that curls up under the terraces with a lake in it.
+    l.sweep([[176, first - 36, 42], [122, first - 30, 35], [80, first - 20, 27], [48, first - 9, 16], [34, first - 3, 8]], 104);
+    l.sweep([[pools[4].a + 2, last - 2, 13], [330, last + 2, 12], [268, last - 7, 23], [206, last - 28, 39], [142, last - 48, 47], [84, last - 60, 36], [48, last - 86, 20], [44, last - 106, 9]]);
     l.dams(pools.slice(0, 4), k => pools[k + 1].y, "Limestone");
-    l.springs.push({ x: 40, y: first - 3, side: 1, rate: 46 }); l.drains.push({ x: wall - 20, sill: last }); l.lakes.push({ a: 27, b: 159, y: first - 1, deep: 20 }, { a: 48, b: pools[4].a - 8, y: last, deep: 32 });
-    for (const [x, y, long, lean] of [[18, high + 70, 60, .2], [136, first + 22, 40, -.3], [30, first + 34, 40, .1], [wall + 90, far + 24, 40, .1], [wall + 128, far + 100, 40, -.2], [wall + 40, far + 176, 50, .2], [wall + 116, far + 186, 50, -.1], [24, last - 74, 44, .2], [86, last - 74, 30, -.1]]) l.crack(x, y, long, lean, 2.4);
-    l.trees.push({ x: l.from(114, 124), kind: "Chinese elm" }, { x: l.from(34, 46), kind: "Juniper" }, { x: wall + 46, kind: "Japanese black pine" }, { x: 618, kind: "Hornbeam" }, { x: wall - 12, y: far + 78, kind: "Juniper" });
-    l.group(wall + 92, [8, 5], .9, "Limestone"); l.stones.push({ x: l.from(420, 440), y: last + 3, angle: l.from(-.3, .3), w: 12, h: 8, of: "Limestone" }); l.flip = l.random() < .5;
+    l.springs.push({ x: 44, y: first - 6, side: 1, rate: 46 }); l.drains.push({ x: wall - 20, sill: last }); l.lakes.push({ a: 24, b: 164, y: first - 1, deep: 24 }, { a: 28, b: pools[4].a + 8, y: last, deep: 34 });
+    l.skin = (x, y) => l.water[x] && y > l.water[x] - 4 ? [["Pebbles", 2]] : x > 150 && x < wall && y > first - 30 ? [] : [["Black earth", 6], ["Dirt", 15]];
+    l.trees.push({ x: l.from(18, 30), kind: "Japanese black pine" }, { x: l.from(76, 90), kind: "Chinese elm" }, { x: l.from(158, 172), kind: "Juniper" }, { x: l.from(270, 290), kind: "Chinese elm" }, { x: 626, kind: "Hornbeam" }, { x: 604, y: 300, kind: "Japanese maple" });
+    l.group(54, [9, 6], .9, "Limestone"); l.stones.push({ x: l.from(420, 440), y: last + 3, angle: l.from(-.3, .3), w: 12, h: 8, of: "Limestone" }); l.flip = l.random() < .5;
 }
 
 /** Dry red walls in ledges, and at the bottom a green hollow where water comes out above a seam of clay. */
 function canyon(l: Land) {
-    const low = l.line([[110, 2], [33, 1.2], [9, .6]]), j = () => l.from(-6, 6), high = l.from(84, 94), other = l.from(78, 88), level = Math.round(l.from(366, 372)), a = Math.round(294 + j()), b = Math.round(372 + j()), wall = Math.round(402 + j()), slot = Math.round(l.from(56, 66)), fin = 472 + j() * .5, gully = [other + 116, 548 + j() * .5, 582];
-    l.path([[0, high], [112 + j(), high + 4], [120, 152], [128, 156], [168 + j(), 162], [176, 226], [182, 230], [212 + j(), 234], [220, 312], [228, 326], [a - 8, level - 12], [b + 8, level - 8], [wall, level - 18], [wall + 6, 256], [wall + 12, 250], [wall + 32, 246], [wall + 38, 182], [fin - 6, 178], [fin, other + 8], [fin + 5, other], [gully[1] - 6, other + 3], [gully[1], gully[0] - 6], [gully[1] + 6, gully[0]], [gully[2] - 6, gully[0] - 3], [gully[2], other + 2], [gully[2] + 6, other - 4], [639, other - 8]], 1, low);
-    l.gaps.push({ x: slot, w: 7 }); l.pool(a, b, level, l.from(11, 15), 3); const flat = l.level(.5, 10), floor = (x: number) => x > 224 && x < wall ? 1 : 0, rim = (x: number) => x < 112 || x > gully[2] ? 1 : 0;
-    l.layer("Black earth", x => floor(x) ? 4 * smooth((x - b - 2) / 8) : 0); l.layer("Sand", x => floor(x) ? 13 + low(x) - (l.water[x] ? 8 : 0) : (rim(x) ? 5 : 3) * flat(x)); l.layer("Dirt", x => floor(x) ? 7 : (rim(x) ? 14 : 6) * flat(x) ** 1.5); l.rock = "Sandstone";
-    // The hollow. Rain sinks through the sandstone until it meets clay, and comes out along the top of it.
-    const seam = Math.round(l.from(284, 290)), back = wall + l.from(58, 66), roof = (x: number) => seam + 6 * ((x - wall) / 60) ** 2 - 1; l.hollow(wall - 6, back, roof, x => level - 11 - 5 * smooth((x - wall) / 40), -1);
-    l.shape("Black earth", (x, y) => x > wall - 4 && x < back && y > level - 13 - 5 * smooth((x - wall) / 40) && y < level - 4 - 13 * smooth((x - back + 30) / 30) + low(x * 3), ["Sandstone"]);
-    const bed = l.line([[140, 3], [50, 1.2]]); for (const [y, w] of [[seam - 3, 3], [l.from(196, 206), 2]] as const) l.shape("Clay", (x, Y) => Math.abs(Y - y - bed(x) * .5 - (x < 200 ? 4 : 0)) < w && (x < 190 || x > wall + 14), ["Sandstone"]);
-    for (let k = 0; k < 4; k++) { const x = Math.round(wall + 9 + k * 13 + l.from(-3, 3)), y = Math.round(roof(x)) + 2; l.shape(null, (X, Y) => Math.abs(X - x) < 2 && Y > y - 7 && Y < y + 6); l.springs.push({ x, y: y - 1, side: 0, rate: 12 }); }
-    l.drains.push({ x: b - 6, sill: level });
-    // A slot, worn by floods: narrow and winding, with light only at its top, and a room at its foot. Another cave comes to meet it from the valley.
-    l.tunnel([[slot, high - 12, 7], [slot + 7, 140, 5.5], [slot - 5, 196, 7.5], [slot + 6, 250, 5.5], [slot, 300, 11], [slot + 4, 344, 26]]); l.tunnel([[126, 350, 9], [152, 350, 17], [196, 344, 21], [236, 344, 13]], "Sand", 4); l.tunnel([[slot - 2, 338, 15], [22, 332, 10]], "Sand", 4);
-    // An arch, where a softer bed has gone from the wall of rock between the valley and a gully.
-    const ay = other + l.from(44, 50); const ax = (fin + gully[1]) / 2, rough = l.line([[19, 1.6], [7, .8]]); l.shape(null, (x, y) => ((x - ax) / 23) ** 2 + ((y - ay + rough(x)) / 18) ** 2 < 1 && y < ay + 11); l.arches.push({ x: ax, y: ay, w: 28, h: 23 });
-    // Further in there's a room that a chimney lets light down to from the gully.
-    const lit = (gully[1] + gully[2]) / 2 + 3; l.gaps.push({ x: lit, w: 5 }); l.tunnel([[back + 18, 322, 10], [522, 320, 15], [lit, 318, 26], [614, 326, 12]], "Sand", 5); l.tunnel([[lit, gully[0] - 8, 4.5], [lit - 5, 240, 4.5], [lit, 306, 6]]);
-    // Shelves, an alcove with a floor of sand, and cracks behind them.
-    l.ledge(224, l.from(284, 290), 22, 1, 6); l.ledge(wall + 3, 270 + j() * .5, 18, -1, 6); l.ledge(170, 196, 15, 1, 6); l.tunnel([[122, 146, 11], [100, 146, 12]], "Sand", 3); l.tunnel([[216, 262, 11], [184, 262, 13], [150, 268, 8]], "Sand", 3); l.tunnel([[626, 206, 8], [606, 210, 12]], "Sand", 4);
-
-    // Gravel from an older river, high in the wall.
-    l.shape("Pebbles", (x, y) => Math.abs(y - 214 - bed(x + 200)) < 4 * smooth((50 - Math.abs(x - 112)) / 24), ["Sandstone"]);
-    for (const [x, y, long, lean] of [[22, high + 18, 110, .1], [92, high + 18, 60, .25], [146, 176, 70, -.15], [200, 250, 60, .1], [wall + 24, 262, 0, 0], [fin - 20, 194, 80, .1], [602, other + 14, 70, .1], [622, 236, 60, -.1], [28, 230, 60, .15], [110, 270, 50, -.2]]) if (long) l.crack(x, y, long, lean, 2.3);
-    l.trees.push({ x: l.from(86, 98), kind: "Juniper" }, { x: l.from(20, 34), kind: "Japanese black pine" }, { x: fin - 18, kind: "Juniper" }, { x: 598, kind: "Juniper" }, { x: 622, kind: "Japanese black pine" }, { x: a - l.from(18, 26), kind: "Chinese elm" }, { x: b + 16, kind: "Alder" }, { x: 146, kind: "Juniper" }, { x: gully[1] + 10, kind: "Chinese elm" });
-    l.group(l.from(238, 250), [13, 8, 5], .9, "Sandstone"); l.group(200, [7, 4], .9, "Sandstone"); l.group(wall + 24, [8, 5], .9, "Sandstone"); l.flip = l.random() < .5;
+    const low = l.line([[160, 2.6], [80, 1.2]]), j = (n = 6) => l.from(-n, n), high = l.from(106, 116), level = Math.round(l.from(364, 370)), a = Math.round(270 + j()), b = Math.round(352 + j()); l.rock = "Sandstone";
+    l.path([[0, high + 8], [52, high], [104, high + 10], [128, high + 26], [150, 210], [186, 276], [214, 322], [a - 8, level - 9], [b + 8, level - 8], [430, level - 20], [540, level - 34], [600, level - 52], [639, level - 74]], low, 4);
+    l.pool(a, b, level, l.from(13, 17), 3); const wave = l.line([[260, 6], [130, 3]]); for (const [y, w] of [[214, 2.4], [306, 3]]) l.shape("Clay", (x, Y) => Math.abs(Y - y - wave(x + y)) < w + wave(x) * .2, ["Sandstone"]);
+    // The rim leans out over a great scoop that floods and wind have worn, which curls away into the cliff. Water drips from its roof, along the clay.
+    l.draw([[60, high + 60, 44], [118, high + 41, 22], [168, high + 44, 14], [206, high + 62, 9], [226, high + 80, 6]]);
+    const alcove = l.sweep([[246, 230, 60], [164, 231, 65], [112, 266, 43], [70, 280, 28], [38, 260, 17], [32, 230, 10], [46, 208, 6]], 150);
+    for (let k = 0; k < 4; k++) { const x = Math.round(128 + k * 17 + j(3)); l.springs.push({ x, y: Math.round(alcove.roof[x]) + 2, side: 0, rate: 12 }); } l.drains.push({ x: b - 6, sill: level });
+    // A balanced rock on a thin neck.
+    const p = 408 + j(5), t = l.from(238, 250); l.draw([[p + 8, 420, 44], [p + 2, 346, 19], [p - 4, 300, 9], [p, t + 28, 7]]); l.draw([[p - 26, t + 10, 8], [p - 8, t + 8, 17], [p + 14, t + 6, 16], [p + 32, t + 2, 8]]);
+    // A tall, slender arch, a little crooked.
+    const m = 536 + j(5), c = l.from(118, 128); l.draw([[m - 74, 420, 38], [m - 62, 330, 19], [m - 66, 250, 11], [m - 56, 180, 10], [m - 20, c + 14, 12], [m + 24, c + 10, 14], [m + 58, c + 52, 11], [m + 62, 240, 13], [m + 54, 310, 21], [m + 60, 420, 48]]); l.draw([[m - 34, c + 14, 8], [m, c + 6, 14], [m + 36, c + 14, 11]]);
+    const bare = (x: number) => l.trees.some(t => Math.abs(t.x - x) < 16) ? 0 : 1; // sand has blown clear of the spots where trees caught
+    l.skin = (x, y) => l.water[x] ? [["Sand", 5], ["Dirt", 5]] : y > 330 && x < b + 30 ? [["Black earth", 6], ["Dirt", 12]] : y > 280 ? [["Sand", 7 * bare(x)], ["Dirt", 18 - 7 * bare(x)]] : [["Sand", 2 * bare(x)], ["Dirt", 20 - 2 * bare(x)]];
+    l.trees.push({ x: l.from(18, 34), kind: "Japanese black pine" }, { x: l.from(76, 90), kind: "Juniper" }, { x: l.from(146, 162), kind: "Chinese elm" }, { x: p, kind: "Juniper" }, { x: m, kind: "Japanese black pine" }, { x: 624, kind: "Juniper" }, { x: b + 18, kind: "Alder" }, { x: m - 6, y: 290, kind: "Chinese elm" });
+    l.group(50, [9, 6], .9, "Sandstone"); l.stones.push({ x: a + 30, y: level + 2, angle: j(.4), w: 11, h: 8, of: "Sandstone" }); l.flip = l.random() < .5;
 }
 
 /** Dark columns of basalt, and warm water running down over terraces to a shore of black sand. */
 function springs(l: Land) {
-    const low = l.line([[150, 2.4], [41, 1.1], [13, .5]]), j = () => Math.round(l.from(-4, 4)), high = l.from(96, 108), first = Math.round(l.from(198, 206)), level = Math.round(l.from(366, 372)), edge = 124 + j();
-    l.path([[0, high - 4], [edge - 6, high + 4], [edge, high + 24], [edge + 4, first - 8], [400, 330], [420, level - 12], [446, level - 5], [450, level], [639, level + 2]], 1, low);
-    const at = [edge + 10, edge + 62 + j(), edge + 124 + j(), edge + 196 + j()], ends = [at[1] - 10, at[2] - 10, at[3] - 10, 392], pools = at.map((a, k) => ({ a, b: ends[k], y: Math.round(first + k * l.from(33, 37)) }));
+    const low = l.line([[190, 2.6], [80, 1.1]]), j = (n = 4) => Math.round(l.from(-n, n)), first = Math.round(l.from(216, 224)), level = Math.round(l.from(364, 370)), edge = 128 + j(), top = l.from(112, 122); l.rock = "Basalt";
+    l.path([[0, first - 10], [edge - 4, first - 9], [edge + 4, first - 8], [400, 330], [420, level - 12], [446, level - 5], [450, level], [639, level + 2]], low, 3);
+    const at = [edge + 10, edge + 62 + j(), edge + 124 + j(), edge + 196 + j()], ends = [at[1] - 10, at[2] - 10, at[3] - 10, 392], pools = at.map((a, k) => ({ a, b: ends[k], y: Math.round(first + k * l.from(28, 31)) }));
     for (const [k, p] of pools.entries()) { l.pool(p.a, p.b, p.y, 9 + k, 8); if (k < 3) for (let x = p.b + 9; x < pools[k + 1].a; x++) l.top[x] = pools[k + 1].y - 2; }
     for (let x = pools[3].b + 9; x < 424; x++) l.top[x] = pools[3].y + 8 + (level - 16 - pools[3].y) * smooth((x - pools[3].b - 9) / 18);
-    // The shore: a shallow lake, an island, and rising ground.
-    for (let x = 424; x < WIDTH; x++) { const far = smooth((x - 566) / 36), isle = smooth(1.4 - Math.abs(x - 512) / 22); l.top[x] = level - 12 + 12 * smooth((x - 424) / 30) + 13 * smooth((x - 440) / 24) * (1 - isle) * (1 - far) - 9 * isle - 96 * far + low(x); if (l.top[x] > level + 1 && x > 436) l.water[x] = level; }
-    const sand = (x: number) => x > 416 ? smooth((592 - x) / 14) : 0, bed = l.line([[90, 3], [35, 1.5]]);
-    l.layer("Black earth", x => x < edge - 2 ? 7 * smooth((edge - x) / 14) : x > 590 ? 6 * smooth((x - 596) / 12) : 0); l.layer("Dirt", x => x < edge - 2 ? 14 * smooth((edge - x) / 20) + low(x) : 14 * smooth((x - 598) / 14)); l.layer("Black sand", x => sand(x) * (18 + bed(x))); l.layer("Pebbles", x => sand(x) * (5 + bed(x + 70) * .6)); l.rock = "Basalt";
-    l.shape("Tufa", (x, y) => pools.some(p => x > p.a - 3 && x <= p.b && y < l.height(x) + 3 + bed(x) * .4), ["Basalt"]); l.dams(pools, k => pools[k + 1]?.y ?? pools[3].y + 14, "Basalt");
-    // A tube that lava once ran through, open at the shore, with its own warm stream.
-    l.tunnel([[18, level - 48, 9], [60, level - 42, 19], [140, level - 34, 15], [232, level - 28, 19], [330, level - 22, 14], [432, level - 12, 14]], "Black sand", 3); l.springs.push({ x: 16, y: level - 47, side: 1, rate: 15, warm: 40 });
-    // A vent: warm water stands in a room under the cliff's top, and its steam goes up a shaft.
-    const vent = Math.round(l.from(58, 64)); l.gaps.push({ x: vent, w: 4 }); l.tunnel([[vent, high - 6, 3.6], [vent + 3, high + 18, 3], [vent, high + 36, 8]]); l.hollow(vent - 32, vent + 26, () => high + 31, () => high + 49); l.lakes.push({ a: vent - 32, b: vent + 26, y: Math.round(high) + 43, deep: 12 }); l.springs.push({ x: vent - 27, y: Math.round(high) + 41, side: 1, rate: 6, warm: 45 }); l.drains.push({ x: vent + 14, sill: Math.round(high) + 43 });
-    l.tunnel([[574, level - 32, 12], [602, level - 30, 16], [620, level - 32, 9]], "Black sand", 3); l.tunnel([[24, 268, 8], [60, 268, 15], [108, 276, 10]], "Black sand", 3);
-    l.ledge(586, level - 58, 17, -1, 6);
-
-    // The chamber it comes from, under the cliff.
-    const drip = l.line([[15, 3], [6.7, 4]]), roof = (x: number) => first - 34 + 24 * Math.max(0, (60 - x) / 34) ** 2 + Math.max(0, drip(x) - 2) - 4 * smooth((x - edge + 20) / 20); l.hollow(28, edge + 13, roof, x => first + 9 - 13 * smooth((x - edge + 6) / 7), 1); l.lakes.push({ a: 28, b: edge + 10, y: first - 1, deep: 24 });
-    l.springs.push({ x: 44, y: first - 3, side: 1, rate: 46, warm: 44 }); l.warm = { a: 0, b: 398, heat: 40 }; l.drains.push({ x: 480, sill: level });
-    for (const [x, y, long, lean] of [[14, high + 22, 60, .1], [96, high + 20, 24, -.1], [140, first + 30, 70, -.1], [204, first + 58, 60, .15], [268, first + 92, 40, -.1], [340, first + 124, 30, .1], [622, level - 78, 40, 0], [98, 296, 30, .3]]) l.crack(x, y, long, lean, 2.2);
-    l.trees.push({ x: l.from(30, 44), kind: "Japanese black pine" }, { x: l.from(84, 98), kind: "Japanese maple" }, { x: 512, kind: "Japanese black pine" }, { x: 628, kind: "Cherry blossom" }, { x: 608, kind: "Juniper" });
-    l.group(438, [9, 6, 4], .9, "Basalt"); l.group(500, [6, 4], .9, "Basalt"); l.stones.push({ x: 548, y: level + 1, angle: .1, w: 10, h: 8, of: "Basalt" }); l.flip = l.random() < .5;
+    // The shore: a shallow lake of black sand.
+    for (let x = 424; x < WIDTH; x++) { const far = smooth((x - 548) / 80); l.top[x] = level - 12 + 12 * smooth((x - 424) / 30) + 13 * smooth((x - 440) / 24) * (1 - far) - 40 * far + low(x); if (l.top[x] > level + 1 && x > 436) l.water[x] = level; }
+    const bed = l.line([[110, 3], [60, 1.5]]); l.layer("Black sand", x => (x > 416 ? 1 : 0) * smooth((580 - x) / 24) * (17 + bed(x))); l.layer("Pebbles", x => (x > 416 ? 1 : 0) * smooth((580 - x) / 24) * (5 + bed(x + 70) * .6));
+    l.shape("Tufa", (x, y) => pools.some(p => x > p.a - 3 && x <= p.b && y < l.top[x] + 3 + bed(x) * .4), ["Basalt"]);
+    // A horn of basalt bends over the first pool. On the shore a crooked stack stands in the water, and another horn leans out from the far side to meet it.
+    l.draw([[-50, 330, 80], [-20, 214, 76], [26, top + 48, 46], [84, top + 16, 25], [144, top + 8, 14], [194, top + 28, 9], [220, top + 60, 6]]);
+    const q = 494 + j(), t = l.from(236, 250); l.draw([[q + 6, 420, 32], [q - 2, 350, 14], [q + 8, 304, 9], [q, t + 26, 11], [q - 2, t + 12, 16]]); l.draw([[q - 28, t + 6, 6], [q - 8, t + 6, 12], [q + 14, t + 3, 12], [q + 32, t - 2, 6]]);
+    l.draw([[700, 420, 90], [672, 300, 62], [636, 214, 40], [596, 168, 22], [558, 156, 12], [530, 168, 7], [518, 186, 5]]);
+    // The chamber the water comes from, and a tube that lava once ran through: it curls up inside the hill, and a warm stream runs out of it to the shore.
+    l.sweep([[edge + 24, first - 34, 40], [edge - 16, first - 28, 33], [74, first - 18, 25], [46, first - 9, 16], [32, first - 3, 8]], 92); l.lakes.push({ a: 24, b: edge + 10, y: first - 1, deep: 24 });
+    const tube = l.sweep([[446, level - 22, 13], [350, level - 23, 10], [256, level - 35, 16], [174, level - 55, 28], [108, level - 66, 34], [60, level - 82, 23], [44, level - 104, 13], [56, level - 122, 7]]);
+    l.dams(pools, k => pools[k + 1]?.y ?? pools[3].y + 14, "Basalt");
+    l.springs.push({ x: 42, y: first - 5, side: 1, rate: 46, warm: 44 }, { x: 74, y: Math.round(tube.floor[74]) - 6, side: 1, rate: 15, warm: 40 }); l.warm = { a: 0, b: 398, heat: 40 }; l.drains.push({ x: 462, sill: level });
+    l.skin = (x, y) => y > first - 30 && x < 440 ? y > pools[3].y + 10 ? [["Black sand", 4]] : [] : [["Black earth", 7], ["Dirt", 17]];
+    l.trees.push({ x: l.from(16, 28), kind: "Japanese black pine" }, { x: l.from(74, 88), kind: "Japanese maple" }, { x: l.from(138, 150), kind: "Juniper" }, { x: q, kind: "Japanese black pine" }, { x: 590, kind: "Cherry blossom" }, { x: 626, kind: "Hornbeam" });
+    l.group(438, [9, 6, 4], .9, "Basalt"); l.stones.push({ x: 540, y: level + 1, angle: .1, w: 10, h: 8, of: "Basalt" }); l.flip = l.random() < .5;
 }
 
 /** Sand and stones, with a mound at one side. */
@@ -332,13 +308,31 @@ function paintLayers(l: Land, map: Uint8Array) {
     const clear = (x: number, deep: number) => !l.water[x] && l.trees.some(t => t.y === undefined && ((t.x - x) / 17) ** 2 + (deep / (10 + 1.5 * Math.sin(x * .8))) ** 2 < 1);
     for (let x = 0; x < WIDTH; x++) {
         let y = 0; const top = Math.max(1, Math.round(l.top[x])); for (; y < top; y++) map[y * WIDTH + x] = 0;
-        const edge = l.gaps.reduce((t, g) => Math.min(t, smooth((Math.abs(x - g.x) - g.w - 3) / 12)), 1);
-        l.layers.forEach((k, i) => { for (let n = Math.round(k.deep[x] * edge); n > 0 && y < HEIGHT - 2; n--) map[y++ * WIDTH + x] = sands.includes(names[i]) && clear(x, y - top) ? soil : names[i]; });
+        l.layers.forEach((k, i) => { for (let n = Math.round(k.deep[x]); n > 0 && y < HEIGHT - 2; n--) map[y++ * WIDTH + x] = sands.includes(names[i]) && clear(x, y - top) ? soil : names[i]; });
         for (; y < HEIGHT; y++) map[y * WIDTH + x] = rock;
     }
     for (const s of l.shapes) { const to = id(s.material), only = s.only?.map(id), [x0, y0, x1, y1] = s.box ?? [0, 0, WIDTH, HEIGHT]; for (let y = Math.max(0, Math.floor(y0)); y < Math.min(HEIGHT, y1); y++) for (let x = Math.max(0, Math.floor(x0)); x < Math.min(WIDTH, x1); x++) { const c = y * WIDTH + x; if ((only ? only.includes(map[c]) : map[c] !== 0) && s.in(x, y)) map[c] = to; } }
+    // Where a hollow meets a face the edge is worn round. Pools keep their rims.
+    const solid = new Float32Array(WIDTH * HEIGHT), tmp = new Float32Array(WIDTH * HEIGHT), R = 2; for (let c = 0; c < solid.length; c++) solid[c] = map[c] ? 1 : 0;
+    for (let k = 0; k < 2; k++) { for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { let t = 0; for (let e = -R; e <= R; e++) t += solid[y * WIDTH + Math.max(0, Math.min(WIDTH - 1, x + e))]; tmp[y * WIDTH + x] = t / (2 * R + 1); } for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { let t = 0; for (let e = -R; e <= R; e++) t += tmp[Math.max(0, Math.min(HEIGHT - 1, y + e)) * WIDTH + x]; solid[y * WIDTH + x] = t / (2 * R + 1); } }
+    const rims = new Uint8Array(WIDTH * HEIGHT); for (let x = 0; x < WIDTH; x++) if (l.water[x]) for (let X = Math.max(0, x - 16); X <= Math.min(WIDTH - 1, x + 16); X++) for (let y = Math.max(0, l.water[x] - 8 | 0); y < Math.min(HEIGHT, l.water[x] + 26); y++) rims[y * WIDTH + X] = 1;
+    for (let y = HEIGHT - 1; y >= 0; y--) for (let x = 0; x < WIDTH; x++) { const c = y * WIDTH + x; if (rims[c]) continue; if (map[c] && solid[c] < .5) map[c] = 0; else if (!map[c] && solid[c] > .5) map[c] = map[c + WIDTH] || rock; }
+    for (let c = 0; c < map.length; c++) l.sky[c] = !map[c] && !l.dark[c] ? 1 : 0;
+    // Slivers that were worn off the walls of caves aren't windows.
+    const seen = new Uint8Array(map.length); for (let c = 0; c < map.length; c++) if (l.sky[c] && !seen[c]) { const all = [c]; seen[c] = 1; for (let k = 0; k < all.length; k++) for (const n of [all[k] - WIDTH, all[k] + WIDTH, all[k] % WIDTH ? all[k] - 1 : -1, all[k] % WIDTH < WIDTH - 1 ? all[k] + 1 : -1]) if (l.sky[n] && !seen[n]) { seen[n] = 1; all.push(n); } if (all.length < 300) for (const n of all) l.sky[n] = 0; }
     for (const k of l.lakes) for (let x = Math.round(k.a); x <= k.b; x++) for (let y = k.y; y < k.y + k.deep; y++) if (!map[y * WIDTH + x]) map[y * WIDTH + x] = water;
     for (let x = 0; x < WIDTH; x++) if (l.water[x]) for (let y = l.water[x] | 0; y < HEIGHT && !map[y * WIDTH + x]; y++) map[y * WIDTH + x] = water;
+    if (l.skin) {
+        // Every level stretch of rock with air over it gathers earth, in the shape of a lens.
+        const tops = new Int16Array(WIDTH * HEIGHT), free = (x: number, y: number) => x >= 0 && x < WIDTH && y > 0 && y < HEIGHT - 8 && map[y * WIDTH + x] === rock && !map[(y - 1) * WIDTH + x], next = (x: number, y: number, by: number) => { for (const e of [0, -1, 1, -2, 2]) if (free(x + by, y + e)) return y + e; return -1; };
+        for (let y = 1; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { if (!free(x, y)) continue; let far = 26; for (const by of [-1, 1]) { let Y = y, e = 0; while (e < far) { if (x + by * (e + 1) < 0 || x + by * (e + 1) >= WIDTH) { e = 99; break; } const to = next(x + by * e, Y, by); if (to < 0 || Math.abs(to - y) > (e + 7) * .6) break; Y = to; e++; } far = Math.min(far, e); } tops[y * WIDTH + x] = far; }
+        for (let y = HEIGHT - 1; y > 0; y--) for (let x = 0; x < WIDTH; x++) {
+            if (tops[y * WIDTH + x] < 3) continue; let sum = tops[y * WIDTH + x], n = 1; for (const by of [-1, 1]) for (let e = 0, Y = y; e < 5; e++) { if (x + by * (e + 1) < 0 || x + by * (e + 1) >= WIDTH) { sum += tops[y * WIDTH + x]; n++; continue; } let to = -1; for (const d of [0, -1, 1, -2, 2]) if (tops[(Y + d) * WIDTH + x + by * (e + 1)]) { to = Y + d; break; } n++; if (to < 0) { n += 4 - e; break; } sum += tops[to * WIDTH + x + by * (e + 1)]; Y = to; }
+            const far = sum / n; let under = 0; while (under < 60 && y + under < HEIGHT - 1 && map[(y + under) * WIDTH + x]) under++; let left = under - 5, Y = y; const u = Math.min(1, far / 26), k = Math.sin(u * 1.571);
+            for (const [m, deep] of l.skin(x, y)) for (let n = Math.round(deep * k); n > 0 && left > 0 && Y < HEIGHT - 2; n--, left--) map[Y++ * WIDTH + x] = id(m);
+        }
+    }
+    for (let x = 0; x < WIDTH; x++) { let y = 0; while (y < HEIGHT - 1 && (!map[y * WIDTH + x] || map[y * WIDTH + x] === water)) y++; l.lie(x, y); }
 }
 /** Soil over bedrock, with sand and gravel on it. */
 function paintPlain(l: Land, map: Uint8Array) {
@@ -356,20 +350,20 @@ function paintPlain(l: Land, map: Uint8Array) {
 }
 /** Turns a world round, so that it faces the other way. */
 function turn(l: Land, map: Uint8Array) {
-    for (let y = 0; y < HEIGHT; y++) map.subarray(y * WIDTH, (y + 1) * WIDTH).reverse();
+    for (let y = 0; y < HEIGHT; y++) for (const m of [map, l.sky]) m.subarray(y * WIDTH, (y + 1) * WIDTH).reverse();
     for (const a of [l.top, l.soil, l.sand, l.gravel, l.water]) a.reverse();
     for (const o of [...l.stones, ...l.logs]) { o.x = WIDTH - o.x; o.angle = -o.angle; }
     for (const o of l.trees) o.x = WIDTH - 1 - o.x;
     for (const o of l.springs) { o.x = WIDTH - 1 - o.x; o.side = -o.side; }
     if (l.warm) l.warm = { a: WIDTH - l.warm.b, b: WIDTH - l.warm.a, heat: l.warm.heat };
-    for (const o of [...l.drains, ...l.arches]) o.x = WIDTH - 1 - o.x;
+    for (const o of l.drains) o.x = WIDTH - 1 - o.x;
 }
 
 /** Lays out a world and paints it into the core's map, one material to a pixel. */
 export function paintWorld(name: string, seed: number, map: Uint8Array) {
     const l = new Land(randoms(seed)), Water = byName("Water").id; for (let k = 0; k < 8; k++) l.random();
     (worlds[name] ?? worlds.meadow).lay(l);
-    if (l.layers.length) { paintLayers(l, map); if (l.flip) turn(l, map); } else paintPlain(l, map);
+    if (l.rock !== "Bedrock") { paintLayers(l, map); if (l.flip) turn(l, map); } else paintPlain(l, map);
     // Stones lie in the ground: it makes room for them.
     for (const { x, y, angle, w, h } of l.stones) {
         const c = Math.cos(angle), s = Math.sin(angle), r = Math.ceil(Math.hypot(w, h)) + 1;
