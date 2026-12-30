@@ -954,13 +954,15 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Tipping bamboo and a small water wheel
 - [ ] Tide (with the rock pools)
 - [x] The five good enough for now (textures and lighting are reworked in step 7)
-- [x] The land redrawn with a brush: long curves, thick and then thin, tall beside low. No cracks, no small caves, no spikes, no jutting ledges (you didn't like them)
-  - [x] Ravine: a hill that curls over like a breaking wave with water running off its tip, and tall stacks with broad tops and a bridge
-  - [x] Gorge: one great thin arch over all the pools, and a deep curled cave with a lake
-  - [x] Canyon: a tall crooked arch, a balanced rock, and a wind-worn scoop with a pool that spills into the valley
-  - [x] Hot springs: two horns that lean towards each other, a crooked stack in the lake, and a curled lava tube
-  - [x] Meadow: one long sweep from hill to pond, and a ring of slate on the far bank
-  - [x] Less plain rock: 7 to 12% of each garden is rock more than 20 px from anything else (it was 17 to 37%)
+- [x] The land redrawn like a painting: layered strokes, one before the other, with the rock's grain following each. No cracks, small caves, spikes or ledges that hang without support (you didn't like them)
+  - [x] Cliffs are straight and jagged, in steps that stand on the ground. Where bands of tone meet is also where the rock breaks
+  - [x] Ravine: slabs of slate step down both sides, with water falling from step to step
+  - [x] Gorge: the great arch over the pools, a smaller one beside it, and a closed cave with a lake under the terraces
+  - [x] Canyon: red steps on one side and a leaning arch with fallen blocks under it on the other. Water comes out of the face along a bed of clay
+  - [x] Hot springs: basalt columns broken off at every height, a solid cliff over the first pool, and a closed lava tube with warm water
+  - [x] Meadow: one long sweep from hill to pond, and slabs of slate leaning on the far bank
+  - [x] Shade plants grow under arches, by the light of the sky behind them. How much light that is, is judged
+  - [x] Less plain rock: 7 to 30% of each garden is rock more than 20 px from anything else. Solid cliffs have more of it than thin ledges did (ravine 30%, canyon 20%)
 - [ ] Things to find in the rock: crystal hollows, ore veins, fossils, buried river beds
 - [ ] Suction in the water, then the pulsing spring
 - [ ] The rest of the biomes

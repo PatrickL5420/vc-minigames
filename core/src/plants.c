@@ -145,10 +145,10 @@ static void ways(void) { float a[WAYS]; for (int k = 0; k < WAYS; k++) { a[k] = 
 static void shine(void) {
     enum { AIR, SOLID, LITTER, STEM, LEAVES }; static const float P[] = { 1, 0, .8f, .985f, .982f }; // light passes in front of a crown and behind it too
     static uint8_t what[CELLS]; static float one[CELLS], sum[CELLS];
-    for (int c = 0; c < CELLS; c++) what[c] = rock[c] ? own_tree[c] ? STEM : SOLID : resting[c] ? litter_at(c) ? LITTER : SOLID : body_at[c] ? b[body_at[c] - 1].tree ? STEM : SOLID : veg_tree[c] && veg[c] ? LEAVES : AIR;
+    for (int c = 0; c < CELLS; c++) what[c] = rock[c] ? own_tree[c] ? STEM : SOLID : resting[c] ? litter_at(c) || g.mat[g_head[c]] == wild_seed || g.mat[g_head[c]] == tree_seed ? LITTER : SOLID : body_at[c] ? b[body_at[c] - 1].tree ? STEM : SOLID : veg_tree[c] && veg[c] ? LEAVES : AIR;
     light_sweep(way_x[shone], -way_y[shone], what, P, 5, one); const float w = way_w[shone]; if (!shone) memset(sum, 0, sizeof sum);
     for (int c = 0; c < CELLS; c++) sum[c] += one[c] * w;
-    if (++shone == WAYS) { shone = 0; memcpy(light, sum, sizeof light); }
+    if (++shone == WAYS) { shone = 0; for (int c = 0; c < CELLS; c++) light[c] = sky_[c] && what[c] != SOLID ? sum[c] + (1 - sum[c]) * .3f : sum[c]; } // under an arch it's lit by the sky you see behind it, too. How much is judged
 }
 
 /** How fast leaves give off water: by how much more the air around them could hold (Dalton again). */

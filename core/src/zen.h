@@ -43,7 +43,7 @@ void world_clear(void); void render_walls(void); int near_spring(int x, int y); 
 
 // ground: fixed rock, and grains at rest, both by pixel.
 extern uint8_t rock[CELLS];     // material of fixed rock, or 0
-extern uint8_t rock_shade[CELLS];
+extern uint8_t rock_shade[CELLS], sky_[CELLS];
 extern uint8_t resting[CELLS];  // whether a resting grain is in this pixel
 static inline int solid_at(int x, int y) { return !in_world(x, y) || rock[y * W + x] || resting[y * W + x]; }
 void ground_changed(int x, int y); // marks the ground there for rebuilding in Box2D

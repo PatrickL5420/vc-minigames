@@ -65,6 +65,11 @@ interface Exports {
     drain_add(x: number, sill: number): void;
     /** Which pixels have sky behind them even under rock. The rest of the dark is caves. */
     sky_ptr(): number;
+    /** Which fold of rock each pixel is in, and how far along and across it, in quarters of a pixel. */
+    fold_ptr(): number;
+    lie_ptr(): number;
+    /** How much paler or darker each pixel of rock is drawn. */
+    wash_ptr(): number;
     firm_at(x: number, y: number): number;
     soil_at(x: number, y: number): number;
     place_block(x: number, y: number, a: number, hw: number, hh: number, m: number): number;
@@ -109,6 +114,7 @@ export class Core {
         x.set_seed(seed);
         const map = new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT), land = paintWorld(name, seed, map);
         for (const c of land.seeds) map[c] = sown;
+        new Uint8Array(x.memory.buffer, x.fold_ptr(), land.fold.length).set(land.fold); new Int16Array(x.memory.buffer, x.lie_ptr(), land.lie.length).set(land.lie); new Int8Array(x.memory.buffer, x.wash_ptr(), land.wash.length).set(land.wash);
         x.world_load();
         for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, s.of ? byName(s.of).id : stone);
         for (const g of land.logs) x.place_log(g.x, g.y, g.angle, g.length, wood);

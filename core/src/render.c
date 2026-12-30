@@ -158,7 +158,7 @@ static void tones(void) {
 }
 /* Caves are hollows, not holes: behind them the rock goes on. How dark it gets follows how far a spot is from open sky, going round the rock. */
 static uint32_t wall_[CELLS]; static uint8_t far_[CELLS]; static float shut[CELLS];
-static uint8_t sky_[CELLS]; // where you see through to the sky, under arches and overhangs
+uint8_t sky_[CELLS]; // where you see through to the sky, under arches and overhangs
 EXPORT uint8_t* sky_ptr(void) { return sky_; }
 void render_walls(void) {
     memset(sky_, 0, sizeof sky_);
