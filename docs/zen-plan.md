@@ -104,7 +104,7 @@ The hand is part of the physics: something loose is carried as one rigid piece, 
 
 ## Matter and change
 
-You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed and tree seed** now; **clay** later. Moss comes by itself where soil, wood and stone stay damp. Everything else grows, or is made by what you do.
+You pour from a few: **water, sand, dirt, gravel, stone, grass seed, flower seed and tree seed** now; **clay** later. Grass, flower, fern and water plant seed become one kind of seed in step 6 (see Life). Moss comes by itself where soil, wood and stone stay damp. Everything else grows, or is made by what you do.
 
 | What you see | What is really happening |
 |---|---|
@@ -236,21 +236,114 @@ Rain here is gentle and passes. Thunderstorms aren't planned, though a tall clou
 
 A step takes about 5 ms at rest and 10 ms in a busy scene, out of 16.7. Sun, air and cloud together get **2 ms**. Weather changes slowly, so cloud can be worked out on every third or fourth step and drawn smoothly between. If it's still too much, the sky gets coarser before anything in the garden does.
 
-## The slow world
+## Life
 
-Separate processes reshape the land over minutes. Each looks at what's happening nearby and requests small transfers of matter; none can create or destroy it.
+The garden lives by itself: plants come up where they suit, flower, set seed, age, die and feed what comes next, and everything slowly looks older. Nothing here is a scene that plays. Each part below is a small rule about light, water, room and food, and the garden is what they add up to.
 
-| First set | Driven by |
+It stays calm. Changes take minutes, nothing dies in a way that spoils what you're tending, and plants keep to the small, refined sizes they have now.
+
+### One seed for everything
+
+Grass, Flowers, Fern and Water plant become one thing to sow: **Seeds**. Trees keep a seed of their own, because where a tree goes is a decision.
+
+- **A pixel of seed is a pinch of mixed wild seed.** What comes up depends on where it lands. The rest stays in the soil and waits, as [real seed banks](https://pmc.ncbi.nlm.nih.gov/articles/PMC3555522) do.
+- **Each spot is measured** by things the garden already works out: light over the day, how damp the soil is, how deep the water is, what the ground is made of, how rich it is, and how crowded.
+- **Each kind has a best value and a tolerance for each of those.** This is how ecologists describe where plants live: [Ellenberg's indicator values](https://nora.nerc.ac.uk/6411/) for British plants. The better the match, the likelier it comes up and the better it grows. A poor match can live, but stays small and loses to its neighbours.
+- **Edges come out soft,** because kinds overlap: meadow thins into rushes, rushes into reeds, reeds into lilies.
+
+| Where it lands | What comes up (a first set, to agree) |
 |---|---|
-| Water cycle | Warmth, humidity, wind |
-| Erosion and settling | Real water speed over real grains |
-| Weathering | Water, frost and heat cracking stone |
-| Plant life | Light, water, crowding, soil |
-| Volcanic activity (optional, off by default) | Pressure in a chamber of rock that has actually melted |
+| Dry sand, full sun | Thyme, blue fescue, thrift |
+| Bare or freshly dug soil | Poppy, daisy: quick, short-lived, first to arrive |
+| Sunny meadow | Fine grasses, clover, buttercup, cow parsley, knapweed, lavender, allium |
+| Shade under trees | Ferns, bluebell, wood anemone, shade grasses |
+| Damp ground | Iris, marsh marigold, rushes, purple loosestrife |
+| Pond's edge | Reeds, bulrush |
+| Shallow water | Water lily, pondweed at the surface |
+| Deeper water | Waterweed |
+| Stone and cracks | Moss, stonecrop, little ferns, lichen |
+| Dead wood | Moss, mushrooms, seedlings on old logs |
 
-Rock goes round: stone, gravel, sand, silt, pressed back into rock, melted, erupted. That stops the land from simply wearing flat.
+Water plants already sort themselves by depth. Real reeds and the like stop at about 1 m and floating leaves at [about 3 m](https://www.fao.org/4/ac858e/AC858E03.htm); how far waterweed goes depends on light, so murky water will hold it back.
 
-**Pace** is a slider: off, slow (default), faster, time-lapse. It never speeds up the physics itself. If volcanic activity is ever added, it's something you turn on, not something that interrupts a garden.
+### How they grow
+
+Today a flower is a stem with heads on it, and grass is single blades. Each plant becomes a small structure that builds itself, as the trees do, from far fewer pieces.
+
+- **Built from repeated parts:** a joint, a leaf, a bud. Habit comes from a few numbers: rosette, tuft, single stem, branching stem, creeping runner, climber, floating pad. Side shoots and flower heads follow one published rule for [how flower stems branch](https://algorithmicbotany.org/papers/evol.science2007.html), which gives spikes, sprays and flat heads by changing a few values.
+- **It pays for what it builds.** Leaves catch light, roots bring water and food, and the plant spends that on leaves, roots or flowers. In shade it stretches; in poor soil it makes more root; with little of anything it stays small.
+- **Each part grows on a curve,** slowly, then fast, then to a stop at its final size. The [beta growth function](https://pmc.ncbi.nlm.nih.gov/articles/PMC4244967) does this with three numbers that mean something: final size, when it gets there, and when it's fastest.
+- **It feels the world:** stems lean to the light, nod under their heads, bow when wet or brushed, and stand up again. The same springs as the branches, with fewer of them.
+- **What you'll see at this size:** most plants are 2 to 20 pixels tall, so kinds differ by outline, habit, colour and movement. A leaf is one to three pixels, too small to have a shape of its own.
+
+### From seed to soil
+
+| Stage | What decides it |
+|---|---|
+| **Waiting** | Damp, warmth, light, and whether it's under leaves. Light through leaves is short of red, which tells [small seeds](https://pmc.ncbi.nlm.nih.gov/articles/PMC3555522) that something is already growing there. So when a tree falls or you clear a patch, the ground wakes up |
+| **Sprouting** | The seed's own store. Large seeds are few and [survive hardship better](https://pmc.ncbi.nlm.nih.gov/articles/PMC2802905); small ones are many and mostly fail |
+| **Growing** | Light, water, food and room |
+| **Flowering** | Size and stored food, never a timer alone. Kinds are staggered, so something is usually in bloom |
+| **Pollination** | Below. No pollen, no seed, though some kinds can pollinate themselves |
+| **Seeding** | Seeds are real grains made from the plant's own matter, and they travel by how they're built: they drop, blow, float or are flung |
+| **Ageing** | Short-lived kinds put everything into seed and die. Long-lived ones die back and come again from the root. Clumps spread from the edge and thin in the middle |
+| **Dying** | Leaves pale, stems dry and lean, and what's left falls as litter |
+
+**Pollination**
+- **By insects:** a few bees and hoverflies, one or two pixels each, by day. They fly in the garden's own air and are pushed by your hand's breeze. A bee goes to a near flower with something in it, mostly keeps to one kind, and works a patch before moving on: bees followed in a field moved [about 15 to 21 cm](https://pmc.ncbi.nlm.nih.gov/articles/PMC6391023) from one flower head to the next. Pollen rubs off a little at each flower; one model has it at [about 6%](https://pmc.ncbi.nlm.nih.gov/articles/PMC2701764).
+- **By wind:** grasses, reeds and pines let pollen go into the air. Your hand's breeze carries it, so brushing over a meadow helps it seed.
+- **Children take after both parents:** height, colour and habit are the two averaged, plus a little chance. A drift of poppies changes shade over generations, and nobody chose it.
+
+**Seeds in the wind** go about as far as height × wind ÷ how fast they fall, the simple form that [better models](https://collaborate.princeton.edu/en/publications/mechanistic-analytical-models-for-long-distance-seed-dispersal-by/) build on. Here they're real grains in moving air, so this is a check on the result and not a rule.
+
+### Living together
+
+- **Light:** the taller shades the shorter. Crowded plants thin themselves out as they grow, big ones at the expense of small ones, as in Deussen and others, [Realistic modeling and rendering of plant ecosystems](https://algorithmicbotany.org/papers/ecosys.sig98.pdf). The known relation between size and number is a check. Its [exact slope is disputed](https://www.frontiersin.org/articles/10.3389/ffgc.2020.00062/full), so nothing is forced to fit it.
+- **Water and food:** neighbours draw from the same soil. Deep roots and shallow ones get in each other's way less.
+- **Help:** moss keeps ground damp for seeds, trees shelter ferns, clover feeds the grass around it, reeds calm the water for lilies.
+- **Room for others:** seedlings do worse close to a parent of their own kind, because of what lives in the soil there. This was shown for [black cherry](https://www.doi.org/10.1038/35005072), a relative of the garden's own cherry. It keeps one kind from taking over.
+- **Climbers** such as ivy take hold of trunks, posts and stone. They're slow and light, and you can pull them off.
+- **Who comes first:** bare ground goes to quick, short-lived plants, then grasses and lasting flowers, then shade plants once there are trees. That order isn't written anywhere; it should follow from the rules. If it doesn't, a rule is wrong.
+- **Left out:** trees feeding each other through fungi. The idea is popular, but [a 2023 review](https://www.ualberta.ca/en/news/news-releases-and-statements/news-releases/2023/02-february/do-forest-trees-really-talk-through-underground-fungi.html) found the evidence thin, and other researchers disagree with it. Fungi here rot wood and help roots reach further, and that's all.
+
+### Back to the soil
+
+- **Food goes round.** Soil gains one new value: how rich it is. Plants take it up, litter gives it back, and the total is kept like everything else. Ground under an old tree becomes dark and fertile, and plants there show it.
+- **How fast things rot** depends on what they are as well as damp and warmth: soft, rich leaves go quickly, tough woody ones slowly. Real models go by [how much lignin there is for each part of nitrogen](https://www.fs.usda.gov/pnw/pubs/journals/pnw_2008_adair001.pdf). Litter stays the thin layer it is now.
+- **Rot is alive.** Fungus gets into dead wood and spreads through it. Mushrooms come up where it has enough to eat and it's damp, as the fruit of something already there.
+- **Fallen logs become gardens.** In one rainforest, moss covered logs [within 11 to 19 years](https://andrewsforest.oregonstate.edu/sites/default/files/lter/pubs/pdf/pub959.pdf). Seedlings do [best among the first thin mosses](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8293789/) and worst under deep, old moss.
+- **Soil makes layers:** worms and roots draw the dark part down, so digging shows rich earth on top and pale below.
+- **The pond too:** what sinks turns to soft dark mud that lilies and reeds like.
+
+### Growing old
+
+Everything keeps a memory of its age and of what has happened to it, and shows it.
+
+- **Bark:** a trunk grows from inside and its bark doesn't, so old bark is stretched until it splits. That's the published account ([Federl and Prusinkiewicz](https://algorithmicbotany.org/papers/fracture.iccs2004.pdf), and [Kratt and others](https://cs.purdue.edu/homes/bbenes/papers/Kratt15CGF.pdf), who tie the cracks to how fast the trunk thickens), and it gives texture only where wood has really thickened: smooth twigs, creased limbs, deep plates at the foot. Each kind splits in its own way: pine in thick plates, elm in furrows, juniper in peeling strips, cherry in bands round the stem, maple late and shallow.
+- **Old trees:** heavier limbs, rounder crowns, dead tips, hollows where a limb was lost, and cuts that close over with a rolled edge.
+- **Stone:** a skin that darkens and takes on warm and grey tones, from water going in and out carrying minerals ([Dorsey and others](https://graphics.stanford.edu/~henrik/papers/sig99/)). Stains run down from where water drips. Fresh breaks stay pale for a long time, so you can see what's new.
+- **Rounded stone:** a corner is open to the weather on more sides than a face, so it wears first. A few grains come loose and become sand, by real transfer. This is wear on single stones. The land itself doesn't move.
+- **Lichen:** round, slow patches on stone, bark and old wood in good light, which meet and stop. They spread by a [published growth model](https://diglib.eg.org/items/732a1ca8-c220-497a-9a91-dbbdee3ea643/full) driven by light and damp. The real thing adds [about 0.7 mm a year or less](https://nora.nerc.ac.uk/id/eprint/10285/1/BRADWELL_2010_nora.pdf), far too slow to see here, so it's sped up.
+- **Your building:** beams go silver, crack along the grain and gather moss. They stay sound.
+
+**Your trees are safe.** A tree you've pruned, wired or stripped doesn't die of age. It just gets better looking.
+
+### Time
+
+Soil already runs at sixteen hours a second, which makes a year about nine minutes. Short-lived flowers would live that long, lasting ones an hour or so, and trees far longer than one sitting. Ageing is therefore something you see across visits, and it needs saved gardens (step 8) to be worth it.
+
+**Pace** has three settings: still, slow (the default) and faster. It changes life and ageing only, never how things fall or flow.
+
+### World generation
+
+A new garden comes from a seed, and looks composed and already lived in.
+
+- **The same rules plant it.** Each spot is measured and given what suits it, at mixed ages, with old trees, seedlings, fallen logs, dark topsoil and weathered stone. That takes a moment, where growing it from seed would take hours. Then it runs for a few seconds so that everything settles.
+- **It makes places as well as shapes:** sun and shade, dry and damp, shallow and deep, stone and rich earth, so every kind of plant has somewhere to be.
+
+### What it may cost
+
+Life changes slowly, so each plant can take its turn every second or so, and the work is spread evenly over the steps. The target is **1 ms a step** for all of it, with room for about 600 plants besides grass. Plants that aren't moving cost nothing to hold up.
 
 ## Extendible by design
 
@@ -259,9 +352,9 @@ Everything new should be an added file, not an edit to existing code. Five place
 | To add | You write | Example later additions |
 |---|---|---|
 | **A material** | One entry of properties: density, friction, stickiness, thickness, strength, heat, what it melts or burns into | Clay, snow, metal, honey, acid |
-| **A slow process** | A small file: what it reads, how often it runs, which transfers it requests | Seasons, tides, dunes, earthquakes, glaciers |
+| **A slow process** | A small file: what it reads, how often it runs, which transfers it requests | Lichen, worms, seasons |
 | **A tool** | A small file: what the hand does while pressed | Watering can, shears, wind chime |
-| **A living thing** | A growth recipe built from the same joints and grains | Vines, mushrooms, koi, worms |
+| **A living thing** | A growth recipe built from the same joints and grains | Vines, bees, koi, worms |
 | **A look or sound** | A layer that reads the world's state | Heat haze, night, rain sounds |
 
 And beside Zen, **a new game** is a new folder that uses the shared shell.
@@ -512,17 +605,66 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
   - [x] Clear to start with: you see the garden through it, and only stirred soil clouds it
 - [ ] Speed check with a full pond
 
-### 6. The slow world
-- [ ] World generation: a seeded pass that makes a pleasing starting world
-  - [ ] Same seed, same world; a new one each time you ask
-  - [ ] Composed, not just random: a clear focal point, open space, balanced sides
-  - [ ] A variety of features: hills, ponds, streams, overhangs, caves, boulders, sand beds, layers of soil over rock
-  - [ ] Let it run through the physics and the slow world first, so it opens settled and already weathered
-- [ ] Pace setting: off, slow, faster
-- [ ] Erosion and settling over minutes
-- [ ] Weathering of stone
-- [ ] Seasons of plant life
-- [ ] Optional and off by default: frost, volcanic activity
+### 6. Life
+
+**First, agree**
+- [ ] The first set of plants, and whether trees keep a seed of their own
+- [ ] Visible bees and hoverflies, or pollination you only see the results of
+- [ ] Whether there are seasons. The suggestion is no: each plant keeps its own time, so there's always something green and something in bloom
+- [ ] Whether stones lose real grains as they round off, or only change their look
+
+**Before building**
+- [ ] Read the sources that could only be read as summaries so far, and take real values from them: Ellenberg's table, wood decay by thickness, lichen growth, pond depths, and Makowski and others' [Synthetic silviculture](https://wp.faculty.wmi.amu.edu.pl/papers/Makowski.etal-2019-Synthetic-Silviculture.pdf) on growing many plants at once
+
+**6a. One seed, many plants**
+- [ ] Light, damp, depth, ground, richness and crowding measured for each spot, from what the garden already works out
+- [ ] Each kind described by what it likes and how much it puts up with, from Ellenberg's values
+- [ ] One Seeds entry in place of Grass, Flowers, Fern and Water plant; what suits the spot comes up
+- [ ] Seeds that don't suit stay in the soil and wake when things change
+- [ ] About twenty-five kinds, each shown to you beside the others before they go in
+
+**6b. Growing**
+- [ ] Small plants that build themselves from joints, leaves and buds: rosette, tuft, stem, runner, climber, pad
+- [ ] Flower stems that branch by one rule
+- [ ] Light, water and food earned and spent, so the same kind looks different in sun, shade, rich and poor ground
+- [ ] Stems that lean to the light, nod, bow and recover
+- [ ] Climbers on trunks, posts and stone
+
+**6c. Generations**
+- [ ] The whole life of a plant, from waiting seed to litter, for short-lived, lasting and spreading kinds
+- [ ] Pollination by insects, and by wind and your hand's breeze
+- [ ] Seeds that drop, blow, float or are flung, as real grains
+- [ ] Children that take after both parents, with a little chance
+
+**6d. Living together, and back to the soil**
+- [ ] Shading, thinning, shared water and food, and plants that help each other
+- [ ] Seedlings that do worse beside a parent of their own kind
+- [ ] Richness that goes from soil to plant to litter to soil, with its total checked in the tests that already run
+- [ ] Rot by what a thing is made of; fungus that spreads through wood, with mushrooms as its fruit
+- [ ] Logs that grow moss, then seedlings
+- [ ] Dark topsoil that builds up, and soft mud in the pond
+- [ ] Check: bare ground fills in the order real ground does, without being told to
+
+**6e. Growing old**
+- [ ] Bark that splits as the trunk thickens, in each kind's own way
+- [ ] Hollows, dead tips and cuts that close over
+- [ ] Stone that darkens, stains and rounds off; fresh breaks that stay pale
+- [ ] Lichen
+- [ ] Beams that silver and crack along the grain
+- [ ] Trees you've tended never die of age
+
+**6f. World generation**
+- [ ] Same seed, same world; a new one each time you ask
+- [ ] Composed, not just random: a clear focal point, open space, balanced sides
+- [ ] A variety of features: hills, ponds, streams, overhangs, caves, boulders, sand beds, layers of soil over rock
+- [ ] A home for every kind of plant
+- [ ] Planted by the same rules, at mixed ages, so it opens grown in and already weathered
+
+**Throughout**
+- [ ] Pace: still, slow, faster
+- [ ] Speed check: life within 1 ms a step
+
+Dropped: erosion of the land, volcanoes and frost.
 
 ### 7. Look and sound
 
@@ -538,8 +680,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Few, muted colours that sit well together; variety from tone and grain rather than from extra hues
 
 **Organic materials: the most care goes here.** These are starting ideas to react to, not decisions.
-- [ ] **Bark:** ridges that follow the trunk and branches, finer on young wood, darker and rougher with age, different for each kind of tree
-- [ ] **Cut wood:** grain along its length, end rings where it's sawn, pale splinters where it snaps, silvering as it weathers
+- [ ] **Bark:** colour and shading for the texture that grows with age in step 6
+- [ ] **Cut wood:** grain along its length, end rings where it's sawn, pale splinters where it snaps, and a colour for the silvering from step 6
 - [ ] **Leaves:** soft clumps rather than noise, light through the edges of the crown and depth inside it, each kind with its own shape and greens, slow turns to gold and brown
 - [ ] **Grass:** blades with darker roots and lighter tips, uneven heights, patches of tone, straw when dry
 - [ ] **Moss:** velvety, thicker in cracks and hollows, bright when damp and dull when dry
