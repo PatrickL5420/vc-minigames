@@ -16,5 +16,3 @@ EXPORT float* drops_y(void) { return d.y; }
 EXPORT float* drops_silt(void) { return d.silt; }
 /** Average speed of the liquid, px/s. */
 EXPORT float liquid_speed(void) { float e = 0; for (int i = 0; i < d.n; i++) e += d.vx[i] * d.vx[i] + d.vy[i] * d.vy[i]; return d.n ? sqrtf(e / d.n) : 0; }
-/** A log that has lain there for a good while: soft, and sinking in. */
-EXPORT int place_old(float x, float y, float a, float len, int m, float rot) { const int i = place_log(x, y, a, len, m); if (i >= 0) for (int k = 0; k < body_top; k++) if (b[k].used && b[k].group == b[i].group) { b[k].lying = 1; b[k].rot = rot; } return i; }

@@ -122,8 +122,7 @@ static void breeze_step(void) {
 static float *const Q = &q_all[2 * AS + 4], *const C = &c__all[2 * AS + 4]; // the same, as one long row
 static int box_at(int c) { const int i = c % W / A; for (int j = c / W / A; j >= 0; j--) if (open_[j][i]) return j * AS + i; return -1; }
 /** Vapour given off at a pixel. */
-int hurry;
-void air_give(int c, float px) { if (hurry) { removed[water] += px; return; } if (!on_) { away += px; return; } const int k = c >= 0 && c < CELLS ? box_at(c) : -1; if (k < 0) vapour += px; else Q[k] += px; }
+void air_give(int c, float px) { if (!on_) { away += px; return; } const int k = c >= 0 && c < CELLS ? box_at(c) : -1; if (k < 0) vapour += px; else Q[k] += px; }
 /** Vapour taken out of the air there: as much as there is, up to px. */
 float air_take(int c, float px) { if (!on_) { px = fminf(px, away * .5f); away -= px; return px; } const int k = box_at(c); if (k < 0) return 0; px = fminf(px, Q[k] * .5f); Q[k] -= px; return px; }
 /** How damp the air is there, as a share of what air at 25 degrees can hold. */

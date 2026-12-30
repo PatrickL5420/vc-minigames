@@ -55,7 +55,7 @@
 
 .mgames-zen-canvas.mgames-growing {
     opacity: .25;
-    transition: opacity .3s;
+    transition: opacity .2s .25s;
 }
 
 .mgames-wait {
@@ -66,6 +66,12 @@
     color: rgb(255 255 255 / 75%);
     line-height: 18px;
     pointer-events: none;
+    animation: mgames-late 0s .4s both;
+}
+
+@keyframes mgames-late {
+    from { visibility: hidden; }
+    to { visibility: visible; }
 }
 
 .mgames-paused {

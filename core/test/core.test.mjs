@@ -106,10 +106,10 @@ test("whatever is left of the garden, life comes back to it", () => {
     const kinds = Array.from({ length: 31 }, (_, k) => c.wild_count(k)); assert.ok(c.life_cover() < 30, `${c.life_cover()}% is still bare`); assert.ok(kinds.filter(n => n).length > 5, `${kinds}`);
     assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
 });
-test("a new garden opens grown in, and the same seed gives the same one", async () => {
+test("a new garden starts from seeds that come up, and the same seed gives the same one", async () => {
     const { outputFiles } = await build({ entryPoints: [new URL("../../plugin/minigames/games/zen/core.ts", import.meta.url).pathname], bundle: true, format: "esm", write: false, logLevel: "error" });
     const { Core } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64")), wasm = new WebAssembly.Module(readFileSync(new URL("../zen.wasm", import.meta.url)));
     const grow = (name, seed) => { const c = new Core(wasm); c.newWorld(name, seed); return c.x; }, look = c => { c.render(); return Buffer.from(c.memory.buffer, c.image_ptr(), W * H * 4).toString("base64"); };
     const a = grow("valley", 4); assert.ok(look(a) === look(grow("valley", 4)), "the same seed gave two gardens");
-    for (const c of [a, grow("stream", 5), grow("dry", 6)]) { const kinds = Array.from({ length: 31 }, (_, k) => c.wild_count(k)).filter(n => n).length; assert.ok(c.plant_stat(1) > 1 && kinds > 5 && c.life_cover() < 30, `${c.plant_stat(1)} trees, ${kinds} kinds, ${c.life_cover()}% bare`); run(c, 120); kept(c); }
+    for (const c of [a, grow("stream", 5), grow("dry", 6)]) { assert.equal(c.plant_stat(1), 0, "it started with trees"); run(c, 1500); assert.ok(c.plant_stat(1) > 1 && c.life_cover() < 60, `${c.plant_stat(1)} trees, ${c.life_cover()}% bare`); kept(c); }
 });

@@ -40,10 +40,10 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     let running = false, weather = false, days = true, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 1, exact = false;
     let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
 
-    // A new garden takes a second or two to grow in.
+    // Shown while it loads, if that takes long enough to notice.
     const growing = doc.createElement("div");
     growing.className = "mgames-wait";
-    growing.textContent = "Growing a garden…";
+    growing.textContent = "Laying out a garden…";
     growing.setAttribute("role", "status");
     const wait = () => { growing.hidden = false; canvas.classList.add("mgames-growing"); };
 
