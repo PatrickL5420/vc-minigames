@@ -18,7 +18,7 @@ EXPORT uint8_t* map_ptr(void) { return map; }
 void world_clear(void) {
     grains_clear(); liquid_clear(); froth_clear(); ripple_clear(); solids_clear(); hand_clear(); plants_clear(); air_clear();
     memset(rock, 0, sizeof rock); memset(rock_r, 0, sizeof rock_r); memset(rock_d, 0, sizeof rock_d); memset(resting, 0, sizeof resting);
-    memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed);
+    memset(poured, 0, sizeof poured); memset(removed, 0, sizeof removed); food_loose = food_in = food_out = 0;
 }
 
 static int filled(int x, int y) { if (x < 0 || x >= W || y >= H) return 1; int k = (int)mat[map[y * W + x]][P_KIND]; return k == KIND_ROCK || k == KIND_GRAIN; }
@@ -33,7 +33,7 @@ EXPORT void world_load(void) {
         if (k == KIND_ROCK) { rock[c] = m; rock_shade[c] = rock_tone(x, y, rock_seed, 0); poured[m]++; ground_changed(x, y); }
         else if (k == KIND_GRAIN) {
             int i = grain_add(x + .5f, y + .5f, m);
-            if (i >= 0 && m == soil) g.shade[i] = soil_tone(x, y, y - top[x]);
+            if (i >= 0 && m == soil) { g.shade[i] = soil_tone(x, y, y - top[x]); food_in -= g.rich[i]; g.rich[i] = .2f + .4f * expf(-(y - top[x]) / 13.f); food_in += g.rich[i]; } // rich on top, poor below
             // Ground that is well supported is already at rest; the rest finds its own slope.
             if (i >= 0 && filled(x - 1, y + 1) && filled(x, y + 1) && filled(x + 1, y + 1)) grain_rest(i);
         }

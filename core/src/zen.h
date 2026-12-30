@@ -57,11 +57,12 @@ typedef struct {
     float seen[MAX_GRAINS];               // how full they were when it last found its footing
     float silt[MAX_GRAINS];               // fine soil stuck to it, px
     float temp[MAX_GRAINS], spare[MAX_GRAINS]; // for later stages
+    float rich[MAX_GRAINS];               // plant food held in it: 0 none, 1 as rich as good compost
     int cell[MAX_GRAINS];
     short hx[MAX_GRAINS], hy[MAX_GRAINS]; // while it's held: its place in the handful, from the pointer
     uint8_t mat[MAX_GRAINS], fl[MAX_GRAINS], still[MAX_GRAINS]; uint16_t shade[MAX_GRAINS];
 } Grains;
-extern Grains g;
+extern Grains g; extern double food_loose, food_in, food_out; // food adrift, on its way back to the ground; what came in and went out
 extern int g_head[CELLS];     // the grain in each cell, or -1
 extern uint8_t on_solid[CELLS]; // a resting grain held up by a solid, not by the ground
 extern int awake_grains;
@@ -162,6 +163,7 @@ typedef struct {
     float wet, weighed, touch;     // water soaked into it, px; how much of that was in its weight when last worked out; share of it in water
     uint8_t lying; float rot, old; // it fell from a tree, so it rots: how far that has gone (1 is all through), and for how long, in damp seconds
     uint8_t fungus[LN][LN]; int nfungus; // mushrooms growing on it, on the same grid
+    uint8_t rotten[LN][LN];        // how far fungus has got into each pixel of dead wood, 0 to 255
     uint8_t jin[LN][LN];           // bark stripped and bleached, 0 to 255
     uint8_t girth[LN][LN];         // how thick the branch was that each pixel grew as, in 1/16 px; 0 if it isn't known
     int tree, hx, hy;              // the tree it's part of, + 1, and where it was when that stood still

@@ -69,13 +69,14 @@ int grain_new(float x, float y, int m) {
     int cx = floorf(x), cy = floorf(y);
     if (g.n >= MAX_GRAINS || !in_world(cx, cy) || g_head[cy * W + cx] >= 0) return -1;
     int i = g.n++;
-    g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.temp[i] = 15; g.wet[i] = g.silt[i] = g.seen[i] = g.spare[i] = 0;
+    g.ox[i] = g.oy[i] = g.vx[i] = g.vy[i] = 0; g.temp[i] = 15; g.wet[i] = g.silt[i] = g.seen[i] = g.spare[i] = g.rich[i] = 0;
     g.mat[i] = m; g.fl[i] = G_AWAKE; g.still[i] = 0; g.shade[i] = rnd() & 255; moved_at[i] = 0;
     place(i, cy * W + cx);
     list_pos[i] = awake_grains; list[awake_grains++] = i;
     return i;
 }
-int grain_add(float x, float y, int m) { int i = grain_new(x, y, m); if (i >= 0) poured[m]++; return i; }
+double food_loose, food_in, food_out;
+int grain_add(float x, float y, int m) { int i = grain_new(x, y, m); if (i >= 0) { poured[m]++; if (m == soil) { g.rich[i] = .3f; food_in += .3f; } } return i; }
 
 void grain_rest(int i) {
     if (!(g.fl[i] & G_AWAKE)) return;
@@ -127,15 +128,16 @@ static void go(int i, int x, int y) {
     grains_cell_freed(old, g.vy[i]);
 }
 
-void grain_remove(int i) { removed[g.mat[i]]++; removed[water] += g.wet[i]; removed[soil] += g.silt[i]; grain_drop(i); }
+void grain_remove(int i) { removed[g.mat[i]]++; removed[water] += g.wet[i]; removed[soil] += g.silt[i]; food_out += g.rich[i]; g.rich[i] = 0; grain_drop(i); }
 void grain_drop(int i) {
+    food_loose += g.rich[i]; // it isn't lost: it finds its way back to the ground
     int c = g.cell[i], e = --g.n;
     grain_wake(i);
     g_head[c] = -1;
     int last = list[--awake_grains]; list[list_pos[i]] = last; list_pos[last] = list_pos[i];
     if (i != e) { // the last grain takes its number
 #define MV(f) g.f[i] = g.f[e]
-        MV(ox); MV(oy); MV(vx); MV(vy); MV(temp); MV(wet); MV(seen); MV(silt); MV(spare); MV(mat); MV(hx); MV(hy); MV(fl); MV(still); MV(shade);
+        MV(ox); MV(oy); MV(vx); MV(vy); MV(temp); MV(wet); MV(seen); MV(silt); MV(spare); MV(rich); MV(mat); MV(hx); MV(hy); MV(fl); MV(still); MV(shade);
 #undef MV
         moved_at[i] = moved_at[e];
         place(i, g.cell[e]);

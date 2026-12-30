@@ -147,20 +147,22 @@ EXPORT void render(void) {
         const int c = y * W + x; if (!rock[c]) continue;
         const int in = x && x < W - 1 && y && y < H - 1, right = in && rock[c + 1] ? rock_r[c] : 0, down = in && rock[c + W] ? rock_d[c] : 0, left = in && rock[c - 1] ? rock_r[c - 1] : 0, up = in && rock[c - W] ? rock_d[c - W] : 0, top = y && !rock[c - W] ? 2 : y > 1 && !rock[c - 2 * W] ? 1 : 0;
         uint32_t* to = &(own_tree[c] ? bark : img)[c]; if (!own_tree[c]) damp[c] = rock_damp[c];
-        const int jin = own_tree[c] ? tree_jin(c) : 0; const uint32_t key = (1 | rock[c] << 1 | rock_shade[c] << 6 | top << 14 | (uint32_t)(rock_moss[c] * 31) << 16 | (uint32_t)(rock_mud[c] * 31) << 21 | (uint32_t)((right + down * 3 + left * 5 + up * 7) & 63) << 26) ^ (jin >> 3) * 2654435761u;
+        const int jin = own_tree[c] ? tree_jin(c) : 0; const uint32_t key = (1 | rock[c] << 1 | rock_shade[c] << 6 | top << 14 | (uint32_t)(rock_moss[c] * 31) << 16 | (uint32_t)(rock_mud[c] * 31) << 21 | (uint32_t)((right + down * 3 + left * 5 + up * 7) & 63) << 26) ^ (jin >> 3) * 2654435761u ^ (own_tree[c] && root_wood(c) && y && resting[c - W] ? 0x5a5a5a : 0);
         if (key == key_[c] && ((c * 7 + turn_) & 31)) { *to = kept_[c]; continue; }
         float k = vary(rock[c], rock_shade[c]);
         // Bark has no lit edge: a tree is the same to look at whether it's standing or in pieces.
         if (rock[c] != timber) k *= top == 2 ? 1.3f : top ? 1.12f : 1;
         k *= cracked(right, down, left, up);
         key_[c] = key; *to = kept_[c] = muddy(mossed(bleached(shade(rock[c], k), jin, k), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255);
+        if (own_tree[c] && root_wood(c) && y && resting[c - W] && g_head[c - W] >= 0 && !light_grain(g_head[c - W])) *to = kept_[c] = mix(*to, shade(soil, .86f), .72f); // under the ground a root hardly shows
     }
     rootiness(); const uint32_t humus = mix(shade(soil, .62f), shade(timber, .5f), .35f);
     for (int i = 0; i < g.n; i++) {
         const int c = g.cell[i], m = g.mat[i]; if (tree_wood(c)) continue; damp[c] = grain_full(i);
-        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(clampf(g.spare[i], 0, 2) * 60 + .5f) << 17 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
+        const uint32_t key = m << 1 | g.shade[i] << 6 | (uint32_t)(clampf(g.spare[i], 0, 2) * 60 + .5f) << 17 ^ (uint32_t)(fminf(g.silt[i], 1) * 15) << 27 ^ (uint32_t)(fminf(g.rich[i], 1.2f) * 40) * 2654435761u; if (key == key_[c] && ((c * 7 + turn_) & 31)) { img[c] = kept_[c]; continue; }
         uint32_t col = m == leafy || m == straw || m == petal || m == mushroom || m == frond || (m == tree_seed && g.shade[i] >> 12) ? plant_shade(m, g.shade[i], g.spare[i]) : shade(m, vary(m, m == wild_seed ? g.shade[i] & 255 : g.shade[i]));
         if (g.silt[i] > .05f && m != soil) col = mix(col, shade(soil, vary(soil, g.shade[i]) * 1.15f), fminf(g.silt[i], 1) * .55f); // a skin of settled silt
+        if (g.rich[i] > .2f && !light_grain(i)) col = mix(col, humus, clampf((g.rich[i] - .2f) * (m == soil ? .55f : .7f), 0, .55f)); // rich earth is dark
         if (m == timber && g.spare[i] > 0) col = mix(col, shade(soil, vary(soil, g.shade[i])), clampf(g.spare[i] * .5f, 0, 1)); if (m == soil && g.spare[i] > 0) col = mossed(col, g.spare[i], g.shade[i], 1); if (rooty[c] > .01f && m == soil) col = mix(col, humus, clampf(rooty[c] * 1.1f, 0, .4f)); if (woody_[c] > .02f && !light_grain(i)) col = mix(col, shade(timber, .86f + (g.shade[i] & 31) / 160.f), woody_[c] * .5f);
         key_[c] = key; img[c] = kept_[c] = col;
     }

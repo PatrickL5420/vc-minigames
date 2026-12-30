@@ -774,20 +774,25 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [ ] Shown to you: each tree in flower, in fruit and in leaf, for you to approve
 
 **6d. Living together, and back to the soil**
-- [ ] Shading, thinning, shared water and food, and plants that help each other
-- [ ] Seedlings that do worse beside a parent of their own kind, and pines that don't mind
-- [ ] Trees shaped by crowding: taller, slimmer, bare below, with crowns that fit together
-- [ ] Shade borne differently by each kind; seedlings that wait for a gap
-- [ ] Small seeds held back by litter
-- [ ] Crowded trees that die, stand, fall and feed the ground. Never one you've tended
-- [ ] Trees at three distances, so trunks and crowns overlap
-- [ ] Room for about 40 trees, once a grown forest has been timed
-- [ ] Shown to you: one kind close together, a mixed wood, a wood with a gap, and a lone tree
-- [ ] Check: a wood left alone thins, opens and fills again, and leaves meadow, pond and rock open
-- [ ] Richness that goes from soil to plant to litter to soil, with its total checked in the tests that already run
-- [ ] Rot by what a thing is made of; fungus that spreads through wood, with mushrooms as its fruit
-- [ ] Logs that grow moss, then seedlings
-- [ ] Dark topsoil that builds up, and soft mud in the pond
+- [x] Shading, thinning, shared water and food. Clover makes its own food and leaves some in poor ground
+- [ ] More ways plants help each other: moss that keeps the ground damp, reeds that calm the water
+- [x] Seedlings that do worse beside a grown tree of their own kind, and pines that do better
+- [x] Trees shaped by crowding: taller, slimmer, bare below, with crowns that fit together
+- [x] Shade borne differently by each kind
+- [x] Small tree seeds held back by litter and turf, big ones less
+- [x] Crowded trees that starve, stand dead, drop their twigs, fall and feed the ground. In a wood about 1.7% a year also die of other things; old woods lose [0.7 to 2.5%](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8668780/). Never one you've pruned, wired or stripped
+- [x] Trees at three distances, so trunks and crowns overlap. Where one passes behind another, the hidden part isn't there as matter
+- [x] Room for 40 trees. Timed with 30 crowded ones: 3 to 4 ms a step more while they shoot up, 1 to 2 ms more once grown. An ordinary garden costs the same as before
+- [ ] Shown to you, for you to approve: one kind close together, a mixed wood, a wood with a gap, and a lone tree
+- [x] Roots under the ground stay faint, even where litter has buried bare ones
+- [x] Seen in a 15-minute run: starved trees die, self-sown saplings come up at the edges, and the clearing stays meadow
+- [ ] A world flooded from edge to edge takes 15 ms a step, nearly a whole frame, and did before this step too. Make it cheaper
+- [ ] Seen over an hour or more: a wood left alone thins, opens and fills again, and leaves meadow, pond and rock open
+- [x] Richness that goes from soil to plant to litter to soil, with its total checked in the tests that already run. What's dead shares one store of food, given back wherever something rots
+- [x] Rot by what a thing is made of; fungus that spreads through wood pixel by pixel, with mushrooms as its fruit
+- [ ] Seedlings on mossy logs. Moss and mushrooms grow on them already
+- [x] Dark topsoil that builds up as worms and roots work food down
+- [ ] Soft dark mud in the pond
 - [ ] Check: bare ground fills in the order real ground does, without being told to
 
 **6e. Growing old**

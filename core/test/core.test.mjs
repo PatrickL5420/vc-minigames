@@ -15,7 +15,7 @@ const wood = id("Wood");
 /** Where the grains are, but for the seeds that drift in. */
 const ground = c => { const n = c.world_stat(0), m = new Uint8Array(c.memory.buffer, c.grains_mat(), n), not = (_, i) => m[i] !== id("Wild seed") && m[i] !== id("Tree seed"); return xy(c, "grains", n).map(a => a.filter(not)); };
 const all = ["Sand", "Dirt", "Bedrock", "Water", "Wood", "Stone", "Gravel", "Wild seed", "Tree seed", "Leaf", "Grass", "Petal", "Mushroom", "Frond"];
-const kept = c => { for (const m of all) { const off = c.amount(id(m)) - c.count_poured(id(m)) + c.count_removed(id(m)); assert.ok(Math.abs(off) < .5, `${m} was made or lost: ${off}`); } assert.equal(c.count_bad(), 0); };
+const kept = c => { assert.ok(Math.abs(c.food_off()) < .05, `plant food was made or lost: ${c.food_off()}`); for (const m of all) { const off = c.amount(id(m)) - c.count_poured(id(m)) + c.count_removed(id(m)); assert.ok(Math.abs(off) < .5, `${m} was made or lost: ${off}`); } assert.equal(c.count_bad(), 0); };
 const drag = (c, x0, y0, x1, y1, n) => { for (let i = 1; i <= n; i++) { c.hand_set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1); run(c, 1); } };
 
 test("random use of every tool: nothing lost, nothing out of place", () => {
@@ -93,9 +93,10 @@ test("a clear night brings mist, a sunny day clears it, and no water is lost", (
 test("shade keeps the ground cooler and damper than the sun does", () => {
     const c = whole(put => { put(0, 330, W, 400, "Bedrock"); put(0, 300, W, 330, "Dirt"); put(290, 270, 360, 282, "Bedrock"); put(350, 270, 360, 340, "Bedrock"); }, 3, true);
     const damp = x => { let t = 0; for (let e = -12; e <= 12; e++) for (let y = 300; y < 303; y++) t += c.ground_full(x + e, y) / 25; return t; }; // one column alone is mostly luck
+    const sun = () => [60, 105, 150, 195, 450, 495, 540, 585].reduce((t, x) => t + damp(x) / 8, 0); // and so is one patch: they differ more than sun and shade do
     let open = 0, shade = 0; c.sun_set(11.5); for (let k = 0; k < 50; k++) { run(c, 60); open += c.sunlit(150, 299) / 50; shade += c.sunlit(320, 299) / 50; } // clouds come and go
     assert.ok(open > shade * 2, `${open} ${shade}`);
-    assert.ok(c.warmth(150, 300) > c.warmth(320, 300) + 3 && damp(320) >= damp(150), `${c.warmth(150, 300)} ${c.warmth(320, 300)}, ${damp(150)} ${damp(320)}`);
+    assert.ok(c.warmth(150, 300) > c.warmth(320, 300) + 3 && damp(320) >= sun(), `${c.warmth(150, 300)} ${c.warmth(320, 300)}, ${sun()} ${damp(320)}`);
 });
 test("whatever is left of the garden, life comes back to it", () => {
     // Bare rock, dry sand, dug soil and drowned rock, with no plant, no seed and nothing sown.
