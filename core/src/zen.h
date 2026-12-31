@@ -34,6 +34,8 @@ static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v
 static inline int in_world(int x, int y) { return x >= 0 && y >= 0 && x < W && y < H; }
 uint32_t rnd(void);
 float rndf(void); // 0..1
+static inline uint32_t hash3(int a, int b2, uint32_t c) { uint32_t h = (uint32_t)a * 73856093u ^ (uint32_t)b2 * 19349663u ^ c * 83492791u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ h >> 16; }
+static inline float hashf(int a, int b2, uint32_t c) { return (hash3(a, b2, c) & 0xffff) / 65536.f; }
 
 // ledger.c: the only place matter is made or destroyed.
 extern double poured[MAX_MATS], removed[MAX_MATS];
@@ -112,6 +114,10 @@ void liquid_step(void);
 float liquid_touch(float x, float y);
 void liquid_clear(void);
 extern int liquid_ticks; float liquid_full(float x, float y); float liquid_held(float x, float y);
+
+// far.c: life on the land behind the garden
+typedef struct { float height, half, wide, leaf[3], light[3], turns[3], petal[3], bloom; int decid, showy, shape; } FarKind; // shape: 0 round, 1 a cone, 2 in tiers
+void far_step(void); void kind_look(int k, FarKind* to); float breeze_over(float x); float sky_get(int k), sun_get(int k);
 
 // sea.c
 void sea_clear(void), sea_step(void); int sea_here(void), sea_salt(int y); float sea_covers(int x, int y);

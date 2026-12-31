@@ -72,6 +72,16 @@ interface Exports {
     /** Which fold of rock each pixel is in, and how far along and across it, in quarters of a pixel. */
     fold_ptr(): number;
     backdrop(material: number): void;
+    far_kind(k: number): void;
+    far_row(near: number, seeds: number, seed: number): void;
+    far_tops(): number;
+    far_soil(): number;
+    far_show(): number;
+    far_cover(): number;
+    far_ptr(): number;
+    far_mist(): number;
+    far_draw(): number;
+    far_get(k: number): number;
     lie_ptr(): number;
     /** How much paler or darker each pixel of rock is drawn. */
     wash_ptr(): number;
@@ -126,7 +136,10 @@ export class Core {
         const map = new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT), land = paintWorld(name, seed, map);
         for (const c of land.seeds) map[c] = sown;
         // What's far behind is coloured by the same rock as the garden, before the garden's own strokes are laid.
-        this.distance = paintDistance(name, seed, land.flip, l => { stroke(l); x.backdrop(byName(l.rock).id); return new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4).slice(); });
+        const far = paintDistance(name, seed, land.flip, l => { stroke(l); x.backdrop(byName(l.rock).id); return new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4).slice(); });
+        this.distance = far.picture; const id = (k: string) => trees.findIndex(t => t.name === k);
+        for (const k of new Set(land.trees.map(t => id(t.kind)))) x.far_kind(k);
+        far.slopes.forEach((s, r) => { new Int16Array(x.memory.buffer, x.far_tops(), WIDTH * (r + 1)).set(s.top, WIDTH * r); for (const [at, a] of [[x.far_soil(), s.soil], [x.far_show(), s.show], [x.far_cover(), s.cover]] as const) new Uint8Array(x.memory.buffer, at, WIDTH * (r + 1)).set(a, WIDTH * r); x.far_row(s.near ? 1 : 0, s.seeds, seed * 31 + 7); });
         stroke(land);
         x.world_load();
         for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, s.of ? byName(s.of).id : stone);
@@ -171,6 +184,9 @@ export class Core {
 
     /** Pieces of the high streaks: two ends, how far each spreads to the side, and how thick each is. */
     ice() { return this.views!.ice.subarray(0, this.x.ice_draw() * 10); }
+
+    /** What grows far behind the garden, when it has changed: the rows that did, from `from`. And the mist that lies there, in boxes of 8 by 8 pixels. */
+    far() { const { x } = this; if (!x.far_draw()) return null; const from = x.far_get(0), rows = x.far_get(1) - from + 1; return { from, rows: Math.max(rows, 0), grown: new Uint8Array(x.memory.buffer, x.far_ptr() + from * WIDTH * 4, Math.max(rows, 0) * WIDTH * 4), mist: new Uint8Array(x.memory.buffer, x.far_mist(), WIDTH * HEIGHT / 64) }; }
 
     /** The froth, pixel by pixel, while there is any. */
     froth() { return this.x.froth_draw() ? this.views!.froth : null; }

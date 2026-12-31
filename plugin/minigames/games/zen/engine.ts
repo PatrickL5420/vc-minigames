@@ -97,7 +97,7 @@ export function createEngine(send: (m: FromEngine) => void) {
         }
         if (stepped || redraw) {
             const from = performance.now(), { image, liquid, path, tone, sun } = core.draw();
-            renderer.draw(image, liquid, path, tone, core.froth(), core.waves(), sun, () => core!.sky(), core.ice(), core.rain(), core.sun, handLook(core), calm);
+            renderer.draw(image, liquid, path, tone, core.froth(), core.waves(), core.far(), sun, () => core!.sky(), core.ice(), core.rain(), core.sun, handLook(core), calm);
             const took = performance.now() - from; drawCost += (took - drawCost) * .1;
             if (statsOn) draws.push(took);
             redraw = false;

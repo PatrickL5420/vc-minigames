@@ -18,7 +18,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D hills, waves, tone, froth, path, image, liquid, lit, mist, clouds;
+uniform sampler2D hills, grown, haze, waves, tone, froth, path, image, liquid, lit, mist, clouds;
 uniform vec3 disc, sun;           // where the sun is, and the light of the sky; its colour and strength
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform vec4 tint;                // what's dissolved, how much it sends back, how bright, how much it mirrors
@@ -54,8 +54,9 @@ float beam(vec2 p) {
 
 // Land far behind the garden. The air between takes some of its light and adds its own, more of it the further off (Koschmieder 1924): what's left is in the picture's alpha.
 vec4 hill(vec2 p, vec3 air, float day) {
-    vec4 h = texelFetch(hills, ivec2(clamp(p, vec2(0), size - 1.)), 0); vec3 lit = mix(vec3(.24, .26, .35), vec3(.74, .74, .75), day) + sun * .46;
-    return vec4(mix(air * vec3(1.05, 1.04, 1.02), h.rgb * lit, h.a), min(h.a * 12., 1.));
+    ivec2 at = ivec2(clamp(p, vec2(0), size - 1.)); vec4 h = texelFetch(hills, at, 0), g = texelFetch(grown, at, 0); if (g.a > 0.) h = g; // what grows there stands before the rock
+    float covers = min(h.a * 12., 1.); h.a *= exp(-texture(haze, p / size).r * 1.6 * 1.15); vec3 lit = mix(vec3(.24, .26, .35), vec3(.74, .74, .75), day) + sun * .46;
+    return vec4(mix(air * vec3(1.05, 1.04, 1.02), h.rgb * lit, h.a), covers);
 }
 
 // The sky as still water shows it.
@@ -262,6 +263,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     texture(12, WIDTH, WAVE_ROWS, gl.LINEAR, gl.R8); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, WAVE_ROWS, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(WIDTH * WAVE_ROWS).fill(255));
     gl.uniform1i(at("waves"), 12);
     texture(13, WIDTH, HEIGHT, gl.NEAREST); gl.uniform1i(at("hills"), 13);
+    texture(14, WIDTH, HEIGHT, gl.NEAREST); gl.uniform1i(at("grown"), 14); texture(15, WIDTH / 8, HEIGHT / 8, gl.LINEAR, gl.R8); gl.uniform1i(at("haze"), 15);
     gl.uniform1i(at("mist"), 4);
     gl.uniform1i(at("clouds"), 3);
     gl.uniform1i(at("lit"), 2);
@@ -279,7 +281,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
         tint(dissolved: number, back: number, bright: number, mirror: number) { gl.useProgram(program); gl.uniform4f(tintAt, dissolved, back, bright, mirror); },
         /** What stands behind this garden (worlds/distance.ts). */
         distance(land: Uint8Array) { gl.activeTexture(gl.TEXTURE13); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, land); },
-        draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, ripples: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
+        draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, ripples: Uint8Array | null, far: { from: number; rows: number; grown: Uint8Array; mist: Uint8Array; } | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);
             gl.bindVertexArray(plain);
@@ -290,6 +292,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, liquid);
             if (froth) { gl.activeTexture(gl.TEXTURE10); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, froth); }
             if (ripples) { gl.activeTexture(gl.TEXTURE12); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, WAVE_ROWS, gl.RED, gl.UNSIGNED_BYTE, ripples); }
+            if (far) { if (far.rows) { gl.activeTexture(gl.TEXTURE14); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, far.from, WIDTH, far.rows, gl.RGBA, gl.UNSIGNED_BYTE, far.grown); } gl.activeTexture(gl.TEXTURE15); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / 8, HEIGHT / 8, gl.RED, gl.UNSIGNED_BYTE, far.mist); }
             gl.activeTexture(gl.TEXTURE11);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH / 2, HEIGHT / 2, gl.RGBA, gl.UNSIGNED_BYTE, tone);
             gl.activeTexture(gl.TEXTURE9);

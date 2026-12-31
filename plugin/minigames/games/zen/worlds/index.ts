@@ -147,24 +147,26 @@ export class Land {
     /**
      * A rock as ink painters build them, from its outline. `turn` is how far it leans to the right: what's drawn on it runs along it and fans out
      * with its sides. Faces open partway down, one behind the other, lit on one side and in shade on the other, each with joints of its own.
-     * `cap` gives it a top you look down on. A dark line runs round it, thicker in the shade, and what lies behind it is darker along that line.
+     * `sheet` builds it of flat sheets instead, tilted by so much, as granite and bedded rock come apart (about half a metre thick, with upright joints a metre or two apart on
+     * Dartmoor): each ends where it broke, so the sides are steps and the top is level. `cap` gives it a top you look down on. A dark line runs round it, thicker in the shade, and what lies behind it is darker along that line.
      */
-    boulder(points: Mark[], brush: Brush, { turn = 0, cap = 0, light = -1, dark = 0 } = {}) {
-        this.hewn = true; const line = hew(points, this.random, turn), s = this.inside(line, true), c = Math.cos(turn), d = Math.sin(turn), frame = line.map(([x, y]) => [x * c + y * d, y * c - x * d]), low = Math.floor(Math.min(...frame.map(p => p[1]))), high = Math.ceil(Math.max(...frame.map(p => p[1]))), n = high - low + 1;
+    boulder(points: Mark[], brush: Brush, { turn = 0, cap = 0, light = -1, dark = 0, sheet }: { turn?: number; cap?: number; light?: number; dark?: number; sheet?: number } = {}) {
+        this.hewn = true; const line = hew(points, this.random, turn), drawn = this.inside(line, true), beds = sheet === undefined ? undefined : this.beds(drawn.mask, sheet, brush === "rain" || brush === "dry" ? .8 : 1), s = beds ? this.found(beds.mask) : drawn, c = Math.cos(turn), d = Math.sin(turn), frame = line.map(([x, y]) => [x * c + y * d, y * c - x * d]), low = Math.floor(Math.min(...frame.map(p => p[1]))), high = Math.ceil(Math.max(...frame.map(p => p[1]))), n = high - low + 1;
         const from = new Float32Array(n).fill(1e9), to = new Float32Array(n).fill(-1e9); for (let k = 0; k < n; k++) frame.forEach(([a, b], i) => { const [e, g] = frame[(i + 1) % frame.length], p = low + k; if ((b <= p) !== (g <= p)) { const q = a + (e - a) * (p - b) / (g - b); from[k] = Math.min(from[k], q); to[k] = Math.max(to[k], q); } });
         for (let k = 1; k < n; k++) if (from[k] > 1e8) { from[k] = from[k - 1]; to[k] = to[k - 1]; } for (let k = n - 2; k >= 0; k--) if (from[k] > 1e8) { from[k] = from[k + 1]; to[k] = to[k + 1]; }
         const even = (a: Float32Array) => a.map((_, k) => { let t = 0; for (let e = -9; e <= 9; e++) t += a[Math.max(0, Math.min(n - 1, k + e))]; return t / 19; }), left = even(from), right = even(to), cells: number[] = []; s.mask.forEach((m, o) => { if (m) cells.push(o); }); if (!cells.length) return s.cave;
         const wide = cells.length / n * 1.1, tall = Math.min(n, 330), count = Math.max(2, Math.min(6, Math.round(wide / 30))), faces = Array.from({ length: count }, (_, k) => { const at = (k + 1) / (count + 1) + this.from(-.06, .06), way: Point[] = []; let u = 0; for (let p = 0; p < n + 60; p += this.from(16, 46)) { way.push([at + u, p]); if (this.random() < .6 && p) p += this.from(1, 4); u = Math.max(-.16, Math.min(.16, u + this.from(-1, 1) * Math.min(.12, 9 / wide))); } return { way, start: k % 2 ? this.from(.12, .5) : this.from(-.1, .12), slope: this.from(-.7, .9) }; });
-        const cut = (way: Point[], p: number) => { let k = 1; while (k < way.length - 1 && way[k][1] < p) k++; const [a, b] = way[k - 1], [e, g] = way[k]; return a + (e - a) * (p - b) / (g - b); }, base = this.strokes + 1; this.strokes += count + 2;
+        const cut = (way: Point[], p: number) => { let k = 1; while (k < way.length - 1 && way[k][1] < p) k++; const [a, b] = way[k - 1], [e, g] = way[k]; return a + (e - a) * (p - b) / (g - b); }, base = this.strokes + 1; this.strokes += beds ? 4 : count + 2;
         const tones = Array.from({ length: count + 1 }, (_, k) => 40 - 92 * k / count + (k % 2 ? -16 : 10) + this.from(-8, 8)), face = new Uint8Array(WIDTH * HEIGHT), tone = new Float32Array(WIDTH * HEIGHT), fat = this.line([[47, .8], [17, .7], [8, .4]]), brow = this.steps(4), level = brush === "dry" || brush === "belt", tip = this.from(-.06, .06);
         const put = (x: number, y: number) => { const p = y * c - x * d - low, k = Math.max(0, Math.min(n - 1, Math.round(p))), q = x * c + y * d, w = Math.max(4, right[k] - left[k]); return { p, q, k, u: Math.max(0, Math.min(1, (q - left[k]) / w)) }; };
         for (const o of cells) {
             const x = o % WIDTH, y = Math.floor(o / WIDTH), { p, q, k, u } = put(x, y), U = light < 0 ? u : 1 - u, deep = y - s.cave.roof[x], down = p / tall; let at = 0; faces.forEach((g, i) => { const e = cut(g.way, p); if (U > e && down > g.start + g.slope * (U - e)) at = i + 1; });
-            if (cap && deep < cap + brow(x) - Math.max(0, .5 - U) * 6) at = count + 1; face[o] = at + 1; this.fold[o] = base + at;
+            if (cap && deep < cap + brow(x) - Math.max(0, .5 - U) * 6) at = count + 1; face[o] = at + 1; this.fold[o] = base + (beds ? beds.bed[o] % 4 : at);
             this.lie[o * 2] = 4 * (level ? .85 * (x + y * tip) : p * .5); this.lie[o * 2 + 1] = 4 * (level ? .85 * (y - x * tip) + at * 7 : u * wide * .5 + 100 + at * 50);
+            if (beds) { this.lie[o * 2] = 4 * beds.along(x, y); this.lie[o * 2 + 1] = 4 * beds.across(x, y); }
             const lit = light < 0 ? q - from[k] : to[k] - q, shade = light < 0 ? to[k] - q : q - from[k];
             tone[o] = (at > count ? 46 : tones[at]) - dark - 6 * Math.exp(-deep / 26) + 10 * smooth((deep - 70) / 120) ;
-            if (shade < 2.1 + fat(y) || lit < 1.5 + fat(y + 90) * .7 || deep < 1.5 + fat(x) * .6) tone[o] = Math.min(tone[o] - 50, -66);
+            if (beds) { tone[o] += beds.tone[o]; const open = (e: number) => x + e >= 0 && x + e < WIDTH && !s.mask[o + e]; if (open(light) || open(-light) || (fat(y) > -.3 && open(-2 * light)) || deep < 1.2 + fat(x) * .6) tone[o] = Math.min(tone[o] - 40, -66); } else if (shade < 2.1 + fat(y) || lit < 1.5 + fat(y + 90) * .7 || deep < 1.5 + fat(x) * .6) tone[o] = Math.min(tone[o] - 50, -66);
         }
         // The brush slows and presses where it turns.
         line.forEach(([x, y], i) => { const a = line[(i + line.length - 1) % line.length], b = line[(i + 1) % line.length], bend = Math.abs(Math.atan2((x - a[0]) * (b[1] - y) - (y - a[1]) * (b[0] - x), (x - a[0]) * (b[0] - x) + (y - a[1]) * (b[1] - y))); if (bend < .55) return; const w = 1.2 + 1.5 * Math.min(1, bend / 1.5); for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = Math.round(x) + u, Y = Math.round(y) + v, o = Y * WIDTH + X; if (X >= 0 && X < WIDTH && Y >= 0 && Y < HEIGHT && face[o] && u * u + v * v < w * w) tone[o] = Math.min(tone[o], -72); } });
@@ -180,6 +182,7 @@ export class Land {
             const o = cells[Math.floor(this.random() * cells.length)], own = face[o], top = own > count + 1, shade = top ? 46 : tones[own - 1], X = o % WIDTH, Y = Math.floor(o / WIDTH), far = apart * (shade < -10 ? 1 : 1.5) * this.from(.6, 1.5), e = Math.ceil(far); if (taken[o] || drift(X + Y * .3) + drift2(Y - X * .4) < (shade < -30 ? -.9 : shade < -5 ? -.15 : shade > 24 ? .75 : .3) + this.from(-.3, .3)) continue;
             for (let v = -e; v <= e; v++) for (let u = -e; u <= e; u++) if (u * u + v * v < far * far && X + u >= 0 && X + u < WIDTH && Y + v >= 0 && Y + v < HEIGHT) taken[o + v * WIDTH + u] = 1;
             const l = long * this.from(.6, 1.4) * (shade > 24 ? .7 : 1);
+            if (beds ? this.random() < .72 : false) { let x = X, y = Y; const l = this.from(7, 30), low = 1 - (1 - ink) * this.from(.5, 1); for (let t = 0; t < l; t++) { if (Math.sin(t * .37 + k) > -.8) soak(Math.round(x), Math.round(y), own, low); x -= light * Math.cos(sheet!); y -= light * Math.sin(sheet!); if (this.random() < .07) y += this.random() < .5 ? 1 : -1; } continue; }
             if (brush === "axe" && !top) {
                 // One slanted cut of a flat brush: it lands hard, lifts away, and some hairs run dry.
                 const lean = run(X, Y) - light * this.from(.05, .4), w = Math.round(wideness * this.from(.7, 1.3)), hairs = Array.from({ length: w }, () => this.from(.35, 1.1)); let x = X, y = Y;
@@ -196,11 +199,32 @@ export class Land {
                 }
             }
         }
-        // What's behind falls into its shadow.
+
+        // Short ledges, where a sheet has come away: a dark break with light along its lip, going down in steps.
+        if (!beds) for (let k = Math.round(cells.length / 1100); k > 0; k--) { const o = cells[Math.floor(this.random() * cells.length)], own = face[o], tilt = this.from(-.16, .16) + turn * .35; let x = o % WIDTH, y = Math.floor(o / WIDTH); for (let n = this.from(8, 30), t = 0; t < n; t++) { const X = Math.round(x), Y = Math.round(y), g = Y * WIDTH + X; if (X < 1 || X >= WIDTH || Y < 2 || Y >= HEIGHT - 1 || face[g] !== own) break; tone[g] = Math.min(tone[g], -62); if (face[g + WIDTH] === own) tone[g + WIDTH] -= 22; tone[g - WIDTH] += 20; x -= light; y -= light * Math.tan(tilt); if (this.random() < .1) y += this.from(1, 4); } }
         const near = new Float32Array(WIDTH * HEIGHT); for (const o of cells) { const x = o % WIDTH, y = Math.floor(o / WIDTH); if (!x || !y || x > WIDTH - 2 || (face[o - 1] && face[o + 1] && face[o - WIDTH])) continue; for (let v = -5; v <= 1; v++) for (let u = -5; u <= 5; u++) { const X = x + u, Y = y + v, g = Y * WIDTH + X; if (X >= 0 && X < WIDTH && Y >= 0 && !face[g] && this.fold[g]) near[g] = Math.max(near[g], Math.hypot(u, v) < 2.3 ? 1 : 1 - Math.hypot(u, v) / 6); } }
         near.forEach((e, g) => { if (e > 0) this.wash[g] = Math.max(-118, this.wash[g] - 44 * e); });
         for (const o of cells) this.wash[o] = Math.max(-118, Math.min(92, tone[o] * (this.rock === "Limestone" ? 1.5 : 1)));
         this.shape(this.rock, s.in, [null, "Black sand", "Pebbles", "Dirt", "Black earth", "Sand", "Gravel", "Peat"], s.box); this.each(x => { this.crown[x] = Math.min(this.crown[x], s.cave.roof[x]); }); return s.cave;
+    }
+    /** Cuts a rock into sheets that lie one on another. Each is there or not along its whole thickness, and its ends stick out or fall short on their own, so the outline goes in steps. */
+    private beds(rock: Uint8Array, tilt: number, size: number) {
+        const c = Math.cos(tilt), d = Math.sin(tilt), edges: number[] = [-900], out = new Uint8Array(rock.length), bed = new Uint8Array(rock.length), tone = new Float32Array(rock.length), reach = new Uint8Array(rock.length), bend = this.line([[130, 2.2], [47, .8]]);
+        const across = (x: number, y: number) => y * c - x * d + bend(x), along = (x: number, y: number) => x * c + y * d; while (edges[edges.length - 1] < 900) edges.push(edges[edges.length - 1] + size * (this.random() < .34 ? this.from(3, 6) : this.from(8, 18)));
+        // Joints cut each sheet into blocks; at the ends of a sheet some of those are gone.
+        const own = edges.map(() => ({ left: this.from(-4, 5), right: this.from(-4, 5), shade: this.from(-13, 13), wide: this.from(26, 53), at: this.from(0, 50) })), at = Int16Array.from({ length: 1802 }, () => 0); for (let v = 0, k = 0; v < 1802; v++) { while (k < edges.length - 2 && edges[k + 1] <= v - 901) k++; at[v] = k; }
+        const spans = new Map<number, [number, number]>(); for (let o = 0; o < rock.length; o++) if (rock[o]) { const y = Math.floor(o / WIDTH), x = o - y * WIDTH, q = spans.get(y); if (q) q[1] = x; else spans.set(y, [x, x]); }
+        for (let y = 1; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) {
+            const v = across(x, y), k = at[Math.floor(v) + 901], b = own[k], span = spans.get(y) ?? spans.get(y + 9); if (!span || x < span[0] - 8 || x > span[1] + 8) continue;
+            // A block is there if the rock is, halfway up its sheet.
+            const mid = (edges[k] + Math.min(edges[k + 1], edges[k] + 18)) / 2 - v, side = x < (span[0] + span[1]) / 2, X = Math.round(x - mid * d + (side ? -b.left : b.right)), Y = Math.round(y + mid * c), near = Math.max(0, Math.min(WIDTH - 1, X)); if (Y < 0) continue;
+            if (!(Y >= HEIGHT ? rock[(HEIGHT - 1) * WIDTH + near] : rock[Y * WIDTH + near])) continue; const o = y * WIDTH + x, up = v - edges[k], down = edges[k + 1] - v, u = along(x, y) + b.at, thin = edges[k + 1] - edges[k] < 7 * size, dry = Math.sin(u * .19 + k * 5) + Math.sin(u * .071 + k * 2);
+            out[o] = 1; bed[o] = k; tone[o] = b.shade + (up < 1.6 && !thin ? 24 : up < 3.4 && !thin ? 9 : 0) - (down < 1.1 && dry > -1.1 ? 58 : down < 2.6 && dry > .1 ? 30 : 0) - (!thin && (u % b.wide + b.wide) % b.wide < 1 && dry > -.9 ? 40 : 0);
+        }
+        // A sheet reaches no more than three pixels past what holds it up, and nothing thin is left standing on top.
+        for (let y = HEIGHT - 2; y > 0; y--) for (const by of [1, -1]) for (let k = 0, x = by > 0 ? 0 : WIDTH - 1, far = 99; k < WIDTH; k++, x += by) { const o = y * WIDTH + x; if (!out[o]) { far = 99; continue; } far = out[o + WIDTH] ? 0 : far + 1; reach[o] = by > 0 ? far : Math.min(reach[o], far); if (by < 0 && reach[o] > 3) { out[o] = 0; } }
+        for (let y = 1; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { let n = 0, free = true; while (x + n < WIDTH && out[y * WIDTH + x + n]) { if (out[(y - 1) * WIDTH + x + n]) free = false; n++; } if (n && n < 9 && free && x && x + n < WIDTH) out.fill(0, y * WIDTH + x, y * WIDTH + x + n); x += n; }
+        return { mask: out, bed, tone, along, across };
     }
     /** A line of flats and slants with corners between them, up to `high` either way. */
     private steps(high: number) { const at: Point[] = [[0, this.from(-high, high)]]; while (at[at.length - 1][0] < WIDTH) { const [x, y] = at[at.length - 1], w = this.from(9, 30), to = Math.max(-high, Math.min(high, y + this.from(-high, high))); at.push([x + w, y + this.from(-.6, .6)], [x + w + this.from(2, 7), to]); } return (x: number) => { const k = Math.max(1, at.findIndex(p => p[0] >= x)), [a, b] = at[k - 1], [c, d] = at[k]; return b + (d - b) * (x - a) / (c - a || 1); }; }
@@ -374,14 +398,14 @@ function downs(l: Land) {
     l.path([[0, level - 34], [60, level - 22], [110, level - 10], [a - 8, level - 6], [b + 8, level - 5], [420, level - 12], [639, level - 40]], low, 6); l.pool(a, b, level, l.from(18, 23), 3);
     l.boulder([[500, B], [524, 260], [534, 206], [566, 178 + j()], [606, 168], [660, 172], [660, B]], "dry", { turn: .1 });
     l.boulder([[378, B], [384, 250], [394, 168], [414, 120 + j(), 1], [440, 98 + j()], [476, 104, 1], [490, 140], [500, 220], [530, B]], "dry", { turn: .08 });
-    l.boulder([[484, B], [486, 210], [494, 158, 1], [510, 144 + j(3), 1], [534, 152, 1], [542, 196], [560, B]], "dry", { turn: -.12, dark: 14 });
+    l.boulder([[484, B], [486, 210], [494, 158, 1], [510, 144 + j(3), 1], [534, 152, 1], [542, 196], [560, B]], "dry", { sheet: .05, turn: -.12, dark: 14 });
     l.boulder([[308, B], [318, 344], [326, 282], [346, 214], [368, 176 + j(), 1], [392, 168 + j()], [414, 196], [428, 258], [452, B]], "dry", { turn: .2 });
     l.tuck(452, 262, [22, 26, 18, 24, 20], "dry");
     l.boulder([[330, B], [366, 368], [408, 322], [444, 268], [474, 232 + j()], [500, 224], [528, 244, 1], [552, 292], [592, 322], [660, 344], [660, B]], "dry", { turn: .5, cap: 9 });
-    l.boulder([[430, B], [470, 384], [520, 352], [574, 326 + j(), 1], [612, 330], [660, 352], [660, B]], "dry", { turn: .95, dark: 8 });
-    l.boulder([[288, B], [298, 366], [308, 340 + j(3), 1], [330, 332], [352, 346, 1], [372, 376], [400, B]], "dry", { turn: -.3, cap: 6, dark: 12 });
+    l.boulder([[430, B], [470, 384], [520, 352], [574, 326 + j(), 1], [612, 330], [660, 352], [660, B]], "dry", { sheet: .34, turn: .95, dark: 8 });
+    l.boulder([[288, B], [298, 366], [308, 340 + j(3), 1], [330, 332], [352, 346, 1], [372, 376], [400, B]], "dry", { sheet: -.12, turn: -.3, cap: 6, dark: 12 });
     l.boulder([[44, B], [58, 330], [66, 270 + j()], [84, 240 + j(), 1], [104, 232], [124, 250, 1], [130, 300], [146, B]], "dry", { turn: .16 });
-    l.boulder([[100, B], [112, 344], [122, 304 + j(3), 1], [146, 298], [158, 316, 1], [162, 350], [176, B]], "dry", { turn: -.14, dark: 14 }); l.boulder([[14, B], [34, 350], [56, 322, 1], [82, 326], [98, 354], [116, B]], "dry", { turn: .5, cap: 6 });
+    l.boulder([[100, B], [112, 344], [122, 304 + j(3), 1], [146, 298], [158, 316, 1], [162, 350], [176, B]], "dry", { sheet: -.06, turn: -.14, dark: 14 }); l.boulder([[14, B], [34, 350], [56, 322, 1], [82, 326], [98, 354], [116, B]], "dry", { turn: .5, cap: 6 });
     l.springs.push({ x: a + 6, y: level - 2, side: 1, rate: 6 }); l.drains.push({ x: b - 12, sill: level });
     l.skin = (x, y) => l.water[x] && y > level ? [["Clay", 3], ["Pebbles", 2]] : [["Black earth", 4], ["Dirt", 10]];
     l.trees.push({ x: 622, kind: "Beech" }, { x: 580, kind: "Beech" }, { x: 448, kind: "Hawthorn" }, { x: 388, kind: "Juniper" }, { x: 98, kind: "Juniper" }, { x: 20, kind: "Hawthorn" }, { x: 516, kind: "Mountain pine" }, { x: 146, kind: "Rowan" }, { x: 334, kind: "Juniper" });
@@ -411,11 +435,11 @@ function steppe(l: Land) {
     l.path([[0, level - 30], [160, level - 12], [a - 10, level - 6], [b + 10, level - 5], [520, level - 24], [639, level - 40]], low, 6); l.pool(a, b, level, l.from(11, 14), 3);
     l.boulder([[-20, B], [-20, 188], [24, 164 + j()], [74, 152 + j()], [112, 166, 1], [126, 206], [158, 244], [186, B]], "belt", { cap: 12 });
     l.boulder([[60, B], [84, 280], [108, 232, 1], [150, 214 + j()], [188, 222, 1], [200, 256], [222, 292], [248, B]], "belt", { turn: -.24, cap: 9 });
-    l.boulder([[-20, B], [-20, 262], [28, 236 + j()], [72, 242, 1], [88, 276], [124, 312], [150, B]], "belt", { turn: -.35, cap: 10 });
-    l.boulder([[120, B], [150, 338], [178, 296 + j(), 1], [220, 286], [250, 300, 1], [262, 330], [284, 352], [298, B]], "belt", { turn: -.2, cap: 8 });
-    l.boulder([[-20, B], [-20, 336], [50, 312 + j(3)], [120, 318, 1], [150, 340], [212, 354], [250, B]], "belt", { turn: -.7, cap: 9 });
+    l.boulder([[-20, B], [-20, 262], [28, 236 + j()], [72, 242, 1], [88, 276], [124, 312], [150, B]], "belt", { sheet: -.03, turn: -.35, cap: 10 });
+    l.boulder([[120, B], [150, 338], [178, 296 + j(), 1], [220, 286], [250, 300, 1], [262, 330], [284, 352], [298, B]], "belt", { sheet: .08, turn: -.2, cap: 8 });
+    l.boulder([[-20, B], [-20, 336], [50, 312 + j(3)], [120, 318, 1], [150, 340], [212, 354], [250, B]], "belt", { sheet: .05, turn: -.7, cap: 9 });
     l.boulder([[484, B], [500, 330], [520, 282, 1], [560, 256 + j()], [612, 240 + j()], [660, 236], [660, B]], "belt", { turn: .2, cap: 12 });
-    l.boulder([[446, B], [462, 352], [482, 322 + j(3), 1], [524, 310], [556, 320, 1], [576, 350], [612, B]], "belt", { turn: .3, cap: 8 }); l.boulder([[556, B], [580, 348], [612, 316, 1], [660, 306], [660, B]], "belt", { turn: .5, cap: 9 });
+    l.boulder([[446, B], [462, 352], [482, 322 + j(3), 1], [524, 310], [556, 320, 1], [576, 350], [612, B]], "belt", { sheet: -.05, turn: .3, cap: 8 }); l.boulder([[556, B], [580, 348], [612, 316, 1], [660, 306], [660, B]], "belt", { turn: .5, cap: 9 });
     l.skin = (x, y) => l.water[x] && y > level ? [["Clay", 4], ["Sand", 2]] : [["Black earth", 11], ["Loess", 5]];
     l.trees.push({ x: 60, kind: "Chinese elm" }, { x: l.from(92, 104), kind: "Dwarf almond" }, { x: 164, kind: "Chinese elm" }, { x: 228, kind: "Dwarf almond" }, { x: 596, kind: "Chinese elm" }, { x: 632, kind: "Hawthorn" }, { x: 552, kind: "Dwarf almond" }, { x: 512, kind: "Dwarf almond" }, { x: 40, y: 200, kind: "Dwarf almond" }, { x: 24, kind: "Dwarf almond" });
     l.stones.push({ x: 362, y: level + 3, angle: j(.3), w: 9, h: 6, of: "Sandstone" }); l.tint = [.1, .1, .6, .24]; l.flip = l.random() < .5;
@@ -428,15 +452,15 @@ function moor(l: Land) {
     const pools = [{ a: 284, b: 326, d: 16 }, { a: 360, b: 420, d: 21 }, { a: 454, b: 494, d: 14 }].map(p => ({ a: Math.round(p.a + j(4)), b: Math.round(p.b + j(4)), d: p.d }));
     // The crown: one leans away, one stands, one leans out.
     l.boulder([[-20, B], [-20, 110], [-6, 76 + j(), 1], [14, 66], [30, 84, 1], [34, 140], [44, B]], "axe", { turn: -.16 }); l.boulder([[84, B], [90, 160], [98, 118 + j(), 1], [118, 108], [130, 128, 1], [138, 180], [160, B]], "axe", { turn: .1, dark: 12 });
-    l.boulder([[22, B], [28, 130], [38, 78], [54, 44 + j(), 1], [74, 36 + j()], [94, 60, 1], [102, 100], [98, 150], [116, B]], "axe", { turn: .14 });
+    l.boulder([[22, B], [28, 130], [38, 78], [54, 44 + j(), 1], [74, 36 + j()], [94, 60, 1], [102, 100], [98, 150], [116, B]], "axe", { sheet: .07, turn: .14 });
     // The shoulder, and its nose.
     l.boulder([[-20, B], [-20, 178], [22, 166], [62, 156 + j()], [104, 172], [150, 206], [190, 222 + j()], [218, 212, 1], [236, 236, 1], [234, 276], [246, 330], [262, B]], "axe", { turn: -.5, cap: 7 });
     l.tuck(98, 300, [22, 18, 26, 16], "axe");
-    l.boulder([[60, B], [84, 350], [120, 294], [160, 254 + j()], [194, 238, 1], [214, 254, 1], [206, 290], [186, 340], [176, B]], "axe", { turn: .62, cap: 8 });
+    l.boulder([[60, B], [84, 350], [120, 294], [160, 254 + j()], [194, 238, 1], [214, 254, 1], [206, 290], [186, 340], [176, B]], "axe", { sheet: -.62, turn: .62, cap: 8 });
     l.boulder([[-20, B], [-20, 262], [10, 240 + j()], [40, 250, 1], [62, 292], [92, 330], [120, B]], "axe", { turn: -.42 });
-    l.boulder([[-20, B], [-20, 330], [40, 312 + j(3)], [110, 318], [156, 310, 1], [186, 322], [212, 330, 1], [216, 354], [234, B]], "axe", { turn: -.08, cap: 15 }); l.boulder([[176, B], [182, 352], [190, 334, 1], [222, 328], [240, 342, 1], [246, 366], [262, B]], "axe", { turn: .22, dark: 22 });
+    l.boulder([[-20, B], [-20, 330], [40, 312 + j(3)], [110, 318], [156, 310, 1], [186, 322], [212, 330, 1], [216, 354], [234, B]], "axe", { sheet: -.04, turn: -.08, cap: 15 }); l.boulder([[176, B], [182, 352], [190, 334, 1], [222, 328], [240, 342, 1], [246, 366], [262, B]], "axe", { turn: .22, dark: 22 });
     // The answer.
-    l.boulder([[560, B], [576, 340], [598, 292 + j(), 1], [622, 276], [660, 284], [660, B]], "axe", { turn: .34, cap: 7 }); l.boulder([[522, B], [534, 362], [550, 330 + j(3), 1], [580, 322], [602, 340, 1], [618, 370], [632, B]], "axe", { turn: -.36, cap: 6, dark: 10 });
+    l.boulder([[560, B], [576, 340], [598, 292 + j(), 1], [622, 276], [660, 284], [660, B]], "axe", { sheet: .06, turn: .34, cap: 7 }); l.boulder([[522, B], [534, 362], [550, 330 + j(3), 1], [580, 322], [602, 340, 1], [618, 370], [632, B]], "axe", { sheet: -.2, turn: -.36, cap: 6, dark: 10 });
     for (const p of pools) l.shape(null, (x, y) => { const u = (x - p.a) / (p.b - p.a); return u > 0 && u < 1 && y >= level - 26 && y < level + p.d * Math.sin(Math.PI * u) ** .6; }, ["Granite"]);
     for (const p of pools) { for (let x = p.a; x <= p.b; x++) l.water[x] = level; l.springs.push({ x: p.a + 6, y: level - 2, side: 1, rate: 14 }); l.drains.push({ x: p.b - 10, sill: level }); }
     l.skin = (x, y) => l.water[x] && y > level ? [["Peat", 5]] : y > 330 && x > 262 ? [["Peat", 20]] : [["Peat", 11], ["Sand", 2]];
@@ -450,14 +474,16 @@ function mountain(l: Land) {
     l.path([[0, 330], [240, 350], [a - 8, level - 6], [b + 8, level - 6], [639, level - 26]], low, 3); l.pool(a, b, level, 17, 3);
     l.boulder([[-20, B], [-20, 210], [4, 162 + j()], [26, 134 + j()], [46, 146, 1], [58, 206], [78, 280], [112, B]], "rain", { turn: -.12, dark: 10 });
     l.boulder([[24, B], [62, 336], [88, 252], [96, 182], [118, 132 + j(), 1], [160, 106], [190, 62 + j(), 1], [222, 46 + j()], [254, 56, 1], [264, 110], [272, 186], [292, 264], [326, B]], "rain", { turn: .12 });
-    l.boulder([[256, B], [268, 320], [276, 232], [290, h + 4, 1], [318, h], [344, h, 1], [352, h + 34], [354, 300], [364, B]], "rain", { dark: 6 });
-    l.boulder([[60, B], [92, 336], [108, 246], [132, 184], [168, 148 + j()], [200, 142, 1], [222, 182], [234, 262], [258, 334], [292, B]], "rain", { turn: -.1 });
+    l.boulder([[256, B], [268, 320], [276, 232], [290, h + 4, 1], [318, h], [344, h, 1], [352, h + 34], [354, 300], [364, B]], "rain", { sheet: .03, dark: 6 });
+    l.boulder([[60, B], [92, 336], [108, 246], [132, 184], [168, 148 + j()], [200, 142, 1], [222, 182], [234, 262], [258, 334], [292, B]], "rain", { sheet: -.1, turn: -.1 });
     l.tuck(206, 268, [16, 22, 18, 24], "rain");
     l.boulder([[96, B], [126, 356], [146, 286], [176, 242 + j()], [202, 232], [222, 268], [240, 330], [276, B]], "rain", { turn: .22 }); l.boulder([[-20, B], [-20, 286], [18, 252 + j()], [50, 262, 1], [74, 306], [104, 350], [140, B]], "rain", { turn: -.5 });
     l.boulder([[454, B], [462, 334], [474, 262], [496, 206], [518, 176 + j(), 1], [546, 170], [562, 196, 1], [576, 238], [612, 268], [660, 284], [660, B]], "rain", { turn: -.16 });
-    l.boulder([[476, B], [498, 346], [520, 300, 1], [548, 268 + j(), 1], [578, 276], [606, 316, 1], [660, 334], [660, B]], "rain", { turn: .3 });
-    l.tuck(286, 344, [20, 14, 24], "rain"); l.boulder([[-20, B], [-20, 352], [30, 344 + j(3), 1], [92, 338], [116, 350, 1], [134, 346, 1], [176, 356, 1], [188, 384], [206, B]], "rain", { turn: -.2, cap: 12 });
-    l.boulder([[172, B], [186, 388], [214, 366, 1], [258, 372], [290, 356 + j(3), 1], [330, 352], [352, 360, 1], [358, 380], [368, B]], "rain", { turn: .5, cap: 9, dark: 8 }); l.boulder([[450, B], [456, 366], [466, 348 + j(3), 1], [512, 344], [530, 358, 1], [570, 364, 1], [586, 390], [606, B]], "rain", { turn: -.3, cap: 9 });
+    l.boulder([[476, B], [498, 346], [520, 300, 1], [548, 268 + j(), 1], [578, 276], [606, 316, 1], [660, 334], [660, B]], "rain", { sheet: .28, turn: .3 });
+    l.tuck(286, 344, [20, 14, 24], "rain"); l.boulder([[-20, B], [-20, 352], [30, 344 + j(3), 1], [92, 338], [116, 350, 1], [134, 346, 1], [176, 356, 1], [188, 384], [206, B]], "rain", { sheet: -.05, turn: -.2, cap: 12 });
+    l.boulder([[172, B], [186, 388], [214, 366, 1], [258, 372], [290, 356 + j(3), 1], [330, 352], [352, 360, 1], [358, 380], [368, B]], "rain", { sheet: .09, turn: .5, cap: 9, dark: 8 }); l.boulder([[450, B], [456, 366], [466, 348 + j(3), 1], [512, 344], [530, 358, 1], [570, 364, 1], [586, 390], [606, B]], "rain", { sheet: -.08, turn: -.3, cap: 9 });
+    // The fall runs off a bare shelf.
+    l.shape(null, (x, y) => x > 300 && x < 366 && y < h + (x - 300) * .05 && y > h - 24, ["Limestone"]);
     l.springs.push({ x: 320, y: h - 2, side: 1, rate: 34 }); l.drains.push({ x: b - 10, sill: level });
     l.skin = (x, y) => l.water[x] && y > level - 2 ? [["Pebbles", 2]] : x > 292 && x < 368 && y < 336 ? [] : Math.sin(x / 11) + Math.sin(x / 4.3) > 1.2 ? [["Gravel", 3], ["Dirt", 9]] : [["Black earth", 3], ["Dirt", 11]];
     l.trees.push({ x: 220, kind: "Mountain pine" }, { x: 150, kind: "Mountain pine" }, { x: 30, kind: "Mountain pine" }, { x: 544, kind: "Mountain pine" }, { x: 600, kind: "Larch" }, { x: 632, kind: "Larch" }, { x: 188, y: 160, kind: "Rowan" }, { x: 26, y: 262, kind: "Larch" }, { x: 502, y: 320, kind: "Rowan" }, { x: 300, y: 320, kind: "Rowan" });

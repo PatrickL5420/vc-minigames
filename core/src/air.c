@@ -97,6 +97,8 @@ static void gust_step(void) { if (!gusty) return; const float k = --gusty ? expf
 #define SMOOTH .005f // px: open water, 0.2 mm, so the wind runs faster just above a pond
 static float wind_[2][AH][AW], when_, run_, ease_; static int breeze_on = 1;
 static float breeze_at(int n, float x, float y) { x = clampf(x / A - .5f, 0, AW - 1.001f); y = clampf(y / A - .5f, 0, AH - 1.001f); const int i = x, j = y; const float a = x - i, e = y - j; return mixf(mixf(wind_[n][j][i], wind_[n][j][i + 1], a), mixf(wind_[n][j + 1][i], wind_[n][j + 1][i + 1], a), e); }
+/** The wind high over the garden, which is what blows far off. Your hand's is left out. */
+float breeze_over(float x) { return breeze_at(0, x, 14); }
 /** Switches the garden's own wind on or off, for anyone who has asked for less motion. It dies down over a few seconds. */
 EXPORT void air_breeze(int on) { breeze_on = on; }
 /** For tests: the wind at a point. */

@@ -11,8 +11,6 @@ uint8_t rock_r[CELLS], rock_d[CELLS]; // damage to fixed rock's bonds: to the ri
  * pixel, which bed, block, crystal or fibre it's part of; the bond between two of the same is
  * strong, and where they differ it's weak. The same layers give each pixel its shade, so what you
  * see is where it will break. */
-static inline uint32_t hash3(int a, int b2, uint32_t c) { uint32_t h = (uint32_t)a * 73856093u ^ (uint32_t)b2 * 19349663u ^ c * 83492791u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ h >> 16; }
-static inline float hashf(int a, int b2, uint32_t c) { return (hash3(a, b2, c) & 0xffff) / 65536.f; }
 /** The nearest of a jittered lattice of points: crystals and clods. */
 static uint32_t crystal(float x, float y, float size, uint32_t seed) {
     int cx = floorf(x / size), cy = floorf(y / size); uint32_t id = 0; float bd = 1e9f;

@@ -112,4 +112,6 @@ test("a new garden starts from seeds that come up, and the same seed gives the s
     const grow = (name, seed) => { const c = new Core(wasm); c.newWorld(name, seed); return c.x; }, look = c => { c.render(); return Buffer.from(c.memory.buffer, c.image_ptr(), W * H * 4).toString("base64"); };
     const a = grow("meadow", 4); assert.ok(look(a) === look(grow("meadow", 4)), "the same seed gave two gardens");
     for (const c of [a, grow("gorge", 2), grow("canyon", 1)]) { assert.equal(c.plant_stat(1), 0, "it started with trees"); run(c, 1500); assert.ok(c.plant_stat(1) > 1 && c.life_cover() < 60, `${c.plant_stat(1)} trees, ${c.life_cover()}% bare`); kept(c); }
+    // The land far behind it starts bare too, and is never bare for good.
+    assert.equal(grow("moor", 3).far_get(2), 0); const far = grow("moor", 3); far.far_run(400, -1); assert.ok(far.far_get(2) > 15 && far.far_get(3) > 70, `far off: ${far.far_get(2)} trees, ${far.far_get(3)}% green`); far.far_run(1500, -1); assert.ok(far.far_get(2) > 15);
 });

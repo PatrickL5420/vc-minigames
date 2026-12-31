@@ -79,6 +79,8 @@ typedef struct { short x, y; uint8_t h, goal, tone; signed char lean; float sap,
 static Blade blades[MAX_BLADES]; static int nblades, nfl;
 
 EXPORT void set_kind(int k, int p, float v) { if (k >= 0 && k < MAX_KINDS && p >= 0 && p < K_COUNT) { kinds[k][p] = v; if (k >= nkinds) nkinds = k + 1; } }
+/** How a kind looks from far off (far.c). */
+void kind_look(int k, FarKind* to) { const float* p = kinds[k]; to->height = p[K_HEIGHT]; to->half = p[K_HALF]; to->decid = p[K_DECID] > 0; to->showy = p[K_FLOWER] >= .3f; to->bloom = p[K_BLOOM]; to->shape = !to->decid ? 2 : p[K_CONE] > .4f ? 1 : 0; to->wide = to->shape == 1 ? .24f : .32f; for (int q = 0; q < 3; q++) { to->leaf[q] = p[K_R + q] * .86f; to->light[q] = p[K_R2 + q]; to->turns[q] = p[K_TU + q]; to->petal[q] = p[K_FR + q]; } }
 enum { MOST_OPEN = 96 }; static int open_[MOST_OPEN], nopen, seen_open, ripe_[MOST_OPEN], nripe, seen_ripe; // some of the flowers that are open, and of the fruit that's ripe, for whoever comes to look
 static int small[MOST_OPEN], nsmall, seen_small, sown, come_up; enum { S_BLOWS = 1 << 14, S_FLOATS = 1 << 15 }; // the same for small plants: CELLS + 48 x which plant + which part. A seed's own marks: whether it's on a plume, and whether it floats
 static uint8_t lies[W]; // where a seed is waiting
