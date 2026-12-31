@@ -7,6 +7,7 @@
 
 import { trees } from "../life";
 import { byName } from "../materials";
+import { hew, type Mark } from "./hew";
 
 export const WIDTH = 640;
 export const HEIGHT = 400;
@@ -17,9 +18,7 @@ export const CLEAR: Tint = [.06, .05, .6, .2];
 
 export type Random = () => number;
 /** The marks that texture a slab. */
-type Brush = "axe" | "rain" | "hemp" | "dry" | "belt";
-/** A point of an outline. With a third number it's a corner. */
-type Mark = [x: number, y: number, corner?: number];
+export type Brush = "axe" | "rain" | "hemp" | "dry" | "belt";
 export interface Stone { x: number; y: number; angle: number; w: number; h: number; /** Of ordinary stone if it isn't given. */ of?: string; }
 export interface Log { x: number; y: number; angle: number; length: number; }
 /** Where a seed of a tree lies: on the first ground down from the sky, or from y. */
@@ -66,6 +65,8 @@ export class Land {
     rock = "Bedrock";
     /** Laid out from left to right, and then turned round. */
     flip = false;
+    /** Hewn rock keeps its corners, and only loses slivers. */
+    hewn = false;
     readonly stones: Stone[] = [];
     readonly logs: Log[] = [];
     readonly trees: Planted[] = [];
@@ -143,41 +144,30 @@ export class Land {
         s.mask.forEach((m, o) => { if (!m) return; const x = o % WIDTH - ox, y = Math.floor(o / WIDTH) - oy; this.fold[o] = id; this.lie[o * 2] = 4 * (x * c + y * d); this.lie[o * 2 + 1] = 4 * (y * c - x * d + 200); this.wash[o] = wash(Math.floor(o / WIDTH) - s.cave.roof[o % WIDTH]); });
         this.shape(this.rock, s.in, [null, "Black sand", "Pebbles", "Dirt", "Black earth", "Sand", "Gravel"], s.box); this.each(x => { this.crown[x] = Math.min(this.crown[x], s.cave.roof[x]); }); return s.cave;
     }
-    /** An outline as a brush draws it: curves with corners in them (a third number makes a point a corner), in short uneven strokes. The curve is slack for soft rock and tight for hard. */
-    private contour(points: Mark[], slack: number): Point[] {
-        const fine: Point[] = [], out: Point[] = [points[0].slice(0, 2) as Point]; let gone = 0, next = this.from(5, 16);
-        for (let i = 0; i < points.length - 1; i++) {
-            const a = points[i], b = points[i + 1], before = a[2] || !i ? a : points[i - 1], after = b[2] || i + 2 >= points.length ? b : points[i + 2];
-            for (let k = 1; k <= 24; k++) { const t = k / 24, m = (1 - slack) / 2; fine.push([0, 1].map(e => { const u = m * (b[e]! - before[e]!), v = m * (after[e]! - a[e]!), d = b[e]! - a[e]!; return a[e]! + u * t + (3 * d - 2 * u - v) * t * t + (u + v - 2 * d) * t ** 3; }) as Point); }
-            const [x, y] = fine[fine.length - 1]; let [u, v] = out[out.length - 1];
-            for (const [c, d] of fine) { gone += Math.hypot(c - u, d - v); u = c; v = d; if (gone > next) { out.push([c + this.from(-1.6, 1.6), d + this.from(-1.4, 1.4)]); gone = 0; next = this.from(5, 19); } }
-            fine.length = 0; if (b[2] || i === points.length - 2) { out.push([x, y]); gone = 0; }
-        }
-        return out;
-    }
     /**
      * A rock as ink painters build them, from its outline. `turn` is how far it leans to the right: what's drawn on it runs along it and fans out
      * with its sides. Faces open partway down, one behind the other, lit on one side and in shade on the other, each with joints of its own.
      * `cap` gives it a top you look down on. A dark line runs round it, thicker in the shade, and what lies behind it is darker along that line.
      */
     boulder(points: Mark[], brush: Brush, { turn = 0, cap = 0, light = -1, dark = 0 } = {}) {
-        const line = this.contour(points, brush === "belt" || brush === "hemp" ? -.5 : .2), s = this.inside(line, true), c = Math.cos(turn), d = Math.sin(turn), frame = line.map(([x, y]) => [x * c + y * d, y * c - x * d]), low = Math.floor(Math.min(...frame.map(p => p[1]))), high = Math.ceil(Math.max(...frame.map(p => p[1]))), n = high - low + 1;
+        this.hewn = true; const line = hew(points, this.random, turn), s = this.inside(line, true), c = Math.cos(turn), d = Math.sin(turn), frame = line.map(([x, y]) => [x * c + y * d, y * c - x * d]), low = Math.floor(Math.min(...frame.map(p => p[1]))), high = Math.ceil(Math.max(...frame.map(p => p[1]))), n = high - low + 1;
         const from = new Float32Array(n).fill(1e9), to = new Float32Array(n).fill(-1e9); for (let k = 0; k < n; k++) frame.forEach(([a, b], i) => { const [e, g] = frame[(i + 1) % frame.length], p = low + k; if ((b <= p) !== (g <= p)) { const q = a + (e - a) * (p - b) / (g - b); from[k] = Math.min(from[k], q); to[k] = Math.max(to[k], q); } });
         for (let k = 1; k < n; k++) if (from[k] > 1e8) { from[k] = from[k - 1]; to[k] = to[k - 1]; } for (let k = n - 2; k >= 0; k--) if (from[k] > 1e8) { from[k] = from[k + 1]; to[k] = to[k + 1]; }
         const even = (a: Float32Array) => a.map((_, k) => { let t = 0; for (let e = -9; e <= 9; e++) t += a[Math.max(0, Math.min(n - 1, k + e))]; return t / 19; }), left = even(from), right = even(to), cells: number[] = []; s.mask.forEach((m, o) => { if (m) cells.push(o); }); if (!cells.length) return s.cave;
-        const wide = cells.length / n * 1.1, tall = Math.min(n, 330), count = Math.max(2, Math.min(6, Math.round(wide / 30))), faces = Array.from({ length: count }, (_, k) => { const at = (k + 1) / (count + 1) + this.from(-.06, .06), way: Point[] = []; let u = 0; for (let p = 0; p < n + 60; p += this.from(16, 46)) { way.push([at + u, p]); u = Math.max(-.16, Math.min(.16, u + this.from(-1, 1) * Math.min(.1, 11 / wide))); } return { way, start: k % 2 ? this.from(.12, .5) : this.from(-.1, .12), slope: this.from(-.7, .9) }; });
+        const wide = cells.length / n * 1.1, tall = Math.min(n, 330), count = Math.max(2, Math.min(6, Math.round(wide / 30))), faces = Array.from({ length: count }, (_, k) => { const at = (k + 1) / (count + 1) + this.from(-.06, .06), way: Point[] = []; let u = 0; for (let p = 0; p < n + 60; p += this.from(16, 46)) { way.push([at + u, p]); if (this.random() < .6 && p) p += this.from(1, 4); u = Math.max(-.16, Math.min(.16, u + this.from(-1, 1) * Math.min(.12, 9 / wide))); } return { way, start: k % 2 ? this.from(.12, .5) : this.from(-.1, .12), slope: this.from(-.7, .9) }; });
         const cut = (way: Point[], p: number) => { let k = 1; while (k < way.length - 1 && way[k][1] < p) k++; const [a, b] = way[k - 1], [e, g] = way[k]; return a + (e - a) * (p - b) / (g - b); }, base = this.strokes + 1; this.strokes += count + 2;
-        const tones = Array.from({ length: count + 1 }, (_, k) => 40 - 92 * k / count + (k % 2 ? -16 : 10) + this.from(-8, 8)), face = new Uint8Array(WIDTH * HEIGHT), tone = new Float32Array(WIDTH * HEIGHT), fat = this.line([[47, .8], [17, .7], [8, .4]]), brow = this.line([[60, 4], [23, 2]]), level = brush === "dry" || brush === "belt", tip = this.from(-.06, .06);
+        const tones = Array.from({ length: count + 1 }, (_, k) => 40 - 92 * k / count + (k % 2 ? -16 : 10) + this.from(-8, 8)), face = new Uint8Array(WIDTH * HEIGHT), tone = new Float32Array(WIDTH * HEIGHT), fat = this.line([[47, .8], [17, .7], [8, .4]]), brow = this.steps(4), level = brush === "dry" || brush === "belt", tip = this.from(-.06, .06);
         const put = (x: number, y: number) => { const p = y * c - x * d - low, k = Math.max(0, Math.min(n - 1, Math.round(p))), q = x * c + y * d, w = Math.max(4, right[k] - left[k]); return { p, q, k, u: Math.max(0, Math.min(1, (q - left[k]) / w)) }; };
         for (const o of cells) {
             const x = o % WIDTH, y = Math.floor(o / WIDTH), { p, q, k, u } = put(x, y), U = light < 0 ? u : 1 - u, deep = y - s.cave.roof[x], down = p / tall; let at = 0; faces.forEach((g, i) => { const e = cut(g.way, p); if (U > e && down > g.start + g.slope * (U - e)) at = i + 1; });
             if (cap && deep < cap + brow(x) - Math.max(0, .5 - U) * 6) at = count + 1; face[o] = at + 1; this.fold[o] = base + at;
             this.lie[o * 2] = 4 * (level ? .85 * (x + y * tip) : p * .5); this.lie[o * 2 + 1] = 4 * (level ? .85 * (y - x * tip) + at * 7 : u * wide * .5 + 100 + at * 50);
             const lit = light < 0 ? q - from[k] : to[k] - q, shade = light < 0 ? to[k] - q : q - from[k];
-            tone[o] = (at > count ? 46 : tones[at]) - dark - 14 * Math.exp(-deep / 26) + 14 * smooth((deep - 70) / 120) - (shade < 1.9 + fat(y) || lit < .9 + fat(y + 90) * .6 || deep < 1.2 + fat(x) * .5 ? 86 : 0);
+            tone[o] = (at > count ? 46 : tones[at]) - dark - 6 * Math.exp(-deep / 26) + 10 * smooth((deep - 70) / 120) ;
+            if (shade < 2.1 + fat(y) || lit < 1.5 + fat(y + 90) * .7 || deep < 1.5 + fat(x) * .6) tone[o] = Math.min(tone[o] - 50, -66);
         }
         // The brush slows and presses where it turns.
-        line.forEach(([x, y], i) => { const a = line[(i + line.length - 2) % line.length], b = line[(i + 2) % line.length], bend = Math.abs(Math.atan2((x - a[0]) * (b[1] - y) - (y - a[1]) * (b[0] - x), (x - a[0]) * (b[0] - x) + (y - a[1]) * (b[1] - y))); if (bend < .55) return; const w = 1.2 + 1.5 * Math.min(1, bend / 1.5); for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = Math.round(x) + u, Y = Math.round(y) + v, o = Y * WIDTH + X; if (X >= 0 && X < WIDTH && Y >= 0 && Y < HEIGHT && face[o] && u * u + v * v < w * w) tone[o] = Math.min(tone[o], -72); } });
+        line.forEach(([x, y], i) => { const a = line[(i + line.length - 1) % line.length], b = line[(i + 1) % line.length], bend = Math.abs(Math.atan2((x - a[0]) * (b[1] - y) - (y - a[1]) * (b[0] - x), (x - a[0]) * (b[0] - x) + (y - a[1]) * (b[1] - y))); if (bend < .55) return; const w = 1.2 + 1.5 * Math.min(1, bend / 1.5); for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = Math.round(x) + u, Y = Math.round(y) + v, o = Y * WIDTH + X; if (X >= 0 && X < WIDTH && Y >= 0 && Y < HEIGHT && face[o] && u * u + v * v < w * w) tone[o] = Math.min(tone[o], -72); } });
         // Between faces the line comes and goes, as a brush runs dry.
         for (const o of cells) { const x = o % WIDTH, y = Math.floor(o / WIDTH); if (x && y && ((face[o - 1] && face[o - 1] !== face[o] && fat(y * 1.7 + 40) > -.5) || (face[o - WIDTH] && face[o - WIDTH] !== face[o] && fat(x * 1.7) > -.3))) tone[o] -= 50; }
         // Brush marks, after Way and Shih (2001). Each starts from a knot, and knots keep a distance from each other: close together in the shade, far apart in
@@ -207,11 +197,13 @@ export class Land {
             }
         }
         // What's behind falls into its shadow.
-        const near = new Float32Array(WIDTH * HEIGHT); for (const o of cells) { const x = o % WIDTH, y = Math.floor(o / WIDTH); if (!x || !y || x > WIDTH - 2 || (face[o - 1] && face[o + 1] && face[o - WIDTH])) continue; for (let v = -9; v <= 1; v++) for (let u = -8; u <= 8; u++) { const X = x + u, Y = y + v, g = Y * WIDTH + X; if (X >= 0 && X < WIDTH && Y >= 0 && !face[g] && this.fold[g]) near[g] = Math.max(near[g], 1 - Math.hypot(u, v) / 9); } }
+        const near = new Float32Array(WIDTH * HEIGHT); for (const o of cells) { const x = o % WIDTH, y = Math.floor(o / WIDTH); if (!x || !y || x > WIDTH - 2 || (face[o - 1] && face[o + 1] && face[o - WIDTH])) continue; for (let v = -5; v <= 1; v++) for (let u = -5; u <= 5; u++) { const X = x + u, Y = y + v, g = Y * WIDTH + X; if (X >= 0 && X < WIDTH && Y >= 0 && !face[g] && this.fold[g]) near[g] = Math.max(near[g], Math.hypot(u, v) < 2.3 ? 1 : 1 - Math.hypot(u, v) / 6); } }
         near.forEach((e, g) => { if (e > 0) this.wash[g] = Math.max(-118, this.wash[g] - 44 * e); });
         for (const o of cells) this.wash[o] = Math.max(-118, Math.min(92, tone[o] * (this.rock === "Limestone" ? 1.5 : 1)));
         this.shape(this.rock, s.in, [null, "Black sand", "Pebbles", "Dirt", "Black earth", "Sand", "Gravel", "Peat"], s.box); this.each(x => { this.crown[x] = Math.min(this.crown[x], s.cave.roof[x]); }); return s.cave;
     }
+    /** A line of flats and slants with corners between them, up to `high` either way. */
+    private steps(high: number) { const at: Point[] = [[0, this.from(-high, high)]]; while (at[at.length - 1][0] < WIDTH) { const [x, y] = at[at.length - 1], w = this.from(9, 30), to = Math.max(-high, Math.min(high, y + this.from(-high, high))); at.push([x + w, y + this.from(-.6, .6)], [x + w + this.from(2, 7), to]); } return (x: number) => { const k = Math.max(1, at.findIndex(p => p[0] >= x)), [a, b] = at[k - 1], [c, d] = at[k]; return b + (d - b) * (x - a) / (c - a || 1); }; }
     /** Small square rocks, tucked in where big ones meet, each leaning its own way. They reach down behind what's drawn in front of them next. */
     tuck(x: number, y: number, sizes: number[], brush: Brush) { let at = x; for (const w of sizes) { const h = w * this.from(.8, 1.5), t = this.from(-.4, .4), a = at - w / 2, b = at + w / 2, k = -h * Math.sin(t); this.boulder([[a - 5, y + 80], [a + k, y - h * this.from(.7, 1), 1], [at + k, y - h - this.from(0, 3)], [b + k, y - h * this.from(.8, 1.05), 1], [b + 5, y + 80]], brush, { turn: -t, dark: 26 }); at += w * this.from(.62, .95); } }
     /** Beds along a stroke, counted from its upper side. */
@@ -464,7 +456,7 @@ function mountain(l: Land) {
     l.boulder([[96, B], [126, 356], [146, 286], [176, 242 + j()], [202, 232], [222, 268], [240, 330], [276, B]], "rain", { turn: .22 }); l.boulder([[-20, B], [-20, 286], [18, 252 + j()], [50, 262, 1], [74, 306], [104, 350], [140, B]], "rain", { turn: -.5 });
     l.boulder([[454, B], [462, 334], [474, 262], [496, 206], [518, 176 + j(), 1], [546, 170], [562, 196, 1], [576, 238], [612, 268], [660, 284], [660, B]], "rain", { turn: -.16 });
     l.boulder([[476, B], [498, 346], [520, 300, 1], [548, 268 + j(), 1], [578, 276], [606, 316, 1], [660, 334], [660, B]], "rain", { turn: .3 });
-l.tuck(286, 344, [20, 14, 24], "rain"); l.boulder([[-20, B], [-20, 352], [30, 344 + j(3), 1], [92, 338], [116, 350, 1], [134, 346, 1], [176, 356, 1], [188, 384], [206, B]], "rain", { turn: -.2, cap: 12 });
+    l.tuck(286, 344, [20, 14, 24], "rain"); l.boulder([[-20, B], [-20, 352], [30, 344 + j(3), 1], [92, 338], [116, 350, 1], [134, 346, 1], [176, 356, 1], [188, 384], [206, B]], "rain", { turn: -.2, cap: 12 });
     l.boulder([[172, B], [186, 388], [214, 366, 1], [258, 372], [290, 356 + j(3), 1], [330, 352], [352, 360, 1], [358, 380], [368, B]], "rain", { turn: .5, cap: 9, dark: 8 }); l.boulder([[450, B], [456, 366], [466, 348 + j(3), 1], [512, 344], [530, 358, 1], [570, 364, 1], [586, 390], [606, B]], "rain", { turn: -.3, cap: 9 });
     l.springs.push({ x: 320, y: h - 2, side: 1, rate: 34 }); l.drains.push({ x: b - 10, sill: level });
     l.skin = (x, y) => l.water[x] && y > level - 2 ? [["Pebbles", 2]] : x > 292 && x < 368 && y < 336 ? [] : Math.sin(x / 11) + Math.sin(x / 4.3) > 1.2 ? [["Gravel", 3], ["Dirt", 9]] : [["Black earth", 3], ["Dirt", 11]];
@@ -529,7 +521,7 @@ function paintLayers(l: Land, map: Uint8Array) {
     const solid = new Float32Array(WIDTH * HEIGHT), tmp = new Float32Array(WIDTH * HEIGHT), R = 1; for (let c = 0; c < solid.length; c++) solid[c] = map[c] ? 1 : 0;
     for (let k = 0; k < 2; k++) { for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { let t = 0; for (let e = -R; e <= R; e++) t += solid[y * WIDTH + Math.max(0, Math.min(WIDTH - 1, x + e))]; tmp[y * WIDTH + x] = t / (2 * R + 1); } for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { let t = 0; for (let e = -R; e <= R; e++) t += tmp[Math.max(0, Math.min(HEIGHT - 1, y + e)) * WIDTH + x]; solid[y * WIDTH + x] = t / (2 * R + 1); } }
     const rims = new Uint8Array(WIDTH * HEIGHT); for (let x = 0; x < WIDTH; x++) if (l.water[x]) for (let X = Math.max(0, x - 16); X <= Math.min(WIDTH - 1, x + 16); X++) for (let y = Math.max(0, l.water[x] - 8 | 0); y < Math.min(HEIGHT, l.water[x] + 26); y++) rims[y * WIDTH + X] = 1;
-    for (let y = HEIGHT - 1; y >= 0; y--) for (let x = 0; x < WIDTH; x++) { const c = y * WIDTH + x; if (rims[c]) continue; if (map[c] && solid[c] < .5) map[c] = 0; else if (!map[c] && solid[c] > .5) map[c] = map[c + WIDTH] || rock; }
+    for (let y = HEIGHT - 1; y >= 0; y--) for (let x = 0; x < WIDTH; x++) { const c = y * WIDTH + x; if (rims[c]) continue; if (map[c] && solid[c] < (l.hewn ? .42 : .5)) map[c] = 0; else if (!l.hewn && !map[c] && solid[c] > .5) map[c] = map[c + WIDTH] || rock; }
     for (let c = 0; c < map.length; c++) l.sky[c] = !map[c] && !l.dark[c] ? 1 : 0;
     // Slivers that were worn off the walls of caves aren't windows.
     const seen = new Uint8Array(map.length); for (let c = 0; c < map.length; c++) if (l.sky[c] && !seen[c]) { const all = [c]; seen[c] = 1; for (let k = 0; k < all.length; k++) for (const n of [all[k] - WIDTH, all[k] + WIDTH, all[k] % WIDTH ? all[k] - 1 : -1, all[k] % WIDTH < WIDTH - 1 ? all[k] + 1 : -1]) if (l.sky[n] && !seen[n]) { seen[n] = 1; all.push(n); } if (all.length < 300) for (const n of all) l.sky[n] = 0; }

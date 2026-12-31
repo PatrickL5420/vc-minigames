@@ -23,7 +23,7 @@ typedef struct { int bed; uint32_t block, grain; } Fabric; enum { FLINT = 0xf117
 static float wavy(float v, float len, uint32_t seed) { const int i = floorf(v / len); const float f = v / len - i, t = f * f * (3 - 2 * f); return hashf(i, 51, seed) * (1 - t) + hashf(i + 1, 51, seed) * t; }
 /* Beds that were folded: which fold each pixel of fixed rock is in (0 for none), and how far along and across the fold it is, in quarters of
  * a pixel. Beds lie along folds, and joints and columns stand across them. */
-static uint8_t fold_[CELLS]; static int16_t lie_[CELLS * 2]; static int folded; static int8_t wash_[CELLS]; // and how much paler or darker it's drawn
+uint8_t fold_[CELLS]; static int16_t lie_[CELLS * 2]; static int folded; static int8_t wash_[CELLS]; // and how much paler or darker it's drawn
 EXPORT int8_t* wash_ptr(void) { return wash_; }
 EXPORT uint8_t* fold_ptr(void) { return fold_; }
 EXPORT int16_t* lie_ptr(void) { return lie_; }

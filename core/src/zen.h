@@ -130,7 +130,7 @@ enum { LN = 32, CHIP = 8 }; // a lump's size; anything smaller than CHIP pixels 
 typedef struct { uint8_t px[LN][LN], r[LN][LN], d[LN][LN], fixed; } Lump; // filled; damage to the bond on the right, and below (255 is broken); whether the rock goes on outside
 extern uint8_t rock_r[CELLS], rock_d[CELLS];
 int lump_parts(const Lump* l, uint8_t part[LN][LN], int* size);
-extern uint32_t rock_seed;
+extern uint32_t rock_seed; extern uint8_t fold_[CELLS]; // which stroke each pixel of rock belongs to
 enum { FAB_ROCK, FAB_STONE, FAB_WOOD, FAB_BARK, FAB_LIME, FAB_SAND, FAB_SLATE, FAB_BASALT, FAB_TUFA, FAB_CHALK, FAB_GRANITE, FAB_LOESS }; // how things are put together inside. Wood that grew upright has its fibres upright
 int rock_tone(float x, float y, uint32_t seed, int fabric);
 int soil_tone(int x, int y, int deep);

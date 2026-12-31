@@ -18,7 +18,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D waves, tone, froth, path, image, liquid, lit, mist, clouds;
+uniform sampler2D hills, waves, tone, froth, path, image, liquid, lit, mist, clouds;
 uniform vec3 disc, sun;           // where the sun is, and the light of the sky; its colour and strength
 uniform vec3 water, soil, hand;   // hand: x, y, radius (px), 0 = hidden
 uniform vec4 tint;                // what's dissolved, how much it sends back, how bright, how much it mirrors
@@ -52,12 +52,18 @@ float beam(vec2 p) {
     return top > 254. || deep <= 0. || deep > 86. ? 1. : min(texture(waves, vec2(p.x / size.x, (4.5 + deep / 3.) / ${WAVE_ROWS}.)).r * 3.984, 2.6);
 }
 
+// Land far behind the garden. The air between takes some of its light and adds its own, more of it the further off (Koschmieder 1924): what's left is in the picture's alpha.
+vec4 hill(vec2 p, vec3 air, float day) {
+    vec4 h = texelFetch(hills, ivec2(clamp(p, vec2(0), size - 1.)), 0); vec3 lit = mix(vec3(.24, .26, .35), vec3(.74, .74, .75), day) + sun * .46;
+    return vec4(mix(air * vec3(1.05, 1.04, 1.02), h.rgb * lit, h.a), min(h.a * 12., 1.));
+}
+
 // The sky as still water shows it.
 vec3 sky(vec2 p, float day, float low) {
     float up = 1. - p.y / size.y; vec3 back = mix(mix(vec3(.105, .098, .155), vec3(.052, .06, .105), smoothstep(0., .9, up)), mix(vec3(.50, .56, .58), vec3(.27, .37, .48), smoothstep(.05, 1., up)), day);
     back = mix(back, vec3(.78, .43, .25), low * .8 * exp(-length(p - disc.xy) / 260.) * (1. - up * .5));
     if (p.y > 0. && p.y < ${SKY}.) { vec4 cloud = texelFetch(clouds, ivec2(p), 0); back = mix(back, cloud.rgb, cloud.a * .94); }
-    return back;
+    vec4 h = hill(p, back, day); return mix(back, h.rgb, h.a);
 }
 
 // Water. What reaches your eye is the bank behind it, lit through the water above and seen through the water in
@@ -121,10 +127,12 @@ void main() {
     back = mix(back, mix(vec3(.50, .56, .58), vec3(.27, .37, .48), smoothstep(.05, 1., up)), day);
     back = mix(back, vec3(.78, .43, .25), low * .8 * exp(-far / 260.) * (1. - up * .5));
     back += sun * (.10 * exp(-far / 70.) + .065 * light.r * (.35 + .65 * exp(-far / 330.)));   // lit air, so shade shows in it
+    vec3 air = back;
     back = mix(back, mix(vec3(1., .62, .34), vec3(1., .94, .8), smoothstep(.1, .75, sun.b)), step(far, 9.) * smoothstep(300., 285., disc.y));
     back += (grain - .5) * .008;
     // Clouds stand behind the garden and in front of the sun, with a little haze between them and us.
     if (p.y < ${SKY}.) { vec4 cloud = texelFetch(clouds, ivec2(p), 0); back = mix(back, mix(cloud.rgb, back, .06), cloud.a); }
+    vec4 land = hill(p, air, day); back = mix(back, land.rgb + (grain - .5) * .012, land.a);
     // What falls on things: from the sun, from the sky, and enough from in front to see a cut through the ground by.
     vec3 shine = mix(vec3(.42, .45, .58), vec3(.74, .74, .75), day) + mix(vec3(.05, .06, .10), vec3(.06, .08, .11), day) * light.g + sun * .52 * light.r;
     vec4 s = texture(image, uv);
@@ -253,6 +261,7 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     texture(12, WIDTH, WAVE_ROWS, gl.LINEAR, gl.R8); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, WAVE_ROWS, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(WIDTH * WAVE_ROWS).fill(255));
     gl.uniform1i(at("waves"), 12);
+    texture(13, WIDTH, HEIGHT, gl.NEAREST); gl.uniform1i(at("hills"), 13);
     gl.uniform1i(at("mist"), 4);
     gl.uniform1i(at("clouds"), 3);
     gl.uniform1i(at("lit"), 2);
@@ -268,6 +277,8 @@ export function createRenderer(canvas: OffscreenCanvas | HTMLCanvasElement) {
     return {
         /** What's dissolved in this garden's water, how much light it sends back, how bright that is, and how much it mirrors. */
         tint(dissolved: number, back: number, bright: number, mirror: number) { gl.useProgram(program); gl.uniform4f(tintAt, dissolved, back, bright, mirror); },
+        /** What stands behind this garden (worlds/distance.ts). */
+        distance(land: Uint8Array) { gl.activeTexture(gl.TEXTURE13); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, land); },
         draw(image: Uint8Array, liquid: Uint8Array, path: Uint8Array, tone: Uint8Array, froth: Uint8Array | null, ripples: Uint8Array | null, light: Uint8Array, sky: () => Sky, ice: Float32Array, rain: Float32Array, sun: number[], look: HandLook, calm: boolean) {
             clouds(sky, sun);
             gl.useProgram(program);

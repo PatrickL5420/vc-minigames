@@ -2,6 +2,7 @@
 // dot per pixel, and a map of the liquid that the shader turns into a smooth surface, with how damp matter is.
 #include "zen.h"
 #include <wasm_simd128.h>
+enum { INK = 88 }; // rock darker than this is a line of ink, and the light on its edge doesn't wash it out
 #define ADD(p, v) wasm_v128_store(p, wasm_f32x4_add(wasm_v128_load(p), v))
 static uint32_t img[CELLS];
 static float thick[CELLS], rough[CELLS], shown[CELLS], damp[CELLS], silt[CELLS], cloudy[CELLS];
@@ -17,6 +18,8 @@ static inline uint32_t shade(int m, float k) {
 /** Rock and stone run from one colour to another through their beds. */
 static inline uint32_t tint(int m, int s, float k) { const float t = s / 255.f; float o[3]; for (int q = 0; q < 3; q++) o[q] = clampf((mat[m][P_DRY_R + q] + (mat[m][P_R + q] - mat[m][P_DRY_R + q]) * t) * k, 0, 255); return 0xff000000u | (uint32_t)o[2] << 16 | (uint32_t)o[1] << 8 | (uint32_t)o[0]; }
 static inline float vary(int m, int s) { return 1 + (s / 255.f - .5f) * mat[m][P_VARY]; }
+/** Colours land that isn't there to touch, wherever a stroke has been laid, as this rock is coloured. It's drawn before the garden's own strokes replace it. */
+EXPORT void backdrop(int m) { for (int c = 0; c < CELLS; c++) { const int s = fold_[c] ? rock_tone(c % W, c / W, rock_seed, mat[m][P_FABRIC]) : 0; img[c] = fold_[c] ? tint(m, s, vary(m, s)) : 0; } }
 
 /** A crack is dark where the bond beside a pixel has gone. */
 static inline float cracked(int a, int b2, int c, int e) { int m = a > b2 ? a : b2; if (c > m) m = c; if (e > m) m = e; return 1 - .5f * m / 255.f; }
@@ -195,7 +198,7 @@ EXPORT void render(void) {
         if (key == key_[c] && ((c * 7 + turn_) & 31)) { *to = kept_[c]; continue; }
         float k = vary(rock[c], rock_shade[c]);
         // Bark has no lit edge: a tree is the same to look at whether it's standing or in pieces.
-        if (rock[c] != timber) k *= top == 2 ? 1.3f : top ? 1.12f : 1;
+        if (rock[c] != timber && rock_shade[c] >= INK) k *= top == 2 ? 1.3f : top ? 1.12f : 1;
         k *= cracked(right, down, left, up);
         key_[c] = key; *to = kept_[c] = muddy(mossed(aged(bleached(rock[c] == timber ? wood_(own_tree[c] ? bark_at(c, k) : 0, k) : tint(rock[c], rock_shade[c], k), jin, k), rock[c], rock_worn[c], rock_lich[c], k, rock_shade[c]), rock_moss[c], rock_shade[c], 1.1f), rock_mud[c], (c * 37) & 255);
         if (own_tree[c] && root_wood(c) && y && resting[c - W] && g_head[c - W] >= 0 && !light_grain(g_head[c - W])) *to = kept_[c] = mix(*to, shade(soil, .86f), .72f); // under the ground a root hardly shows
@@ -225,7 +228,7 @@ EXPORT void render(void) {
             else k = .84f + ((hsh >> 5) & 63) / 190.f;
             if (o->toned) { // cut from something fixed: it keeps the look it had there
                 float top = wood ? 0 : clampf(T * o->dc + L * o->ds, 0, 1); int T2 = v > 1 && !T && !l->px[v - 2][u];
-                k = vary(o->mat, o->tone[v][u]) * (1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
+                k = vary(o->mat, o->tone[v][u]) * (o->tone[v][u] < INK && !wood ? 1 : 1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
             } else k *= 1 + .28f * clampf(up, -1, 1);
             k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
             img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(o->of ? wood_(bark_color(o->of - 1, o->girth[v][u], k), k) : shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : wood ? wood_(o->of ? bark_color(o->of - 1, o->girth[v][u], k) : 0, k) : tint(o->mat, o->toned ? o->tone[v][u] : 128, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));

@@ -8,7 +8,8 @@
 import { type Home, HOMES, kindNumbers, trees, wild, wildNumbers } from "./life";
 import { byName, materials, numbers } from "./materials";
 import type { Tool } from "./protocol";
-import { CLEAR, HEIGHT, paintWorld, type Tint, WIDTH } from "./worlds";
+import { CLEAR, HEIGHT, type Land, paintWorld, type Tint, WIDTH } from "./worlds";
+import { paintDistance } from "./worlds/distance";
 
 interface Exports {
     memory: WebAssembly.Memory;
@@ -70,6 +71,7 @@ interface Exports {
     sky_ptr(): number;
     /** Which fold of rock each pixel is in, and how far along and across it, in quarters of a pixel. */
     fold_ptr(): number;
+    backdrop(material: number): void;
     lie_ptr(): number;
     /** How much paler or darker each pixel of rock is drawn. */
     wash_ptr(): number;
@@ -110,6 +112,8 @@ export class Core {
 
     /** The look of this garden's water. */
     tint: Tint = CLEAR;
+    /** What stands far behind this garden. */
+    distance = new Uint8Array(WIDTH * HEIGHT * 4);
 
     /**
      * A new garden from a seed: the same seed gives the same one. Only the land is laid out. What grows there starts as real seeds,
@@ -118,9 +122,12 @@ export class Core {
     newWorld(name: string, seed: number) {
         const { x } = this, wood = byName("Wood").id, stone = byName("Stone").id, sown = byName("Wild seed").id;
         x.set_seed(seed);
+        const stroke = (l: Land) => { new Uint8Array(x.memory.buffer, x.fold_ptr(), l.fold.length).set(l.fold); new Int16Array(x.memory.buffer, x.lie_ptr(), l.lie.length).set(l.lie); new Int8Array(x.memory.buffer, x.wash_ptr(), l.wash.length).set(l.wash); };
         const map = new Uint8Array(x.memory.buffer, x.map_ptr(), WIDTH * HEIGHT), land = paintWorld(name, seed, map);
         for (const c of land.seeds) map[c] = sown;
-        new Uint8Array(x.memory.buffer, x.fold_ptr(), land.fold.length).set(land.fold); new Int16Array(x.memory.buffer, x.lie_ptr(), land.lie.length).set(land.lie); new Int8Array(x.memory.buffer, x.wash_ptr(), land.wash.length).set(land.wash);
+        // What's far behind is coloured by the same rock as the garden, before the garden's own strokes are laid.
+        this.distance = paintDistance(name, seed, land.flip, l => { stroke(l); x.backdrop(byName(l.rock).id); return new Uint8Array(x.memory.buffer, x.image_ptr(), WIDTH * HEIGHT * 4).slice(); });
+        stroke(land);
         x.world_load();
         for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, s.of ? byName(s.of).id : stone);
         for (const g of land.logs) x.place_log(g.x, g.y, g.angle, g.length, wood);
