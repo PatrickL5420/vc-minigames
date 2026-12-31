@@ -514,6 +514,9 @@ The rest is a draft:
 
 - **Warm water** cools from its surface, mostly by drying, and warms the water round it. Vapour it gives off that the air can't hold turns to steam: real water, that rises, goes with the wind, creeps along cave roofs and dries again. How much vapour air holds is from the Magnus formula; how fast it cools is judged.
 - **Tufa grows** where water splashes on it, at .15 to .36 px a game year, as at Plitvice. Still water leaves none.
+- **Tipping bamboo** ([shishi-odoshi](https://en.wikipedia.org/wiki/Shishi-odoshi)) stands over a hollowed rock at the edge of the dry garden. A pipe fills it, it goes over all at once, empties, and falls back on its stone, every 9 or 10 seconds. Nothing times it. The whole weight of the water inside presses on the tube, its tail is the heavier end, and it hangs a little below its middle, which is what makes it go over at once. The flow (6 px a second) is judged, for a calm beat. So is how little bamboo soaks up: three tenths of what wood does.
+- **A water wheel** stands under the first fall in the forest ravine and turns about 16 times a minute, only from what falls on its buckets.
+- **Both can be played with.** A nudge tips or turns them, and a hard pull takes them off their posts, after which they're loose wood like any other. Pull out the bamboo pipe and its spring comes up through the ground. Moss grows on the wheel, and here and there on the bamboo.
 
 The rest is a draft:
 
@@ -522,7 +525,6 @@ The rest is a draft:
 - **Seeps:** water sinks through sand or sandstone, meets clay and comes out along the cliff.
 - **Terraces** that grow where water splashes, and so slowly move the falls.
 - **A pulsing spring:** a hidden chamber fills, spills over a bend and empties. Real ones run [every 10 minutes to every 8 hours](https://doi.org/10.4311/2020ES0119), and only if water arrives neither too slowly nor too fast. *Tried:* the game's water flows over a bend but doesn't pull itself through, as it has no suction. The level stopped at the bend's lip, so this needs an addition to the water first.
-- **Tipping bamboo** ([shishi-odoshi](https://en.wikipedia.org/wiki/Shishi-odoshi)) and a small water wheel, both turned only by the weight of water.
 
 ### Animals (a draft of the system, not of the animals)
 
@@ -957,7 +959,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 - [x] Trees rest in winter and leaf out from their reserves; roots drink from cracked rock
 - [x] Warm water that cools, and steam with the weather off
 - [x] Tufa that grows where water splashes
-- [ ] Tipping bamboo and a small water wheel
+- [x] Tipping bamboo in the dry garden and a small water wheel in the ravine. Ran ten minutes in three gardens of each without stopping, leaking or breaking
+  - [ ] The knock it makes as it falls back (step 7, with the other sounds)
 - [x] Tide: the sea goes up and down 30 px about twice a day, with small waves, and fills the pools as it reaches them. What floats out to sea is gone. How far and how often it goes is judged; salt isn't simulated, only where it reaches
 - [x] The five good enough for now (textures and lighting are reworked in step 7)
 - [x] The land redrawn like a painting: layered strokes, one before the other, with the rock's grain following each. No cracks, small caves, spikes or ledges that hang without support (you didn't like them)

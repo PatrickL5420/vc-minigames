@@ -31,6 +31,8 @@ static inline uint32_t mossed(uint32_t c, float m, int s, float lit) { return m 
 static inline uint32_t silvered(uint32_t c, int jin, float k) { return jin ? mix(c, 0xff000000u | (uint32_t)clampf(150 * k, 0, 255) << 16 | (uint32_t)clampf(148 * k, 0, 255) << 8 | (uint32_t)clampf(144 * k, 0, 255), jin / 255.f * .95f) : c; } // sawn wood goes greyer than wood that was stripped
 static inline uint32_t bleached(uint32_t c, int jin, float k) { return jin ? mix(c, 0xff000000u | (uint32_t)clampf(168 * k, 0, 255) << 16 | (uint32_t)clampf(186 * k, 0, 255) << 8 | (uint32_t)clampf(196 * k, 0, 255), jin / 255.f * .92f) : c; }
 
+/** Bamboo: smooth and a little green, with a pale ring and a dark one at each joint. */
+static inline uint32_t cane_(int along, int edge, int top, float k) { const int q = (along + 3) % 9; const float s = clampf(.55f + k * .4f, .6f, 1.25f) * (q == 0 ? .62f : q == 1 ? 1.16f : 1) * (top ? 1.12f : edge ? .86f : 1); return 0xff000000u | (uint32_t)clampf(96 * s, 0, 255) << 16 | (uint32_t)clampf(164 * s, 0, 255) << 8 | (uint32_t)clampf(172 * s, 0, 255); }
 static inline uint32_t wood_(uint32_t c, float k) { return c ? c : shade(timber, k); }
 /** What time has done to it: rock darkens and warms, bark splits, a cut closes over, and lichen grows on all of them. */
 static inline uint32_t rgb_(float r, float gg, float bb) { return 0xff000000u | (uint32_t)clampf(bb, 0, 255) << 16 | (uint32_t)clampf(gg, 0, 255) << 8 | (uint32_t)clampf(r, 0, 255); }
@@ -214,12 +216,12 @@ EXPORT void render(void) {
         key_[c] = key; img[c] = kept_[c] = col;
     }
     // Solids: the pattern belongs to the piece and turns with it.
-    for (int i = 0; i < body_top; i++) if (b[i].used) {
+    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < body_top; i++) if (b[i].used && b[i].back == pass) { // what stands at the back comes last, and fills in
         Body* o = &b[i]; const Lump* l = &o->k; float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh, dmg = body_damage(i); int wood = mat[o->mat][P_BEND_HZ] > 0, u, v;
         float cx = o->dx + o->bx * o->dc - o->by * o->ds, cy = o->dy + o->bx * o->ds + o->by * o->dc;
         for (int y = clampi(cy - ey, 0, H - 1); y <= clampi(cy + ey, 0, H - 1); y++) for (int x = clampi(cx - ex, 0, W - 1); x <= clampi(cx + ex, 0, W - 1); x++) {
             float dx = x + .5f - o->dx, dy = y + .5f - o->dy, lx = dx * o->dc + dy * o->ds, ly = -dx * o->ds + dy * o->dc;
-            if (body_at[y * W + x] != i + 1 || !body_px(o, lx, ly, &u, &v)) continue;
+            if ((pass ? img[y * W + x] != 0 : body_at[y * W + x] != i + 1) || !body_px(o, lx, ly, &u, &v)) continue;
             uint32_t hsh = (u * 73856093u) ^ (v * 19349663u) ^ (o->seed * 83492791u); hsh ^= hsh >> 15; hsh *= 2246822519u; hsh ^= hsh >> 13;
             // Which sides of the pixel are open, so edges can be lit from above whichever way up it is.
             int L = !u || !l->px[v][u - 1], R = u == LN - 1 || !l->px[v][u + 1], T = !v || !l->px[v - 1][u], B = v == LN - 1 || !l->px[v + 1][u];
@@ -231,7 +233,7 @@ EXPORT void render(void) {
                 k = vary(o->mat, o->tone[v][u]) * (o->tone[v][u] < INK && !wood ? 1 : 1 + .3f * top + (T2 && !T && !wood ? .12f * clampf(o->dc, 0, 1) * (top <= 0) : 0));
             } else k *= 1 + .28f * clampf(up, -1, 1);
             k *= cracked(l->r[v][u] * !R, l->d[v][u] * !B, L ? 0 : l->r[v][u - 1], T ? 0 : l->d[v - 1][u]);
-            img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(o->of ? wood_(bark_color(o->of - 1, o->girth[v][u], k), k) : shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : wood ? wood_(o->of ? bark_color(o->of - 1, o->girth[v][u], k) : 0, k) : tint(o->mat, o->toned ? o->tone[v][u] : 128, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));
+            img[y * W + x] = muddy(mossed(aged((o->lying || o->tree ? bleached : silvered)(o->rot > 0 ? mix(o->of ? wood_(bark_color(o->of - 1, o->girth[v][u], k), k) : shade(o->mat, k), shade(soil, k), clampf(o->rot * .55f, 0, .55f)) : o->cane ? cane_(o->grown && u < LN / 2 + 14 ? v : u, L || R || T || B, T, k) : wood ? wood_(o->of ? bark_color(o->of - 1, o->girth[v][u], k) : 0, k) : tint(o->mat, o->toned ? o->tone[v][u] : 128, k), o->jin[v][u], k), o->mat, o->worn[v][u], o->lich[v][u], k, o->toned ? o->tone[v][u] : hsh & 255), o->moss[v][u], o->toned ? o->tone[v][u] : hsh & 255, 1.1f), o->mud[v][u], hsh & 255); damp[y * W + x] = fmaxf(o->damp[v][u], .8f * body_full(o));
         }
     }
     // Leaves and grass, behind anything solid.

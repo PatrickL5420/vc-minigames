@@ -4,6 +4,7 @@ A [Vencord](https://github.com/Vendicated/Vencord) user plugin: little physics t
 
 **Zen** is the first: a small, calm garden of soil, sand, water, wood and stone where every pixel is physically simulated. It's built in stages; [docs/zen-plan.md](docs/zen-plan.md) has the plan and what's done so far.
 
+- **Water works.** In the dry garden a bamboo tube fills, tips and falls back on its stone; in the ravine a waterfall turns a wheel. Only the weight of the water moves them, so you can block it, turn it aside or take them apart.
 - **Things break.** Stone, wood and rock crack where they're weakest. Pull at rock and it resists, then a piece comes away.
 - **Trees keep their own year,** about nine minutes long. The cherry blossoms on bare twigs, turns green, fruits and drops its leaves; maple, elm, pine and juniper flower and fruit as they really do. Bees and the wind carry pollen (a cherry needs a second cherry to fruit well), birds come for cherries and berries and carry the seed, and seedlings take after both parents.
 - **Plant trees close together and you get a wood.** They stand at three distances, grow tall and slim, drop their low branches and compete for light. Maples bear shade and pines don't; the ones that lose out die, fall, rot and feed the ground. A tree you've pruned is never lost this way.

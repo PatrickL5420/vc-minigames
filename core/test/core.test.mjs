@@ -106,6 +106,13 @@ test("whatever is left of the garden, life comes back to it", () => {
     const kinds = Array.from({ length: 31 }, (_, k) => c.wild_count(k)); assert.ok(c.life_cover() < 30, `${c.life_cover()}% is still bare`); assert.ok(kinds.filter(n => n).length > 5, `${kinds}`);
     assert.ok(Math.abs(c.mass() - m) < .1); kept(c);
 });
+test("water works: a wheel turns under a fall, and bamboo fills, tips and falls back", () => {
+    const c = whole(put => { put(0, 300, W, 400, "Slate"); put(203, 300, 223, 308, null); put(203, 301, 223, 308, "Water"); put(188, 296, 196, 300, "Slate"); put(300, 212, 430, 400, "Slate"); }, 3);
+    c.spring_add(230, 270, -1, 6, 15); c.spring_add(400, 208, 1, 40, 15); c.drain_add(213, 301); c.drain_add(560, 299);
+    const tube = c.place_tipper(200, 288, 304, 1), wheel = c.place_wheel(449, 278, 304, -1); c.place_pipe(226, 303, -1, 0); let tips = 0, up = true, turned = 0, last = 0;
+    for (let s = 0; s < 35 * 60; s++) { run(c, 1); const a = c.body_get(tube, 2), w = c.body_get(wheel, 2); if (up && a > .1) { tips++; up = false; } if (a < -.25) up = true; turned += Math.atan2(Math.sin(w - last), Math.cos(w - last)); last = w; }
+    assert.ok(tips >= 2 && tips <= 5 && turned < -6, `${tips} tips, turned ${turned}`); kept(c);
+});
 test("a new garden starts from seeds that come up, and the same seed gives the same one", async () => {
     const { outputFiles } = await build({ entryPoints: [new URL("../../plugin/minigames/games/zen/core.ts", import.meta.url).pathname], bundle: true, format: "esm", write: false, logLevel: "error" });
     const { Core } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64")), wasm = new WebAssembly.Module(readFileSync(new URL("../zen.wasm", import.meta.url)));

@@ -18,7 +18,7 @@ static struct { float x, y, vx, vy, rot; int m, tone; } chips[8192]; static floa
 static int nchips;
 
 typedef struct { b2JointId id; int a, c; float force, torque, damage; float ax, ay; float hz, face; uint8_t used, kind; } Link;
-enum { L_GRAIN, L_GROUND, L_LIMB }; // inside a log; a tree's foot to the ground; within a tree
+enum { L_GRAIN, L_GROUND, L_LIMB, L_PIN }; // inside a log; a tree's foot to the ground; within a tree; a pin that something turns on
 static Link links[MAX_JOINTS];
 static int link_top;
 
@@ -84,9 +84,11 @@ static void pose(int i) {
     b2Vec2 v = b2Body_GetWorldPointVelocity(o->id, (b2Vec2){ o->x * M_PER_PX, o->y * M_PER_PX });
     o->vx = v.x / M_PER_PX; o->vy = v.y / M_PER_PX; o->w = b2Body_GetAngularVelocity(o->id);
 }
+/** A wheel is hollow, so it's harder to turn than a full disc of its weight. */
+static float hollow_of(const Body* o) { float t = 0; for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++) if (o->k.px[v][u]) { const float x = u + .5f - LN / 2 - o->bx, y = v + .5f - LN / 2 - o->by; t += x * x + y * y; } return t / o->n * M_PER_PX * M_PER_PX; }
 /** Its pixels, and the leaves on it and the water in it. */
 void body_weigh(int i) {
-    Body* o = &b[i]; b2Body_UpdateMassFromShapes(o->id); o->weighed = o->wet; if (!o->n || (!o->leaves && o->wet <= 0)) return;
+    Body* o = &b[i]; b2Body_UpdateMassFromShapes(o->id); o->weighed = o->wet; if (o->round && o->n) { b2MassData w = b2Body_GetMassData(o->id); w.rotationalInertia = w.mass * hollow_of(o); b2Body_SetMassData(o->id, w); } if (!o->n || (!o->leaves && o->wet <= 0)) return;
     b2MassData w = b2Body_GetMassData(o->id); float k = 1 + (o->leaves * mat[leafy][P_DENSITY] + o->wet) / (o->n * mat[o->mat][P_DENSITY]); w.mass *= k; w.rotationalInertia *= k; b2Body_SetMassData(o->id, w);
 }
 /** Wood loses about two fifths of its strength as its fibres fill with water, and nearly all of it as it rots. */
@@ -108,11 +110,14 @@ static void reshape(int i) {
     if (o->group) sd.filter.groupIndex = -o->group;
     if (o->wedged || o->rooted) sd.filter.maskBits = ~(uint64_t)(GROUND | TREES); else if (o->lying || o->tree) sd.filter.maskBits = ~(uint64_t)TREES;
     if (o->tree) sd.filter.categoryBits = TREES;
+    if (o->back) sd.filter.maskBits = sd.filter.categoryBits = 0;
     b2Vec2 pts[8]; int np = 0; for (int q = 0; q < 8; q++) { int dup = 0; for (int z = 0; z < np; z++) dup |= fabsf(pts[z].x - far_[q].x) + fabsf(pts[z].y - far_[q].y) < .01f; if (!dup) pts[np++] = far_[q]; }
     b2Hull hull = { 0 }; if (np >= 3) hull = b2ComputeHull(pts, np);
     float area = 0; for (int q = 0; q < hull.count; q++) { b2Vec2 a = hull.points[q], c = hull.points[(q + 1) % hull.count]; area += (a.x * c.y - a.y * c.x) * .5f; }
     area = fabsf(area) / (M_PER_PX * M_PER_PX);
-    if (hull.count >= 3 && o->n > area * .82f && o->n < area * 1.4f) {
+    if (o->round) {
+        const float r = fmaxf(o->hw, o->hh); sd.density = mat[o->mat][P_DENSITY] * o->n / (B2_PI * r * r); const b2Circle disc = { { o->bx * M_PER_PX, o->by * M_PER_PX }, r * M_PER_PX }; b2CreateCircleShape(o->id, &sd, &disc);
+    } else if (hull.count >= 3 && o->n > area * .82f && o->n < area * 1.4f) {
         sd.density = mat[o->mat][P_DENSITY] * o->n / area;
         b2Polygon p = b2MakePolygon(&hull, 0); b2CreatePolygonShape(o->id, &sd, &p);
     } else {
@@ -208,7 +213,8 @@ static int link_add(int a, int c, float px, float py, int kind, float bend_hz, f
 static void regroup(int i);
 static void link_break(int k) {
     if (!links[k].used) return;
-    links[k].used = 0;
+    links[k].used = 0; if (links[k].kind == L_PIN) b[links[k].c].hung = b[links[k].c].cup = 0; // off its pin it's a loose thing like any other
+    if (links[k].kind == L_GROUND && !b[links[k].c].tree && b[links[k].c].rooted) { b[links[k].c].back = b[links[k].c].rooted = 0; reshape(links[k].c); }
     if (b2Joint_IsValid(links[k].id)) b2DestroyJoint(links[k].id);
     if (links[k].kind != L_GRAIN) return;
     int a = links[k].a, c = links[k].c; b[a].ends &= ~2; b[c].ends &= ~1; if (b[c].prev == a) b[c].prev = -1;
@@ -277,7 +283,7 @@ void body_drop(int i) {
 
 /** Moves one end of a joint to another body with the same pixel grid. */
 static void link_move(int k, int i, int j) {
-    Link* l = &links[k]; b2WeldJointDef wd = b2DefaultWeldJointDef();
+    Link* l = &links[k]; if (l->kind == L_PIN) { const int c = l->c; link_break(k); reshape(c); return; } b2WeldJointDef wd = b2DefaultWeldJointDef();
     wd.base.localFrameA = b2Joint_GetLocalFrameA(l->id); wd.base.localFrameB = b2Joint_GetLocalFrameB(l->id);
     b2DestroyJoint(l->id);
     if (l->a == i) l->a = j; else l->c = j;
@@ -287,7 +293,7 @@ static void link_move(int k, int i, int j) {
 }
 /** After pixels have gone or bonds have broken: whatever no longer hangs together goes its own way. */
 static void come_apart(int i) {
-    Body* o = &b[i]; static uint8_t part[LN][LN]; static int size[256], to[256];
+    Body* o = &b[i]; static uint8_t part[LN][LN]; static int size[256], to[256]; o->round = 0;
     int parts = lump_parts(&o->k, part, size), big = 1;
     if (!parts) { body_drop(i); return; }
     for (int k = 2; k <= parts; k++) if (size[k] > size[big]) big = k;
@@ -305,7 +311,7 @@ static void come_apart(int i) {
         for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (part[y][x] == k) { off.px[y][x] = 1; off.r[y][x] = all.r[y][x]; off.d[y][x] = all.d[y][x]; o->k.px[y][x] = 0; }
         if (!loose) to[k] = body_new(ox, oy, a, &off, m, o->group);
         if (to[k] >= 0) {
-            Body* z = &b[to[k]]; z->wet = soaked_ * size[k]; z->seed = o->seed; z->of = o->of; z->gx = o->gx; z->gy = o->gy; z->bedded = o->bedded; z->grown = o->grown; z->old = o->old; memcpy(z->jin, o->jin, sizeof z->jin); memcpy(z->worn, o->worn, sizeof z->worn); memcpy(z->lich, o->lich, sizeof z->lich); memcpy(z->rotten, o->rotten, sizeof z->rotten); memcpy(z->girth, o->girth, sizeof z->girth); memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
+            Body* z = &b[to[k]]; z->wet = soaked_ * size[k]; z->seed = o->seed; z->of = o->of; z->gx = o->gx; z->gy = o->gy; z->cane = o->cane; z->bedded = o->bedded; z->grown = o->grown; z->old = o->old; memcpy(z->jin, o->jin, sizeof z->jin); memcpy(z->worn, o->worn, sizeof z->worn); memcpy(z->lich, o->lich, sizeof z->lich); memcpy(z->rotten, o->rotten, sizeof z->rotten); memcpy(z->girth, o->girth, sizeof z->girth); memcpy(z->damp, o->damp, sizeof z->damp); memcpy(z->moss, o->moss, sizeof z->moss); memcpy(z->mud, o->mud, sizeof z->mud); memcpy(z->tone, o->tone, sizeof z->tone); z->toned = o->toned; z->lying = o->lying; z->rot = o->rot;
             if (o->leaves) for (int y = 0; y < LN; y++) for (int x = 0; x < LN; x++) if (o->leaf[y][x]) { // leaves go with the nearest wood
                 int in = 0; float bd = 1e9f; for (int j = 0; j < LN; j++) for (int q = 0; q < LN; q++) if (part[j][q]) { float e = (q - x) * (q - x) + (j - y) * (j - y); if (e < bd) { bd = e; in = part[j][q]; } }
                 if (in == k) { z->leaf[y][x] = 1; z->leaf_tone[y][x] = o->leaf_tone[y][x]; z->leaf_dry[y][x] = o->leaf_dry[y][x]; z->leaves++; o->leaf[y][x] = 0; o->leaves--; }
@@ -435,7 +441,8 @@ static void line_up(void) {
         float a = atan2f(o->s, o->c);
         if (!o->shown) { o->shown = 1; o->sx = o->ox; o->sy = o->oy; o->sa = a; }
         float turn = remainderf(a - o->sa, 2 * B2_PI);
-        o->sx = follow(o->sx, o->ox, .3f); o->sy = follow(o->sy, o->oy, .3f); o->sa = remainderf(o->sa + follow(0, turn, .025f), 2 * B2_PI);
+        const float still = o->hung ? .25f : 1; // what holds water is drawn where it is
+        o->sx = follow(o->sx, o->ox, .3f * still); o->sy = follow(o->sy, o->oy, .3f * still); o->sa = remainderf(o->sa + follow(0, turn, .025f * still), 2 * B2_PI);
         if (o->held && carried_pose(i)) continue;
         if (p) {
             float x = p->dx + p->dc * o->rest, y = p->dy + p->ds * o->rest, off = o->lined ? 1.7f : 1.2f;
@@ -443,7 +450,7 @@ static void line_up(void) {
             if (o->lined) { o->dx = x; o->dy = y; o->dc = p->dc; o->ds = p->ds; continue; }
         }
         o->dx = o->sx; o->dy = o->sy; o->dc = cosf(o->sa); o->ds = sinf(o->sa);
-        o->level = o->group && fminf(fabsf(o->dc), fabsf(o->ds)) < (o->level ? .055f : .035f);
+        o->level = o->group && !o->hung && fminf(fabsf(o->dc), fabsf(o->ds)) < (o->level ? .055f : .035f);
         if (!o->level) continue;
         // On whole pixels: its grid lies exactly on the world's.
         o->dc = roundf(o->dc); o->ds = roundf(o->ds); o->dx = roundf(o->dx); o->dy = roundf(o->dy);
@@ -470,7 +477,7 @@ void solids_raster(void) {
     for (int k = 0; k < ntouched; k++) body_at[touched[k]] = 0;
     ntouched = 0;
     line_up();
-    for (int i = 0; i < body_top; i++) if (b[i].used) {
+    for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].back) {
         Body* o = &b[i];
         float ex = fabsf(o->dc) * o->hw + fabsf(o->ds) * o->hh, ey = fabsf(o->ds) * o->hw + fabsf(o->dc) * o->hh;
         float cx = o->dx + o->bx * o->dc - o->by * o->ds, cy = o->dy + o->bx * o->ds + o->by * o->dc; int u, v;
@@ -559,7 +566,8 @@ void body_grab(int i, float x, float y) {
         b2Vec2 p = { x * M_PER_PX, y * M_PER_PX };
         md.base.bodyIdA = anchor_body; md.base.bodyIdB = b[i].id;
         md.base.localFrameA.p = p; md.base.localFrameB.p = b2Body_GetLocalPoint(b[i].id, p);
-        const int tree = b[i].tree; md.linearHertz = tree ? 5 : 12; md.linearDampingRatio = 1; md.maxSpringForce = tree ? 900 : 1500;
+        const int tree = b[i].tree; md.linearHertz = tree ? 5 : b[i].hung ? 2.5f : b[i].rooted ? 4 : 12; // what's fixed in place gives to a nudge, and comes away when it's pulled hard
+         md.linearDampingRatio = 1; md.maxSpringForce = tree ? 900 : 1500;
         md.maxVelocityForce = 0; md.maxVelocityTorque = 2;
         md.base.collideConnected = true;
         hold = b2CreateMotorJoint(world, &md);
@@ -631,7 +639,7 @@ static int ground_near(float x, float y, int r) { int n = 0; for (int j = -r; j 
 static void water_on(int i) {
     // Friction from water moving past, on each side. (Lift comes from the water's own pressure,
     // in liquid.c.)
-    Body* o = &b[i]; int n = (int)(o->hw / 3) + 1; float step = 2 * o->hw / n, area = step * 2 * o->hh, off = o->hh + 1.2f;
+    Body* o = &b[i]; if (o->round || o->back || o->cup) return; int n = (int)(o->hw / 3) + 1; float step = 2 * o->hw / n, area = step * 2 * o->hh, off = o->hh + 1.2f;
     for (int k = 0; k < n; k++) {
         float t = -o->hw + (k + .5f) * step, x = o->x + o->c * t, y = o->y + o->s * t, u = 0, v = 0, f = 0;
         int sides = 0;
@@ -736,6 +744,47 @@ void solids_step(void) {
     solids_raster();
     place_chips();
 }
+
+/* Things that turn on a pin. Nothing drives them: only the weight of what's in them and on them, and how they balance. */
+static int pin_add(int a, int c, float x, float y, float low, float high, float rub) {
+    int k = 0; while (k < MAX_JOINTS && links[k].used) k++; if (k == MAX_JOINTS) return -1; if (k >= link_top) link_top = k + 1;
+    b2RevoluteJointDef rd = b2DefaultRevoluteJointDef(); const b2Vec2 p = { x * M_PER_PX, y * M_PER_PX };
+    rd.base.bodyIdA = b[a].id; rd.base.bodyIdB = b[c].id; rd.base.localFrameA.p = b2Body_GetLocalPoint(b[a].id, p); rd.base.localFrameB.p = b2Body_GetLocalPoint(b[c].id, p); rd.base.localFrameA.q = b2InvMulRot(b2Body_GetRotation(b[a].id), b2Rot_identity); rd.base.collideConnected = false;
+    if (low < high) { rd.enableLimit = true; rd.lowerAngle = low; rd.upperAngle = high; } rd.enableMotor = true; rd.motorSpeed = 0; rd.maxMotorTorque = rub * MASS_SCALE * M_PER_PX * GRAVITY * M_PER_PX; // what the pin rubs with, as px of water one px out
+    links[k] = (Link){ .id = b2CreateRevoluteJoint(world, &rd), .a = a, .c = c, .force = 1150, .torque = 1e9f, .face = 1, .used = 1, .kind = L_PIN };
+    b[c].hung = 1; b2Body_EnableSleeping(b[c].id, false); return k;
+}
+/** A part of something built, from a picture of it: one letter for each pixel that's there. Its middle is at (x, y). */
+static int part_add(float x, float y, float angle, const Lump* k, int group) { const int i = body_new(x, y, angle, k, timber, group); if (i >= 0) poured[timber] += b[i].n; return i; }
+#define ALL for (int v = 0; v < LN; v++) for (int u = 0; u < LN; u++)
+/** A post that stands behind something, from y down to its foot in the ground. */
+static int post_add(float x, float y, float foot, int wide, int cane, int group) {
+    static Lump k; memset(&k, 0, sizeof k); const int tall = clampi(foot - y, 4, LN); ALL k.px[v][u] = u >= LN / 2 - wide / 2 && u < LN / 2 - wide / 2 + wide && v >= LN / 2 - tall / 2 && v < LN / 2 - tall / 2 + tall;
+    const int i = part_add(x, y + tall / 2, 0, &k, group); if (i < 0) return i; b[i].back = b[i].rooted = 1; b[i].cane = cane; b[i].grown = 1; body_reweigh(i); limb_root(i, x, foot - 2, 4, 1); return i;
+}
+/** A wheel of wood on a post: a closed rim with buckets on it that lean forward, so they fill high up and let go low down. `side` is which way it's to turn: 1 is clockwise. */
+EXPORT int place_wheel(float x, float y, float foot, int side) {
+    enum { BUCKETS = 10 }; static Lump k; memset(&k, 0, sizeof k); const float R = 15.8f, r = 9.6f;
+    ALL { const float dx = u + .5f - LN / 2, dy = v + .5f - LN / 2, e = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx * side); int in = e < 3.2f || (e > r - 2.4f && e < r + .3f); for (int q = 0; q < BUCKETS; q++) { const float t = remainderf(a - q * 2 * B2_PI / BUCKETS - (e - r) * .075f, 2 * B2_PI); if (e >= r && e < R && fabsf(t) * e < 1.15f) in = 1; } if (e < r && fminf(fabsf(dx), fabsf(dy)) < 1.1f) in = 1; k.px[v][u] = in; }
+    const int grp = next_group++, post = post_add(x, y - 3, foot, 4, 0, grp), i = part_add(x, y, 0, &k, grp); if (post < 0 || i < 0) return -1;
+    b[i].round = 1; body_reweigh(i); pin_add(post, i, x, y, 0, 0, 12); solids_raster(); return i;
+}
+/** A tube of bamboo on a post: open at one end, cut slantwise so that it catches what falls there, and closed by a joint behind the middle. Its tail is the heavier. The open end is to the right when `side` is 1. */
+enum { CUP_LOW = 1 }; // it hangs a little below its middle, which is what makes it go over all at once
+EXPORT int place_tipper(float x, float y, float foot, int side) {
+    static Lump k; memset(&k, 0, sizeof k);
+    ALL { const int e = side > 0 ? u - LN / 2 : LN / 2 - 1 - u; const float z = v + .5f - LN / 2; if (fabsf(z) > CUP_HALF + CUP_WALL || e < -CUP_TAIL || e >= CUP_LONG) continue; if (e >= 0 && (fabsf(z) < CUP_HALF || (z < 0 && e >= CUP_LONG - CUP_CUT - (v & 1)))) continue; k.px[v][u] = 1; }
+    const int grp = next_group++, post = post_add(x, y - 1, foot, 3, 1, grp), i = part_add(x - CUP_LOW * .324f * side, y - CUP_LOW * .946f, -.33f * side, &k, grp); if (post < 0 || i < 0) return -1;
+    // The fork it hangs in lets it go so far. The stone under its tail stops it before that.
+    b[i].cane = 1; b[i].cup = side > 0 ? 1 : 2; pin_add(post, i, x, y, side > 0 ? -.75f : -.5f, side > 0 ? .5f : .75f, 3); solids_raster(); return i;
+}
+/** A bamboo pipe that stands in the ground, with a spout near its top. Spring k comes up through it, and out where it stood if it's pulled away. */
+EXPORT int place_pipe(float x, float foot, int side, int spring) {
+    static Lump k; memset(&k, 0, sizeof k); ALL { const int e = side > 0 ? u : LN - 1 - u; k.px[v][u] = (e >= 1 && e < 5) || (e >= 5 && e < 20 && v >= 4 + (e - 5) / 6 && v < 7 + (e - 5) / 6); }
+    const int i = part_add(x + side * (LN / 2 - 3), foot - LN / 2, 0, &k, next_group++); if (i < 0) return -1; b[i].cane = 1; b[i].grown = 1; b[i].rooted = 1; body_reweigh(i); limb_root(i, x, foot - 2, 1.1f, 1); pipe_set(spring, i, (20.6f - LN / 2) * side, 8.6f - LN / 2, x, foot); solids_raster(); return i;
+}
+/** Whether something stands where it was put. */
+int body_stands(int i) { for (int k = 0; k < link_top; k++) if (links[k].used && links[k].kind == L_GROUND && links[k].c == i) return 1; return 0; }
 
 EXPORT int link_count(int kind) { int n = 0; for (int k = 0; k < link_top; k++) n += links[k].used && links[k].kind == kind; return n; }
 /** Worst strain on any joint, 0 to 1 and over. */

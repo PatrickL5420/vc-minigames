@@ -1857,6 +1857,7 @@ static void moss(void) {
             if (!s && near_ < .6f && o->moss[v][u] <= 0) continue;
             float lx = u + .5f - LN / 2, ly = v + .5f - LN / 2; int x = floorf(o->ox + lx * o->c - ly * o->s), y = floorf(o->oy + lx * o->s + ly * o->c); if (!in_world(x, y)) continue;
             if (s && holds_ > .06f && o->moss[v][u] <= 0 && rnd() % 160 == 0) o->moss[v][u] = .06f;
+            if (o->cane && o->moss[v][u] <= .06f && (u * 7 + v * 13 + (u * v >> 2)) % 9 > 1) { o->moss[v][u] = 0; continue; } // on the smooth skin of bamboo it only gets a hold here and there
             moss_at(&o->moss[v][u], fmaxf(fmaxf(o->damp[v][u], mat[o->mat][P_BEND_HZ] > 0 && s && holds_ > .06f ? .25f + holds_ : 0), s ? soaked(x, y) : near_), near_, s);
         }
     }

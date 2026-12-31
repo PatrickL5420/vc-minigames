@@ -154,7 +154,7 @@ static void cloud(void) {
 static void timbers(void) {
     const float dt = 8 * DT;
     for (int i = 0; i < body_top; i++) if (b[i].used && mat[b[i].mat][P_BEND_HZ] > 0) {
-        Body* o = &b[i]; const float walls = o->n * FIBRES, most = o->n * SODDEN;
+        Body* o = &b[i]; const float tight = o->cane ? .3f : 1, walls = o->n * FIBRES * tight, most = o->n * SODDEN * tight; // the skin of bamboo is waxy
         if (o->touch > .04f) {
             float want = fminf(o->touch * 1.6f, 1) * dt * (fmaxf(walls - o->wet, 0) / 22 + fmaxf(most - o->wet, 0) / 110); int near_[48], n = drops_near(o->x, o->y, 12, near_, 48);
             for (int q = 0; q < 6 && n && want > 0; q++) { int k = near_[rnd() % n]; if ((d.fl[k] & G_HELD) || d.mat[k] != water) continue; float t = fminf(want, d.mass[k] * .25f); d.mass[k] -= t; o->wet += t; want -= t; }

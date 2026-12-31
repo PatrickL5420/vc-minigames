@@ -178,11 +178,12 @@ static void advect(void) {
         if (blocked((int)floorf(d.x[k]), (int)floorf(d.y[k]))) unstick(k);
         { // most drops go less than a pixel, through open water
             const float nx = d.x[k] + d.vx[k] * DT, ny = d.y[k] + d.vy[k] * DT; const int jx = floorf(nx), jy = floorf(ny);
-            if (sp * DT < 1 && in_world(jx, jy) && !shut_[jy * W + jx]) { d.x[k] = nx; d.y[k] = ny; SPAN; continue; }
+            if (sp * DT < 1 && in_world(jx, jy) && (!shut_[jy * W + jx] || (shut_[jy * W + jx] == 2 && (d.fl[k] & D_IN)))) { d.x[k] = nx; d.y[k] = ny; SPAN; continue; }
         }
         int steps = 1 + (int)(sp * DT);
         float dt = DT / steps;
         for (int s = 0; s < steps; s++) {
+            const float was_x = d.x[k], was_y = d.y[k];
             float nx = d.x[k] + d.vx[k] * dt, ny = d.y[k] + d.vy[k] * dt;
             int ix = floorf(d.x[k]), iy = floorf(d.y[k]), jx = floorf(nx), jy = floorf(ny);
             if (blocked(jx, jy)) {
@@ -198,8 +199,15 @@ static void advect(void) {
                 else { d.vx[k] *= -.05f; d.vy[k] *= -.05f; break; }
             } else { d.x[k] = nx; d.y[k] = ny; }
             int c = clampi((int)d.y[k], 0, H - 1) * W + clampi((int)d.x[k], 0, W - 1);
-            if ((shut_[c] & 2) && !limb_at(c)) {
+            if ((shut_[c] & 2) && !limb_at(c) && !((d.fl[k] & D_IN) && b[body_at[c] - 1].cup)) {
                 int o = body_at[c] - 1; float x = d.x[k], y = d.y[k], bx, by;
+                // The walls of tubes and buckets are thin: what comes up against one stays on its own side.
+                if (b[o].hung && body_at[clampi((int)was_y, 0, H - 1) * W + clampi((int)was_x, 0, W - 1)] != o + 1) {
+                    const float px = x, py = y; float a, q; body_vel(&b[o], was_x, was_y, &a, &q); if (body_push_out(o, &x, &y, .1f, &bx, &by)) { if ((was_x - px) * bx + (was_y - py) * by < 0) { bx = -bx; by = -by; } const float vn = (d.vx[k] - a) * bx + (d.vy[k] - q) * by; if (vn < 0) { d.vx[k] -= vn * bx; d.vy[k] -= vn * by; } }
+                    // It slides along if it can.
+                    if (body_at[(int)was_y * W + clampi((int)px, 0, W - 1)] != o + 1 && !blocked((int)floorf(px), (int)was_y)) { d.x[k] = px; d.y[k] = was_y; } else if (body_at[clampi((int)py, 0, H - 1) * W + (int)was_x] != o + 1 && !blocked((int)was_x, (int)floorf(py))) { d.x[k] = was_x; d.y[k] = py; } else { d.x[k] = was_x; d.y[k] = was_y; }
+                    continue;
+                }
                 if (body_push_out(o, &x, &y, .1f, &bx, &by) && !blocked((int)floorf(x), (int)floorf(y))) {
                     float u, v; body_vel(&b[o], x, y, &u, &v);
                     d.x[k] = x; d.y[k] = y;
@@ -266,7 +274,7 @@ static void walls(void) {
     // How much of each cell a solid fills, worked out from where it really is and not from its
     // pixels, so that lift changes smoothly as it bobs and tilts.
     static float top[GN]; CLEAR(top);
-    for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].tree) {
+    for (int i = 0; i < body_top; i++) if (b[i].used && !b[i].tree && !b[i].back) {
         const Body* o = &b[i]; float ex = fabsf(o->c) * o->hw + fabsf(o->s) * o->hh + HC, ey = fabsf(o->s) * o->hw + fabsf(o->c) * o->hh + HC;
         for (int y = clampi((o->y - ey) / HC, 0, GH - 1); y <= clampi((o->y + ey) / HC, 0, GH - 1); y++) for (int x = clampi((o->x - ex) / HC, 0, GW - 1); x <= clampi((o->x + ex) / HC, 0, GW - 1); x++) {
             int c = y * GW + x; if (wall[c]) continue;
@@ -290,7 +298,7 @@ static void apply_walls(void) {
 /** What the pressure did to the flow inside a solid, it did to the solid. */
 static void push_solids(void) {
     for (int q = 0; q < ncell; q++) {
-        int c = cells[q], i = c % GW, j = c / GW; if (!whose[c]) continue;
+        int c = cells[q], i = c % GW, j = c / GW; if (!whose[c] || b[whose[c] - 1].cup) continue;
         float l = i > 0 && !wall[c - 1] ? press[c - 1] : press[c], r = i < GW - 1 && !wall[c + 1] ? press[c + 1] : press[c], up = j > 0 && !wall[c - GW] ? press[c - GW] : press[c], dn = j < GH - 1 && !wall[c + GW] ? press[c + GW] : press[c];
         float m = HC * HC * share[c];
         body_impulse(whose[c] - 1, (i + .5f) * HC, (j + .5f) * HC, (l - r) * .5f * m, (up - dn) * .5f * m);
@@ -408,11 +416,43 @@ static void spread(void) {
     }
 }
 
+/* The inside of a tube, exactly: water that has come in at its mouth stays between its two sides and this side of its joint, until it leaves by the mouth. */
+static void cups_hold(void) {
+    for (int i = 0; i < body_top; i++) if (b[i].used && b[i].cup) {
+        const Body* o = &b[i]; const float side = o->cup == 1 ? 1 : -1;
+        for (int k = 0; k < d.n; k++) {
+            const float dx = d.x[k] - o->ox, dy = d.y[k] - o->oy; if (fabsf(dx) > 26 || fabsf(dy) > 26 || (d.fl[k] & G_HELD)) { d.fl[k] &= ~D_IN; continue; }
+            float u = (dx * o->c + dy * o->s) * side, v = -dx * o->s + dy * o->c; const int open = u > CUP_LONG - CUP_CUT;
+            if (!(d.fl[k] & D_IN)) { if (u > 0 && u < CUP_LONG && fabsf(v) < CUP_HALF) d.fl[k] |= D_IN; continue; }
+            if (u > CUP_LONG || (open && v < -CUP_HALF)) { d.fl[k] &= ~D_IN; continue; }
+            float bu, bv, nx = 0, ny = 0; if (v > CUP_HALF - .05f) { v = CUP_HALF - .05f; ny = -1; } else if (v < .05f - CUP_HALF && !open) { v = .05f - CUP_HALF; ny = 1; } if (u < .05f) { u = .05f; nx = 1; } if (nx == 0 && ny == 0) continue;
+            d.x[k] = o->ox + u * side * o->c - v * o->s; d.y[k] = o->oy + u * side * o->s + v * o->c; body_vel(o, d.x[k], d.y[k], &bu, &bv);
+            for (int q = 0; q < 2; q++) { const float ax = q ? -ny * o->s : nx * side * o->c, ay = q ? ny * o->c : nx * side * o->s, vn = (d.vx[k] - bu) * ax + (d.vy[k] - bv) * ay; if (vn < 0) { d.vx[k] -= vn * ax; d.vy[k] -= vn * ay; } }
+        }
+    }
+}
+/* What's in a tube has its whole weight on it. The walls are no thicker than a cell of the grid, too thin for the pressure on them to be read there, so it's
+ * worked out from the water: whatever kept it from falling freely was the tube, and the tube is pushed as hard the other way. */
+enum { MOST_IN = 400 }; static struct { int k, i; float u, v; } in_[MOST_IN]; static int nin;
+static void cups_before(float fall) {
+    nin = 0; for (int i = 0; i < body_top; i++) if (b[i].used && b[i].cup) {
+        const Body* o = &b[i]; for (int k = 0; k < d.n && nin < MOST_IN; k++) {
+            const float dx = d.x[k] - o->x, dy = d.y[k] - o->y; if (fabsf(dx) > 22 || fabsf(dy) > 22 || (d.fl[k] & G_HELD)) continue;
+            const float lx = dx * o->c + dy * o->s, ly = -dx * o->s + dy * o->c; if (fabsf(lx) > o->hw || fabsf(ly) > o->hh) continue;
+            in_[nin].k = k; in_[nin].i = i; in_[nin].u = d.vx[k]; in_[nin++].v = d.vy[k] + fall;
+        }
+    }
+}
+static void cups_after(void) { for (int q = 0; q < nin; q++) { const int k = in_[q].k; if (k < d.n) body_impulse(in_[q].i, d.x[k], d.y[k], d.mass[k] * (in_[q].u - d.vx[k]), d.mass[k] * (in_[q].v - d.vy[k])); } }
 void liquid_step(void) {
     liquid_ticks++;
     if (!d.n) { at_[1] = -1; memset(press, 0, sizeof press); memset(liq_fill, 0, sizeof liq_fill); memset(cnt, 0, sizeof cnt); memset(near_, 0, sizeof near_); return; }
+    cups_before(GRAVITY * DT);
     advect();
-    separate();
+    cups_hold();
+    cups_after();
+    separate(); // drops that meet become one, so the list is new after this
+    cups_hold(); cups_before(0);
     walls();
     to_grid();
     ncell = 0;
@@ -429,6 +469,7 @@ void liquid_step(void) {
     solve();
     push_solids();
     from_grid();
+    cups_hold(); cups_after();
     // How full each cell is. Inside solids and ground it's taken from what's around them, so
     // a floating log knows how deep it sits.
     GRID { float f = cnt[c] / (4 * (open_[c] > .25f ? open_[c] : .25f)); liq_fill[c] = wall[c] || solid_in[c] ? -1 : f > 1 ? 1 : f; }

@@ -25,6 +25,8 @@ export interface Log { x: number; y: number; angle: number; length: number; }
 export interface Planted { x: number; kind: string; y?: number; }
 /** Water that comes from a cleft at x, y, looking to one side. `rate` is in pixels a second, and `warm` in degrees. */
 export interface Spring { x: number; y: number; side: number; rate: number; warm?: number; }
+/** Something that water works: a wheel, a tube of bamboo that tips, or a pipe with a spring in it. It turns about x, y and stands at `foot`. */
+export interface Work { kind: "wheel" | "tube" | "pipe"; x: number; y: number; foot: number; side: number; spring: number; }
 type Shape = (x: number, y: number) => boolean;
 type Box = [left: number, top: number, right: number, bottom: number];
 type Point = [x: number, y: number];
@@ -62,6 +64,8 @@ export class Land {
     private strokes = 1;
     /** The insides of caves. */
     readonly dark = new Uint8Array(WIDTH * HEIGHT);
+    /** A hollowed rock in plain ground: what's at each pixel of it, or undefined outside. */
+    basin?: (x: number, y: number) => string | null | undefined;
     rock = "Bedrock";
     /** Laid out from left to right, and then turned round. */
     flip = false;
@@ -73,6 +77,7 @@ export class Land {
     /** Where wild seed lies, as pixels of the map. */
     readonly seeds: number[] = [];
     readonly springs: Spring[] = [];
+    readonly works: Work[] = [];
     /** Where water leaves, and how high the sill is there. */
     readonly drains: { x: number; sill: number; }[] = [];
     /** Water in caves: it fills what's open from its level down. */
@@ -327,6 +332,8 @@ function forest(l: Land) {
     l.boulder([[386, B], [394, 368], [408, 352, 1], [444, 348], [470, 360, 1], [482, 384], [500, B]], "hemp", { sheet: -.06, turn: -.3, cap: 8, dark: 8 });
     l.shape(null, (x, y) => x > 142 && x < edge + 12 && y < h + (x - 150) * .04 && y > h - 24 + Math.max(0, 160 - x), ["Slate"]);
     l.springs.push({ x: edge - 34, y: h - 2, side: 1, rate: 40 }); l.drains.push({ x: b - 4, sill: level });
+    // On the second shelf the fall turns a wheel.
+    const wx = edge + 22, wy = 282; l.shape(null, (x, y) => (x + .5 - wx) ** 2 + (y + .5 - wy) ** 2 < 19 ** 2, ["Slate"], [wx - 20, wy - 20, wx + 20, wy + 20]); l.works.push({ kind: "wheel", x: wx, y: wy, foot: 308, side: -1, spring: 0 });
     l.skin = (x, y) => { const k = x > edge - 62 && x < edge + 62 && y > h - 30 && y < 350 ? 0 : 1; return l.water[x] && y > level ? [["Pebbles", 3]] : [["Black earth", 8 * k], ["Dirt", 17 * k]]; };
     l.trees.push({ x: 102, kind: "Larch" }, { x: 18, kind: "Beech" }, { x: 30, y: 210, kind: "Hornbeam" }, { x: 60, y: 320, kind: "Japanese maple" }, { x: 446, kind: "Japanese maple" }, { x: 536, kind: "Hornbeam" }, { x: 626, kind: "Larch" }, { x: 618, y: 270, kind: "Beech" });
     l.stones.push({ x: a + l.from(34, 48), y: level + 4, angle: j(.3), w: 11, h: 8, of: "Slate" });
@@ -520,6 +527,12 @@ function dry(l: Land) {
     l.trees.push({ x: lead, kind: "Japanese black pine" }, { x: crag - s * 4, kind: "Juniper" }, { x: at(.95), kind: l.random() < .5 ? "Japanese maple" : "Cherry blossom" }, { x: at(.21), kind: "Japanese maple" }, { x: isles[0] - s * 25, kind: "Juniper" });
     l.group(isles[0] + s * 6, [15, 9, 6]); l.group(isles[1], [9, 5]); l.group(at(bank - .02), [10, 6, 5]);
     l.logs.push({ x: at(.17), y: 0, angle: 0, length: 36 });
+    // Off to the side, a rock with a hollow in it that holds water, and over that a tube of bamboo that fills from a pipe, tips, empties, and knocks on the rock as it falls back.
+    const mid = Math.round(at(.85)), to = (e: number) => mid + s * e, y = Math.round(l.top[mid]), foot = y + l.soil[mid] + 30;
+    l.each(x => { const e = Math.abs(x - mid); if (e < 40) l.top[x] += (y - l.top[x]) * smooth((40 - e) / 14); });
+    l.basin = (x, Y) => { const e = (x + .5 - mid) * s, v = Y - y; if (v >= 0 && e > -23 - v * .12 && e < 24 + v * .2 && Y < foot) return e > -5 && e < 15 && v < 8 ? v ? "Water" : null : "Slate"; return e > -20 && e < -12 && v >= -4 && v < 0 ? "Slate" : undefined; };
+    l.springs.push({ x: to(22), y: y - 28, side: -s, rate: 6 }); l.drains.push({ x: to(5), sill: y + 1 });
+    l.works.push({ kind: "tube", x: to(-8), y: y - 12, foot: y + 4, side: s, spring: 0 }, { kind: "pipe", x: to(18), y: 0, foot: y + 3, side: -s, spring: 0 });
 }
 
 /** Flat ground and nothing else. */
@@ -594,6 +607,7 @@ function paintPlain(l: Land, map: Uint8Array) {
         const crumbs = l.soil[x] > 24 ? rock - Math.round(4 + vein(x) * .5) : rock, bed = l.soil[x] > 34 ? top + Math.round(l.soil[x] * .55 + vein(x)) : HEIGHT, thick = Math.max(0, Math.round(vein(x * 1.3 + 200) * .7));
         for (let y = 0; y < HEIGHT; y++) map[y * WIDTH + x] = y >= rock ? Rock : y >= top ? y < sand ? Sand : y < gravel || y >= crumbs ? Gravel : y >= bed && y < bed + thick ? Sand : Dirt : l.water[x] && y >= l.water[x] ? Water : 0;
     }
+    if (l.basin) for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { const m = l.basin(x, y); if (m !== undefined && map[y * WIDTH + x] !== Rock) map[y * WIDTH + x] = m ? byName(m).id : 0; }
 }
 /** Turns a world round, so that it faces the other way. */
 function turn(l: Land, map: Uint8Array) {
@@ -603,6 +617,7 @@ function turn(l: Land, map: Uint8Array) {
     for (const o of [...l.stones, ...l.logs]) { o.x = WIDTH - o.x; o.angle = -o.angle; }
     for (const o of l.trees) o.x = WIDTH - 1 - o.x;
     for (const o of l.springs) { o.x = WIDTH - 1 - o.x; o.side = -o.side; }
+    for (const o of l.works) { o.x = WIDTH - o.x; o.side = -o.side; }
     if (l.warm) l.warm = { a: WIDTH - l.warm.b, b: WIDTH - l.warm.a, heat: l.warm.heat };
     for (const o of l.drains) o.x = WIDTH - 1 - o.x;
     if (l.sea) l.sea = { ...l.sea, a: WIDTH - l.sea.b, b: WIDTH - l.sea.a, side: -l.sea.side };
@@ -621,6 +636,7 @@ export function paintWorld(name: string, seed: number, map: Uint8Array) {
     // Wild seed lies here and there wherever there's room over the ground, in the mouths of caves too, and on the beds of ponds.
     const open = (c: number) => !map[c] || map[c] === Water;
     if ((worlds[name] ?? worlds.meadow).sown) for (let x = 3; x < WIDTH - 3; x++) for (let y = 4; y < HEIGHT; y++) { const c = (y - 1) * WIDTH + x; if (!open(c) || open(c + WIDTH) || !open(c - WIDTH) || !open(c - 3 * WIDTH)) continue; if (l.random() < (map[c] === Water ? .2 : .5)) l.seeds.push(c); }
+    if (l.basin) for (let k = l.seeds.length - 1; k >= 0; k--) if (l.basin(l.seeds[k] % WIDTH, (l.seeds[k] / WIDTH | 0) + 1) !== undefined) l.seeds.splice(k, 1);
     // Logs lie on it, along its slope, on the most level ground there is close by.
     for (const g of l.logs) {
         let best = 1e9, at = g.x; for (let e = -110; e <= 110; e += 2) { const x = g.x + e, far = g.length / 2 + 2; if (x < far + 4 || x > WIDTH - far - 4 || l.water[Math.round(x)]) continue; let bend = Math.abs(l.height(x - far) - l.height(x + far)) * .7 + Math.abs(e) * .1; const mid = (l.height(x - far) + l.height(x + far)) / 2; for (let q = -1; q <= 1; q += .2) bend += Math.abs(l.height(x + q * far) - mid - (l.height(x + far) - l.height(x - far)) / 2 * q) * .9; for (const o of l.stones) if (Math.abs(o.x - x) < o.w + far) bend += 40; for (const t of l.trees) if (Math.abs(t.x - x) < far + 4) bend += 25; if (bend < best) { best = bend; at = x; } } g.x = at; const half = g.length / 2, a = l.crest(g.x - half * .7, 5), e = l.crest(g.x + half * .7, 5); g.angle = Math.atan2(e - a, half * 1.4); g.y = Math.min((a + e) / 2, l.crest(g.x, 6)) - 5;

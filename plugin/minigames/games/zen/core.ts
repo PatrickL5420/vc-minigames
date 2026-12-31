@@ -67,6 +67,11 @@ interface Exports {
     spring_add(x: number, y: number, side: number, rate: number, warm: number): void;
     water_warm(a: number, b: number, heat: number): void;
     drain_add(x: number, sill: number): void;
+    /** What water works. Each turns about x, y on a post down to `foot`, facing one side. */
+    place_wheel(x: number, y: number, foot: number, side: number): number;
+    place_tipper(x: number, y: number, foot: number, side: number): number;
+    /** A pipe that the water of a spring comes up through. */
+    place_pipe(x: number, foot: number, side: number, spring: number): number;
     /** Which pixels have sky behind them even under rock. The rest of the dark is caves. */
     sky_ptr(): number;
     /** Which fold of rock each pixel is in, and how far along and across it, in quarters of a pixel. */
@@ -145,6 +150,7 @@ export class Core {
         for (const s of land.stones) x.place_block(s.x, s.y, s.angle, s.w, s.h, s.of ? byName(s.of).id : stone);
         for (const g of land.logs) x.place_log(g.x, g.y, g.angle, g.length, wood);
         for (const s of land.springs) x.spring_add(s.x, s.y, s.side, s.rate, s.warm ?? 15);
+        for (const w of land.works) w.kind === "pipe" ? x.place_pipe(w.x, w.foot, w.side, w.spring) : x[w.kind === "wheel" ? "place_wheel" : "place_tipper"](w.x, w.y, w.foot, w.side);
         if (land.warm) x.water_warm(land.warm.a, land.warm.b, land.warm.heat);
         x.wild_home(HOMES.indexOf(name as Home) + 1 && 1 << HOMES.indexOf(name as Home)); this.tint = land.tint; if (land.sea) x.sea_set(land.sea.mid, land.sea.range, land.sea.a, land.sea.b, land.sea.side);
         for (const d of land.drains) x.drain_add(d.x, d.sill);

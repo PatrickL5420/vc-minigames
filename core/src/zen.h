@@ -103,6 +103,8 @@ typedef struct {
     uint8_t mat[MAX_DROPS], fl[MAX_DROPS];
 } Drops;
 extern Drops d;
+enum { D_IN = 128 }; // it's inside a tube
+enum { CUP_LONG = 15, CUP_CUT = 8, CUP_HALF = 3, CUP_WALL = 2, CUP_TAIL = 11 }; // a tube: from its joint to its mouth, how much shorter it is on top, half of what's open inside, its wall, and its tail
 extern float liq_u[GN], liq_v[GN], liq_fill[GN];   // velocity on faces, how full each cell is
 extern float liq_fx[GN], liq_fy[GN];               // velocity to add to a cell (pushes from others)
 int drop_new(float x, float y, int m); void stream_clear(void), stream_step(void);
@@ -170,6 +172,8 @@ typedef struct {
     uint8_t mat, used, awake, held, shown, drawn, wedged, level, lined;
     float damp[LN][LN];            // how damp each pixel of it is
     float moss[LN][LN], mud[LN][LN];
+    uint8_t round, hung, back;     // a wheel, which is one circle to Box2D; it turns on a pin; it stands behind the rest, so nothing touches it
+    uint8_t cane, cup;             // bamboo and not wood; and it's hollow, and holds water
     uint8_t rooted;                // the foot of a tree: the ground is around it, not under it
     uint8_t toned, tone[LN][LN];   // the shade each pixel had when it was part of something fixed
     float wet, weighed, touch;     // water soaked into it, px; how much of that was in its weight when last worked out; share of it in water
@@ -244,7 +248,7 @@ void body_drop(int i);
 void body_reweigh(int i);
 void body_borne(int i, int on); // whether its weight is already held by how it grew
 void body_turn(float angle);
-int group_new(void);
+int group_new(void); int body_stands(int i); void pipe_set(int k, int body, float lx, float ly, float x, float foot);
 int limb_link(int a, int c, float x, float y, float thick);
 int limb_root(int i, float x, float y, float strength, float thick);
 int limbs(int i, int* out, int* ground); // everything that's still one tree with a piece
