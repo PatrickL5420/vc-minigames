@@ -305,23 +305,32 @@ function meadow(l: Land) {
     l.logs.push({ x: 70, y: 0, angle: 0, length: l.from(30, 36) }); l.flip = l.random() < .5;
 }
 
-/** A deep, narrow valley of slate, with woods on its shelves and a thin fall into the stream at the bottom. */
+/** A deep valley of slate: tall slabs lean over it on one side and draw back on the other, with woods on their shelves and a thin fall into the stream at the bottom. */
 function forest(l: Land) {
     const low = l.line([[150, 2.5], [70, 1.2]]), j = (n = 6) => l.from(-n, n), level = Math.round(l.from(366, 371)), crest = l.from(110, 118), a = 262, b = 380; l.rock = "Slate";
     l.path([[0, level - 14], [60, level - 13], [130, level - 10], [a - 8, level - 6], [b + 8, level - 5], [470, level - 14], [560, level - 26], [639, level - 40]], low);
     l.pool(a, b, level, l.from(14, 18), 3);
-    // Cliffs of slate go down to the stream in steps on both sides, slab before slab. Water comes off a high shelf and falls from step to step.
-    const edge = Math.round(200 + j(4)), h = l.from(234, 242);
-    l.crag([[-9, crest + 6], [72, crest - 2], [84, 210], [92, 400]], 1.15); l.crag([[-9, 206], [26, 210], [34, 400]], 1.3);
-    l.crag([[54, 400], [64, h - 52], [72, h - 62], [134, h - 58], [144, 400]], 1.2); l.crag([[24, 400], [34, 292], [84, 286], [94, 400]], 1.25);
-    l.crag([[118, 400], [128, h + 8], [136, h - 3], [edge, h], [edge + 9, 320], [edge + 14, 400]], 1.15); l.crag([[edge - 40, 400], [edge - 28, 312], [edge - 20, 304], [edge + 44, 307], [edge + 54, 400]], 1.05);
-    l.springs.push({ x: edge - 34, y: Math.round(l.height(edge - 34)) - 2, side: 1, rate: 40 }); l.drains.push({ x: b - 4, sill: level });
-    l.crag([[528, 400], [540, 240], [550, 128], [558, 118], [649, 122]], -1.15); l.crag([[470, 400], [480, 280], [488, 192], [495, 184], [538, 180], [548, 200], [556, 400]], -1.25);
-    l.crag([[408, 400], [420, 306], [427, 274], [478, 268], [492, 282], [500, 400]], -1.1); l.crag([[512, 400], [524, 318], [570, 312], [578, 296], [649, 290]], -1.2); l.crag([[590, 400], [598, 226], [606, 216], [649, 212]], -1.05);
-    l.skin = (x, y) => { const k = x > edge - 38 && x < edge + 62 && y < 350 ? 0 : 1; return l.water[x] && y > level ? [["Pebbles", 3]] : [["Black earth", 8 * k], ["Dirt", 17 * k]]; };
-    l.trees.push({ x: 20, kind: "Beech" }, { x: 52, kind: "Larch" }, { x: 104, kind: "Hornbeam" }, { x: 150, kind: "Japanese maple" }, { x: 454, kind: "Japanese maple" }, { x: 518, kind: "Hornbeam" }, { x: 588, kind: "Larch" }, { x: 630, kind: "Beech" });
+    // The high side is a tall slab that leans over the valley, with lower ones in front; the other side is half as high and leans back from it. Water comes off a bare shelf and falls to a second.
+    const edge = Math.round(200 + j(3)), h = Math.round(l.from(234, 242)), B = 420;
+    l.boulder([[-20, B], [-20, 136], [6, 112 + j()], [36, 104, 1], [54, 126], [66, 210], [92, B]], "hemp", { turn: -.14, dark: 10 });
+    l.boulder([[20, B], [34, 280], [46, 176], [66, 98 + j(), 1], [96, 64 + j()], [130, 58, 1], [140, 96], [142, 170], [158, 270], [184, B]], "hemp", { turn: .2 });
+    l.boulder([[108, B], [122, 330], [130, h + 5, 1], [160, h], [edge, h, 1], [edge + 7, h + 50], [edge + 16, B]], "hemp", { sheet: .03, dark: 6 });
+    l.tuck(112, 296, [18, 24, 16], "hemp");
+    l.boulder([[-20, B], [-20, 254], [18, 226 + j()], [52, 232, 1], [82, 282], [116, 340], [150, B]], "hemp", { turn: -.5 });
+    l.boulder([[edge - 52, B], [edge - 40, 340], [edge - 26, 306, 1], [edge + 8, 303], [edge + 42, 308, 1], [edge + 48, 340], [edge + 58, B]], "hemp", { sheet: .05, turn: .1, dark: 4 });
+    l.boulder([[-20, B], [-20, 346], [30, 334 + j(3), 1], [84, 338], [112, 350, 1], [128, 376], [150, B]], "hemp", { sheet: -.1, turn: -.2, cap: 9 });
+    l.boulder([[566, B], [576, 280], [586, 198], [604, 168 + j(), 1], [632, 156], [660, 160], [660, B]], "hemp", { turn: .12, dark: 8 });
+    l.boulder([[468, B], [484, 316], [496, 246], [514, 200 + j(), 1], [548, 188], [570, 204, 1], [578, 270], [604, B]], "hemp", { turn: .16 });
+    l.boulder([[398, B], [408, 340], [420, 292 + j(3), 1], [452, 284], [482, 290, 1], [494, 330], [512, B]], "hemp", { sheet: -.1, turn: -.12 });
+    l.tuck(500, 330, [20, 16, 24], "hemp");
+    l.boulder([[506, B], [534, 366], [566, 318], [600, 292 + j(), 1], [634, 286], [660, 296], [660, B]], "hemp", { sheet: .5, turn: .6, cap: 8 });
+    l.boulder([[386, B], [394, 368], [408, 352, 1], [444, 348], [470, 360, 1], [482, 384], [500, B]], "hemp", { sheet: -.06, turn: -.3, cap: 8, dark: 8 });
+    l.shape(null, (x, y) => x > 142 && x < edge + 12 && y < h + (x - 150) * .04 && y > h - 24 + Math.max(0, 160 - x), ["Slate"]);
+    l.springs.push({ x: edge - 34, y: h - 2, side: 1, rate: 40 }); l.drains.push({ x: b - 4, sill: level });
+    l.skin = (x, y) => { const k = x > edge - 62 && x < edge + 62 && y > h - 30 && y < 350 ? 0 : 1; return l.water[x] && y > level ? [["Pebbles", 3]] : [["Black earth", 8 * k], ["Dirt", 17 * k]]; };
+    l.trees.push({ x: 102, kind: "Larch" }, { x: 18, kind: "Beech" }, { x: 30, y: 210, kind: "Hornbeam" }, { x: 60, y: 320, kind: "Japanese maple" }, { x: 446, kind: "Japanese maple" }, { x: 536, kind: "Hornbeam" }, { x: 626, kind: "Larch" }, { x: 618, y: 270, kind: "Beech" });
     l.stones.push({ x: a + l.from(34, 48), y: level + 4, angle: j(.3), w: 11, h: 8, of: "Slate" });
-    l.logs.push({ x: 28, y: 0, angle: 0, length: 30 }); l.flip = l.random() < .5;
+    l.flip = l.random() < .5;
 }
 
 /** Limestone: a high cave with a spring in it, pools stepping down behind dams of tufa, and across the valley a round pit with a lake at the bottom. */
@@ -349,16 +358,23 @@ function gorge(l: Land) {
 function canyon(l: Land) {
     const low = l.line([[160, 2.6], [80, 1.2]]), j = (n = 6) => l.from(-n, n), high = l.from(106, 116), level = Math.round(l.from(364, 370)), a = Math.round(270 + j()), b = Math.round(352 + j()); l.rock = "Sandstone";
     l.path([[0, level - 20], [90, level - 18], [180, level - 13], [a - 8, level - 9], [b + 8, level - 8], [430, level - 20], [540, level - 34], [600, level - 52], [639, level - 74]], low, 4);
-    l.pool(a, b, level, l.from(13, 17), 3); const wave = l.line([[260, 6], [130, 3]]); for (const [y, w] of [[214, 2.4], [306, 3]]) l.shape("Clay", (x, Y) => Math.abs(Y - y - wave(x + y)) < w + wave(x) * .2, ["Sandstone"]);
+    l.pool(a, b, level, l.from(13, 17), 3); const wave = l.line([[260, 6], [130, 3]]);
     // Red walls in great steps, one block before the other. Rain sinks through them until it meets clay, and comes out of the face along it.
-    const seam = Math.round(l.from(268, 274)); l.crag([[-9, high], [70, high - 4], [80, 220], [88, 400]], .04); l.crag([[-9, 204], [30, 208], [38, 400]], -.07);
-    l.crag([[52, 400], [60, 182], [68, 170], [128, 174], [138, 300], [146, 400]], .06); l.crag([[20, 400], [28, 300], [82, 294], [90, 400]], .1); l.crag([[112, 400], [120, 246], [128, 236], [186, 240], [194, 330], [202, 400]], -.05); l.crag([[176, 400], [184, 316], [192, 308], [236, 312], [244, 400]], .08);
-    l.shape("Clay", (x, y) => x > 112 && x < 200 && Math.abs(y - seam - wave(x) * .3) < 2.6, ["Sandstone"]); for (let k = 0; k < 3; k++) { const y = seam - 4, x = 188; l.springs.push({ x: x + k, y: y - k * 2, side: 1, rate: 12 }); } l.shape(null, (x, y) => x > 181 && x < 198 && y > seam - 9 && y < seam - 2);
+    const seam = Math.round(l.from(268, 274)), B = 420;
+    l.boulder([[-20, B], [-20, high], [26, high - 8], [70, high, 1], [78, 190], [92, B]], "belt", { sheet: .03 });
+    l.boulder([[46, B], [56, 250], [68, 178, 1], [100, 170], [130, 176, 1], [138, 260], [152, B]], "belt", { sheet: .05, dark: 8 });
+    l.boulder([[-20, B], [-20, 208], [14, 196 + j()], [36, 210, 1], [46, 300], [66, B]], "belt", { turn: -.2 });
+    l.boulder([[108, B], [116, 310], [126, 244, 1], [160, 238], [188, 243, 1], [194, 330], [208, B]], "belt", { sheet: -.03 });
+    l.boulder([[6, B], [24, 340], [44, 300 + j(3)], [84, 288, 1], [100, 330], [122, B]], "belt", { sheet: .24, turn: .4, cap: 6 });
+    l.boulder([[170, B], [182, 340], [192, 311, 1], [214, 308], [236, 313, 1], [242, 350], [254, B]], "belt", { sheet: .04, dark: 6 });
+    l.boulder([[-20, B], [-20, 362], [30, 350 + j(3), 1], [92, 346], [124, 358, 1], [136, 384], [156, B]], "belt", { sheet: -.06, cap: 9 });
+    l.shape("Clay", (x, y) => x > 112 && x < 206 && Math.abs(y - seam - wave(x) * .45) < 2.7 * smooth((x - 108) / 50) + wave(x * 3 + 90) * .12, ["Sandstone"]); for (let k = 0; k < 3; k++) { const y = seam - 4, x = 188; l.springs.push({ x: x + k, y: y - k * 2, side: 1, rate: 12 }); } l.shape(null, (x, y) => x > 181 && x < 206 && y > seam - 9 && y < seam - 2);
     l.drains.push({ x: b - 6, sill: level });
-    // One great leap of rock over the right of the valley, leaning into the wind.
-    const m = 516 + j(5), c = l.from(122, 132); l.draw([[m + 150, 430, 66], [m + 112, 330, 32], [m + 82, 240, 19], [m + 44, c + 38, 13], [m - 6, c + 8, 11], [m - 56, c + 22, 9], [m - 92, c + 76, 8], [m - 108, c + 150, 10], [m - 112, 340, 17], [m - 104, 420, 36]]);
+    // One great leap of rock over the right of the valley, leaning into the wind: broken faces outside and in.
+    const m = 516 + j(5), c = l.from(122, 132); l.boulder([[m - 148, B], [m - 130, 340], [m - 118, 262, 1], [m - 104, 200], [m - 72, c + 16, 1], [m - 34, c - 6], [m + 14, c - 10, 1], [m + 56, c + 18], [m + 92, 210, 1], [m + 118, 290], [m + 160, 330], [m + 160, B],
+        [m + 66, B], [m + 72, 330], [m + 62, 252, 1], [m + 36, c + 62], [m + 8, c + 30, 1], [m - 30, c + 24], [m - 62, c + 48, 1], [m - 82, c + 100], [m - 92, 290, 1], [m - 88, 350], [m - 70, B]], "belt", { turn: .06 });
     // Blocks that have come down from it lean together under it.
-    l.crag([[m - 30, 400], [m - 18, 318], [m - 10, 304], [m + 26, 300], [m + 34, 316], [m + 44, 400]], .3); l.crag([[m + 14, 400], [m + 24, 286], [m + 32, 270], [m + 84, 262], [m + 130, 400]], .12);
+    l.boulder([[m - 40, B], [m - 24, 340], [m - 10, 308, 1], [m + 24, 298, 1], [m + 38, 330], [m + 54, B]], "belt", { sheet: .3, turn: .3, cap: 5 }); l.boulder([[m + 10, B], [m + 24, 310], [m + 36, 272, 1], [m + 60, 264], [m + 88, 268, 1], [m + 108, 320], [m + 140, B]], "belt", { sheet: .08, turn: .1 });
     const bare = (x: number) => l.trees.reduce((k, t) => Math.min(k, smooth((Math.abs(t.x - x) - 10) / 16)), 1); // sand has blown clear of the spots where trees caught
     l.skin = (x, y) => l.water[x] ? [["Sand", 5], ["Dirt", 5]] : y > 330 && x < b + 30 ? [["Black earth", 6], ["Dirt", 12]] : y > 280 ? [["Sand", 7 * bare(x)], ["Dirt", 18 - 7 * bare(x)]] : [["Sand", 2 * bare(x)], ["Dirt", 20 - 2 * bare(x)]];
     l.trees.push({ x: l.from(18, 40), kind: "Japanese black pine" }, { x: l.from(92, 104), kind: "Juniper" }, { x: 156, kind: "Chinese elm" }, { x: 624, kind: "Juniper" }, { x: b + 18, kind: "Alder" }, { x: m - 8, kind: "Japanese black pine" }, { x: m + 8, y: 262, kind: "Juniper" }, { x: 212, y: 292, kind: "Chinese elm" });

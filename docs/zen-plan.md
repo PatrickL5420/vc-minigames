@@ -989,6 +989,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
     - [ ] Falls and streams in the distance
   - [x] Some rocks are made of flat sheets, near and far. Real granite comes apart like that: in one on Dartmoor, [near-level sheets are about half a metre thick, and upright joints a metre or two apart](https://geoguide.scottishgeologytrust.org/page/1057). That's the middle of the sizes used. Each ends where it broke, so the sides are steps and the tops are level; some lie tilted, as the moor's leaning block does. The rest have short broken ledges. Sheets of chalk, limestone and loess rock use the same sizes by eye, as Ni Zan paints them, and real loess stands in upright walls instead
   - [x] A sheet reaches at most three pixels past what holds it up, and nothing thin is left standing on top
+  - [x] The slate ravine and the sandstone canyon are rebuilt this way too, with their distances: slate splits into sheets, and sandstone breaks in level ledges. In the ravine a tall slab leans over a lower side; the canyon keeps its great leap of rock, now broken into faces
+  - [x] The others keep their own shapes, since it wouldn't suit them: the limestone gorge's sweeping arch, columns of basalt, granite worn round by the sea, the soft bank of the meadow, and the dry garden
   - [x] Rock pools: an arch into the sea, three pools at different heights, and a stack
   - [x] Steppe: long, low folded banks round a shallow lake with no way out, in level strokes, after Ni Zan
   - [x] Moor: all the weight in one corner over a wide, empty bog: a crown of uprights, a shoulder sliding down from it, a block tilted against that and a flat platform beneath, in axe-cut strokes, after Xia Gui
