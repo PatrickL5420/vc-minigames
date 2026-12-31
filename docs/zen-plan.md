@@ -610,6 +610,7 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 ### 1. Matter in motion
 - [x] Core, books that count every pixel, water, grains, Box2D solids, and all of them pushing on each other
 - [x] Hand, pouring, removing
+- [x] A click lands exactly where you press, also when a frame runs late. It could land short of it after a quick move
 - [x] Beam and Post taken out of the toolbar again: they weren't useful. Wood comes from trees
 - [x] Nothing sticks where it lands any more: fallen and pruned wood lies, leans and rolls
 - [x] A world four times the size, with pixels half as wide, and faster water, soil and drawing to pay for it

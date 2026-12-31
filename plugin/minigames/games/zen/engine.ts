@@ -82,7 +82,8 @@ export function createEngine(send: (m: FromEngine) => void) {
         let nth = 0;
         while (owed >= STEP - .01) {
             owed -= STEP;
-            const down = presses.length ? presses.shift()! : hand.down;
+            const pressed = presses[0] === true, down = presses.length ? presses.shift()! : hand.down;
+            if (pressed) { from_.x = hand.x; from_.y = hand.y; } // a press lands where you click, not on the way there
             // A world where nothing moves and nobody is touching it costs nothing.
             quiet = core.busy || down || hand.inside ? 0 : quiet + 1;
             if (quiet > 30) { core.x.sky_step(); redraw ||= quiet % 2 === 0; continue; } // only the sky moves
