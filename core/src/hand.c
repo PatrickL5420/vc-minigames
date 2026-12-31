@@ -3,7 +3,7 @@
 #include "zen.h"
 #include <stdlib.h>
 enum { T_HAND, T_POUR, T_REMOVE, T_PRUNE, T_WIRE, T_STRIP };
-static struct { float x, y, px, py, vx, vy, size; int tool, mat, upright, down, was, inside; float t; } h = { .size = 9 };
+static struct { float x, y, px, py, vx, vy, size; int tool, mat, down, was, inside; float t; } h = { .size = 9 };
 // What you hold is one rigid handful: every grain and drop keeps its place in it.
 enum { MAX_HELD = 12000 };
 static int held_g[MAX_HELD], held_d[MAX_HELD], ng, nd;
@@ -13,7 +13,7 @@ static float held_vx, held_vy;
 
 EXPORT void hand_set(float x, float y, int down, int inside) { h.x = clampf(x, 0, W); h.y = clampf(y, 0, H); h.down = down; h.inside = inside; }
 static void let_go(void);
-EXPORT void hand_tool(int tool, int m, float size, int upright) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.upright = upright; h.size = clampf(size, 2, 60); }
+EXPORT void hand_tool(int tool, int m, float size) { if (tool != h.tool) let_go(); h.tool = tool; h.mat = m; h.size = clampf(size, 2, 60); }
 /** How far the pointer is from a place, or very far when it isn't over the world. */
 float hand_far(float x, float y) { return h.inside || h.down ? hypotf(h.x - x, h.y - y) : 1e6f; }
 EXPORT int hand_holding(void) { return grabbed >= 0 || rock_held() ? 2 : wire_held() ? 1 : ng + nd > 0; }
@@ -96,22 +96,11 @@ static void tool_hand(void) {
 }
 
 static void tool_pour(void) {
-    if (!h.down) { if (grabbed >= 0) body_release(); return; }
+    if (!h.down) return;
     int k = (int)mat[h.mat][P_KIND]; float r = h.size * .55f;
     if (k == KIND_BODY || k == KIND_ROCK) { // blocks of rock come loose
-        if (mat[h.mat][P_BEND_HZ] > 0) { // wood arrives in your hand, one log per press
-            if (!h.was) {
-                // On wood that's already there, it picks that up instead.
-                int i = body_pick(h.x, h.y, 0);
-                if (i >= 0) body_grab(i, h.x, h.y);
-                else {
-                    float len = clampf(roundf(h.size * 4.9f), 12, 150), e = len / 2 + 2, hx = h.upright ? clampf(h.x, 5, W - 5) : clampf(h.x, e, W - e), hy = h.upright ? clampf(h.y, e, H - e) : clampf(h.y, 5, H - 5);
-                    i = log_add(hx, hy, h.upright ? -B2_PI / 2 : 0, len, h.mat);
-                    if (i >= 0) body_grab(i, hx, hy);
-                }
-            }
-            body_drag(h.x, h.y);
-        } else if ((h.t -= DT) <= 0 || !h.was) {
+        if (mat[h.mat][P_BEND_HZ] > 0) return; // wood only comes from trees
+        if ((h.t -= DT) <= 0 || !h.was) {
             float hw = clampf(h.size * (.6f + rndf() * .25f), 2, 15.5f), hh = fmaxf(hw * (.62f + rndf() * .3f), 2);
             if (body_pick(h.x, h.y, hw) < 0 && !solid_at(h.x, h.y)) { body_add(clampf(h.x, hw + 2, W - hw - 2), clampf(h.y, hw + 2, H - hw - 2), rndf() * 3, hw, hh, h.mat, 0); h.t = .22f; } else h.t = .05f;
         }

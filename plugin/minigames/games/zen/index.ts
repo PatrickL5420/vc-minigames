@@ -38,7 +38,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
     const doc = host.ownerDocument, view = doc.defaultView!;
     let canvas: HTMLCanvasElement, send: (m: ToEngine, transfer?: Transferable[]) => void, end = () => { }, url = "";
     let running = false, weather = false, days = true, dead = false, down = false, carrying = false, wheel = 0, scale = 0, pixels = 1, exact = false;
-    let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9, upright: false };
+    let tool: ToEngine & { type: "tool"; } = { type: "tool", tool: "hand", material: 0, size: 9 };
 
     // Shown while it loads, if that takes long enough to notice.
     const growing = doc.createElement("div");
@@ -139,7 +139,7 @@ export function createZen(host: HTMLElement, options: ZenOptions = {}) {
             if (!on && down) { down = false; send({ type: "pointer", x: 0, y: 0, down: false, inside: false }); }
             send({ type: "run", running });
         },
-        tool(kind: Tool, material: string | null, size: number, upright = false) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size, upright }); pointer(0, 0); },
+        tool(kind: Tool, material: string | null, size: number) { send(tool = { type: "tool", tool: kind, material: material ? byName(material).id : 0, size }); pointer(0, 0); },
         /** Screen pixels per world pixel. `fill` keeps to it exactly, even if that means a softer picture: for small screens. */
         size(n: number, fill = false) { pixels = n; exact = fill; fit(); },
         newWorld(world: string, seed = Math.floor(Math.random() * 2 ** 31)) {

@@ -16,7 +16,7 @@ const STEP = 1000 / 60;
 export function createEngine(send: (m: FromEngine) => void) {
     let module: WebAssembly.Module | undefined, core: Core | undefined, renderer: ReturnType<typeof createRenderer> | undefined, canvas: OffscreenCanvas | HTMLCanvasElement | undefined;
     let running = false, stopped = false, calm = false, frame = 0, last = 0, owed = 0, quiet = 0, redraw = true, weather = false, days = true;
-    let tool: { tool: Tool; material: number; size: number; upright: boolean; } = { tool: "hand", material: 0, size: 9, upright: false };
+    let tool: { tool: Tool; material: number; size: number; } = { tool: "hand", material: 0, size: 9 };
     const hand = { x: WIDTH / 2, y: HEIGHT / 2, down: false, inside: false }, seen = { x: hand.x, y: hand.y };
     let cursor = "";
     // Presses and releases that come within one step must both be seen.
@@ -57,7 +57,7 @@ export function createEngine(send: (m: FromEngine) => void) {
         made.x.sun_hold(days ? 0 : 1);
         made.newWorld(world, seed);
         renderer?.tint(...made.tint); renderer?.distance(made.distance);
-        made.tool(tool.tool, tool.material, tool.size, tool.upright);
+        made.tool(tool.tool, tool.material, tool.size);
         core = made; quiet = last = owed = 0; redraw = true;
     }
 
@@ -137,7 +137,7 @@ export function createEngine(send: (m: FromEngine) => void) {
                 break;
             case "tool":
                 tool = m;
-                core?.tool(m.tool, m.material, m.size, m.upright);
+                core?.tool(m.tool, m.material, m.size);
                 break;
             case "turn": core?.x.hand_turn(m.angle); break;
             case "scale": setScale(m.scale); break;

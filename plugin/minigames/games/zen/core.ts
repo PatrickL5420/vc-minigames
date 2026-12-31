@@ -52,7 +52,7 @@ interface Exports {
     rain_draw(): number;
     rain_ptr(): number;
     hand_set(x: number, y: number, down: number, inside: number): void;
-    hand_tool(tool: number, m: number, size: number, upright: number): void;
+    hand_tool(tool: number, m: number, size: number): void;
     hand_turn(angle: number): void;
     set_kind(k: number, p: number, v: number): void;
     set_wild(k: number, p: number, v: number): void;
@@ -159,7 +159,7 @@ export class Core {
     /** The first firm ground down from the sky at x that a tree could stand on, or 0 if there's water over it or none. It looks down from `from`. */
     private ground(x: number, from = 1) { if (x < 3 || x > WIDTH - 4) return 0; let y = Math.round(from); if (from > 1 && this.x.firm_at(x, y)) return 0; while (y < HEIGHT - 1 && !this.x.firm_at(x, y)) y++; return y < HEIGHT - 9 && this.x.soil_at(x, y) ? y : 0; }
 
-    tool(tool: Tool, material: number, size: number, upright: boolean) { this.x.hand_tool(TOOLS[tool], material, size, upright ? 1 : 0); }
+    tool(tool: Tool, material: number, size: number) { this.x.hand_tool(TOOLS[tool], material, size); }
 
     /** Draws the world and returns the picture and the liquid map, one dot per pixel. */
     draw() {

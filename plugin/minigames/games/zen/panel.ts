@@ -34,7 +34,7 @@ export function mountZen(stage: HTMLElement, toolbar: HTMLElement, header: HTMLE
         onFail(why) { stage.replaceChildren(el("p", { className: "mgames-message" }, "Zen couldn't start here: it needs WebGL2, which this computer or its settings have turned off."), el("p", { className: "mgames-detail" }, why)); }
     });
     const pours = materials.flatMap(m => (m.pour ?? []).map(p => ({ ...p, material: m })));
-    const apply = () => { const p = pours.find(p => p.name === using); zen.tool(p ? "pour" : using as Tool, p?.material.name ?? null, size, p?.upright); };
+    const apply = () => { const p = pours.find(p => p.name === using); zen.tool(p ? "pour" : using as Tool, p?.material.name ?? null, size); };
 
     const sizes = choice<string>("Size", [{ value: "small", text: "S", title: "Small. Scroll over the world for any size" }, { value: "medium", text: "M", title: "Medium. Scroll over the world for any size" }, { value: "large", text: "L", title: "Large. Scroll over the world for any size" }], "medium", v => { size = SIZES[v as keyof typeof SIZES]; apply(); });
     const gardens = picker("New garden", [{ name: "New garden", options: Object.entries(worlds).map(([value, w]) => ({ value, text: w.name, icon: ICONS.fresh, title: `Start a new garden: ${w.name.toLowerCase()}` })) }], options.world ?? "meadow", id => zen.newWorld(id));

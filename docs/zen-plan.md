@@ -100,7 +100,7 @@ Left click or moving the mouse. Scrolling over the world changes the size, which
 
 The hand is part of the physics: something loose is carried as one rigid piece, at the angle you took it, and something fixed to the ground is only tugged. A handful of loose matter keeps its shape until you let go, and stops at what's solid.
 
-**Toolbar:** Hand, tree tools (Prune, with Wire and Strip in its list), the materials in lists (ground, water, building, plants), Remove, a Day and night switch, which is on to start with, and a Weather switch, which is off. Size and new worlds are in the title bar. It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
+**Toolbar:** Hand, tree tools (Prune, with Wire and Strip in its list), the materials in lists (ground, rock, water, plants), Remove, a Day and night switch, which is on to start with, and a Weather switch, which is off. Size and new worlds are in the title bar. It fades while you play and uses Discord's own components. The game never listens to the keyboard, so typing and push-to-talk can't be affected.
 
 ## Matter and change
 
@@ -132,8 +132,8 @@ You pour from a few: **water, sand, dirt, gravel, stone, wild seed and tree seed
 - **Roots follow the ground.** Most run just under the surface and spread wide, and a few go down from them, as [most real roots do](https://en.wikipedia.org/wiki/Root). They thicken with the trunk and lift into a flare at its foot. Where one is thicker than the soil over it, or the soil is dug or washed away, it shows as bare wood.
 - **Harvesting:** pull until the strain passes the joint's strength. Where it breaks depends on where you pull, how thick it is, and whether it's wet or dry.
 - **Cut or undermined trees** fall because nothing holds them up.
-- **Building:** logs stack, lean, roll and float. Nothing sticks to what it lands on: a post stands if it's balanced or propped, and a roof stays up because of what it rests on.
-- **Dead wood** rots from its thinnest parts in: a fallen branch loses its twigs first, and what's left is a log that softens slowly, grows moss and mushrooms, and crumbles. Damp speeds it up, and lying under water slows it down. Beams and posts from the toolbar stay sound.
+- **Building:** logs stack, lean, roll and float. Nothing sticks to what it lands on: it stays up by balance and by what it rests on.
+- **Dead wood** rots from its thinnest parts in: a fallen branch loses its twigs first, and what's left is a log that softens slowly, grows moss and mushrooms, and crumbles. Damp speeds it up, and lying under water slows it down. The logs a garden starts with stay sound.
 - **Stone** breaks into blocks you can stack. **Mud** seals gaps and stiffens as it dries.
 
 Dams, rafts, bridges, roofs and chutes aren't features. They're just what these rules allow.
@@ -406,7 +406,7 @@ Everything keeps a memory of its age and of what has happened to it, and shows i
 - **Stone:** a skin that darkens and takes on warm and grey tones, from water going in and out carrying minerals ([Dorsey and others](https://graphics.stanford.edu/~henrik/papers/sig99/)). Stains run down from where water drips. Fresh breaks stay pale for a long time, so you can see what's new.
 - **Rounded stone:** a corner is open to the weather on more sides than a face, so it wears first. A few grains come loose and become sand, by real transfer. This is wear on single stones. The land itself doesn't move.
 - **Lichen:** round, slow patches on stone, bark and old wood, which meet and stop. Most kinds like bright shade and damp, and [strong direct sun holds them back](https://perso.liris.cnrs.fr/egalin/Articles/2004-lichen.pdf), so they favour the side away from the sun. They spread by a [published growth model](https://diglib.eg.org/items/732a1ca8-c220-497a-9a91-dbbdee3ea643/full) driven by light and damp. The real thing adds [about 0.7 mm a year or less](https://nora.nerc.ac.uk/id/eprint/10285/1/BRADWELL_2010_nora.pdf), far too slow to see here, so it's sped up.
-- **Your building:** beams go silver, crack along the grain and gather moss. They stay sound.
+- **Bare logs:** they go silver, crack along the grain and gather moss. They stay sound.
 
 **Your trees are safe.** A tree you've pruned, wired or stripped doesn't die of age. It just gets better looking.
 
@@ -609,7 +609,8 @@ Each stage ends with the web page updated, a test build for Vesktop, screenshots
 
 ### 1. Matter in motion
 - [x] Core, books that count every pixel, water, grains, Box2D solids, and all of them pushing on each other
-- [x] Hand, pouring, removing, beams and posts
+- [x] Hand, pouring, removing
+- [x] Beam and Post taken out of the toolbar again: they weren't useful. Wood comes from trees
 - [x] Nothing sticks where it lands any more: fallen and pruned wood lies, leans and rolls
 - [x] A world four times the size, with pixels half as wide, and faster water, soil and drawing to pay for it
 - [x] Everything on one pixel grid

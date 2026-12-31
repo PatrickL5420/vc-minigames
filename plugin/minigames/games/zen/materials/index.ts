@@ -8,7 +8,7 @@
 // seeds of their own once.
 
 /** Where it's found in the toolbar: one list for each, in this order. The first in a list is on top to start with. */
-export const groups = ["Ground", "Rock", "Water", "Wood", "Plants"] as const;
+export const groups = ["Ground", "Rock", "Water", "Plants"] as const;
 export type Group = typeof groups[number];
 export type Kind = "grain" | "liquid" | "rock" | "solid" | "film";
 /** The parts plants are made of. The core has one material for each. */
@@ -62,8 +62,8 @@ export interface Material {
     dry?: [number, number, number];
     /** How different its grains look from each other, 0 to 1. */
     vary: number;
-    /** What it's called in the toolbar, if you can add it. Wood comes two ways. */
-    pour?: { name: string; hint: string; group: Group; upright?: boolean; }[];
+    /** What it's called in the toolbar, if you can add it. */
+    pour?: { name: string; hint: string; group: Group; }[];
 }
 
 // Sand and dirt take water as measured sand and loam do (Carsel and Parrish 1988; `pores` is the
@@ -73,7 +73,7 @@ export const materials: Material[] = [
     { id: 2, name: "Dirt", kind: "grain", density: 1.4, friction: 0.85, cohesion: 38, bounce: 0.08, pores: 0.352, flow: 1.04, airEntry: 0.036, even: 1.56, soft: 0.8, clouds: true, earth: .3, drag: 7, color: [112, 78, 54], vary: 0.42, pour: [{ name: "Dirt", group: "Ground", hint: "Hold to pour dirt" }] },
     { id: 3, name: "Bedrock", kind: "rock", density: 2.6, friction: 0.7, cohesion: 6, bounce: 0.3, drag: 3, tough: 2.2, color: [68, 71, 85], vary: 0.55 },
     { id: 4, name: "Water", kind: "liquid", density: 1, friction: 0, color: [58, 138, 190], vary: 0, pour: [{ name: "Water", group: "Water", hint: "Hold to pour water" }] },
-    { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, tough: 1.6, splits: 0.3, bounce: 0.25, drag: 9, color: [156, 108, 66], vary: 1.1, pour: [{ name: "Beam", group: "Wood", hint: "Drag out a piece of wood that lies level" }, { name: "Post", group: "Wood", hint: "Drag out a piece of wood that stands upright, if you balance it", upright: true }] },
+    { id: 5, name: "Wood", kind: "solid", density: 0.6, friction: 0.6, strength: 1, bend: 50, tough: 1.6, splits: 0.3, bounce: 0.25, drag: 9, color: [156, 108, 66], vary: 1.1 },
     { id: 6, name: "Stone", kind: "solid", density: 2.4, friction: 0.65, strength: 4, tough: 1.2, bounce: 0.35, drag: 4, color: [128, 132, 146], vary: 0.42, pour: [{ name: "Stone", group: "Rock", hint: "Hold to drop stones" }] },
     { id: 7, name: "Gravel", kind: "grain", density: 1.9, friction: 0.78, cohesion: 6, bounce: 0.25, pores: 0.4, flow: 300, airEntry: 0.3, even: 3, drag: 3, color: [134, 132, 130], vary: 0.6, pour: [{ name: "Gravel", group: "Ground", hint: "Hold to pour gravel" }] },
     { id: 8, name: "Wild seed", kind: "grain", density: 0.4, friction: 1.8, cohesion: 30, bounce: 0.1, drag: 9, air: 3, life: "wild seed", color: [132, 108, 74], vary: 0.3, pour: [{ name: "Seeds", group: "Plants", hint: "Sow wild seed, on land or in water. What suits the spot comes up" }] },
